@@ -43,7 +43,7 @@ spring:
 
   servlet:
     multipart:
-      # 인증 사진 최대 10MB (노션 API 명세서 FILE413)
+      # 인증 사진 최대 10MB
       max-file-size: 10MB
       max-request-size: 10MB
 
@@ -53,7 +53,7 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:14d}
 
 storage:
-  # 인증 사진 저장 위치 (노션 Gray Area D3). 개발은 local, 배포는 s3 예정
+  # 인증 사진 저장 위치
   type: ${STORAGE_TYPE:local}
   local:
     base-dir: ${STORAGE_LOCAL_DIR:./uploads}
@@ -67,3 +67,7 @@ management:
     web:
       exposure:
         include: health
+  health:
+    mail:
+      # 메일 서버 상태 때문에 서버 전체가 DOWN으로 보이지 않게 제외
+      enabled: false
