@@ -23,7 +23,8 @@
 ```bash
 cp .env.example .env
 ```
-`.env`의 `DB_USERNAME`, `DB_PASSWORD`를 채웁니다. 값은 백엔드 팀원에게 받으세요. (`.env`는 git에 올라가지 않습니다)
+`.env`의 필수 값을 채웁니다. (`.env`는 git에 올라가지 않습니다)
+- `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`: 백엔드 팀원에게 받으세요.
 
 ### 3. DB와 Redis 띄우기
 ```bash
