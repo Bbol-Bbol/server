@@ -22,12 +22,18 @@ import org.springframework.http.MediaType
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
+import org.springframework.web.ErrorResponseException
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartFile
 
 /**
  * 공통 뼈대(보안 설정, JWT 필터, 공통 응답, 에러 처리)가 노션 API 명세서대로 동작하는지 확인
@@ -131,6 +137,59 @@ class SecurityAndErrorResponseTest {
 			}
 	}
 
+	@Test
+	fun `파일을 첨부하면 업로드 API가 정상 응답한다`() {
+		mockMvc.multipart("/sample/upload") {
+			file(MockMultipartFile("file", "photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3)))
+			header("Authorization", "Bearer ${jwtProvider.createAccessToken(7L)}")
+		}.andExpect {
+			status { isOk() }
+			jsonPath("$.data.size") { value(3) }
+		}
+	}
+
+	@Test
+	fun `업로드할 파일이 없으면 FILE4001`() {
+		mockMvc.multipart("/sample/upload") {
+			header("Authorization", "Bearer ${jwtProvider.createAccessToken(7L)}")
+		}.andExpect {
+			status { isBadRequest() }
+			jsonPath("$.code") { value("FILE4001") }
+			jsonPath("$.data.errors[0].field") { value("file") }
+		}
+	}
+
+	@Test
+	fun `파일 용량 제한을 넘으면 FILE413`() {
+		mockMvc.get("/sample/too-large") { header("Authorization", "Bearer ${jwtProvider.createAccessToken(7L)}") }
+			.andExpect {
+				status { isPayloadTooLarge() }
+				jsonPath("$.code") { value("FILE413") }
+			}
+	}
+
+	@Test
+	fun `지원하지 않는 Content-Type이면 COMMON415`() {
+		mockMvc.post("/sample/nickname") {
+			header("Authorization", "Bearer ${jwtProvider.createAccessToken(7L)}")
+			contentType = MediaType.TEXT_PLAIN
+			content = "nickname"
+		}.andExpect {
+			status { isUnsupportedMediaType() }
+			jsonPath("$.code") { value("COMMON415") }
+		}
+	}
+
+	@Test
+	fun `따로 처리하지 않은 Spring 4xx 예외는 500이 아니라 원래 상태 코드로 응답한다`() {
+		mockMvc.get("/sample/spring-4xx") { header("Authorization", "Bearer ${jwtProvider.createAccessToken(7L)}") }
+			.andExpect {
+				status { isGone() }
+				jsonPath("$.success") { value(false) }
+				jsonPath("$.code") { value("COMMON410") }
+			}
+	}
+
 	/** 테스트 전용 컨트롤러 */
 	@RestController
 	class SampleController {
@@ -149,6 +208,16 @@ class SecurityAndErrorResponseTest {
 
 		@PostMapping("/sample/nickname")
 		fun nickname(@Valid @RequestBody request: NicknameRequest) = ApiResponse.ok(request)
+
+		@PostMapping("/sample/upload")
+		fun upload(@RequestPart("file") file: MultipartFile) = ApiResponse.ok(mapOf("size" to file.size))
+
+		// 실제 용량 초과는 Tomcat의 multipart 처리 단계에서 나서 MockMvc로는 재현되지 않음. 같은 예외를 직접 던져서 확인
+		@GetMapping("/sample/too-large")
+		fun tooLarge(): ApiResponse<Unit> = throw MaxUploadSizeExceededException(10L * 1024 * 1024)
+
+		@GetMapping("/sample/spring-4xx")
+		fun spring4xx(): ApiResponse<Unit> = throw ErrorResponseException(HttpStatus.GONE)
 
 		@GetMapping("/sample/business-error")
 		fun businessError(): ApiResponse<Unit> =
