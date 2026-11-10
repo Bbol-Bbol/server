@@ -7,6 +7,8 @@ services:
   postgres:
     # PostgreSQL 17 + PostGIS 3.5. 처음 실행할 때 bbolbbol DB에 postgis 확장이 자동으로 설치됨
     image: postgis/postgis:17-3.5
+    # 공식 PostGIS 이미지는 Intel(amd64)용만 있어서, 애플 실리콘 맥에서는 에뮬레이션(Rosetta)으로 실행함
+    platform: linux/amd64
     container_name: bbolbbol-postgres
     environment:
       POSTGRES_DB: ${DB_NAME:-bbolbbol}
