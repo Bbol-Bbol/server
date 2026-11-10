@@ -1,0 +1,70 @@
+# ${환경변수:기본값} 형식. 기본값은 로컬 개발용이고, 배포할 때는 환경 변수로 덮어씀
+# 기본값이 없는 값(DB_USERNAME, DB_PASSWORD)은 .env 파일이나 환경 변수로 꼭 넣어야 함
+spring:
+  application:
+    name: bbolbbol-server
+
+  config:
+    # 프로젝트 루트의 .env 파일을 읽어서 ${...} 값으로 씀. 파일이 없어도 에러는 나지 않음
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:bbolbbol}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 개발 초반에는 엔티티를 보고 테이블을 자동 생성/수정함
+      # 배포 전에는 validate로 바꾸고 Flyway 같은 마이그레이션 도구를 쓰는 걸 권장
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: Asia/Seoul
+    show-sql: ${JPA_SHOW_SQL:false}
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  mail:
+    # Gmail SMTP: 구글 계정에서 "앱 비밀번호"를 발급받아 MAIL_PASSWORD에 넣으면 됨
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
+  servlet:
+    multipart:
+      # 인증 사진 최대 10MB (노션 API 명세서 FILE413)
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+jwt:
+  # 로컬 개발용 기본값. 배포 환경에서는 반드시 JWT_SECRET을 32자 이상의 임의 문자열로 설정해야 함
+  secret: ${JWT_SECRET:local-dev-only-secret-key-change-me-0123456789}
+  access-token-expiration: ${JWT_EXPIRATION:1h}
+  refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:14d}
+
+storage:
+  # 인증 사진 저장 위치 (노션 Gray Area D3). 개발은 local, 배포는 s3 예정
+  type: ${STORAGE_TYPE:local}
+  local:
+    base-dir: ${STORAGE_LOCAL_DIR:./uploads}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
