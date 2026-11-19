@@ -44,6 +44,16 @@ IntelliJ에서 `ServerApplication.kt`의 ▶ 버튼을 누르거나 터미널에
 ### 환경 변수
 docker compose와 Spring 서버 모두 프로젝트 루트의 `.env`를 자동으로 읽습니다. 설정할 수 있는 값은 `.env.example`을 참고하세요.
 
+### 로컬(Docker 없이) 실행
+Docker, PostgreSQL, Redis 없이 H2 인메모리 DB로 서버를 띄울 수 있습니다. `.env`도 필요 없습니다.
+```bash
+SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+```
+- DB는 H2(PostgreSQL 호환 모드)이고 서버를 끄면 데이터가 사라집니다. 테이블은 Flyway(`db/migration`)가 만들고, 개발용 시드는 `db/seed-local`에 둡니다.
+- Redis는 기동할 때 연결하지 않아서 없어도 서버는 뜹니다. Redis가 필요한 기능만 실패합니다.
+- **DEV ONLY**: 토큰이 없으면 userId 1로 인증됩니다(`LocalFixedUserFilter`). `local` 프로파일에만 있습니다.
+- 스키마는 Flyway가 관리하므로 `ddl-auto` 기본값은 `validate`입니다. 마이그레이션 규칙은 `src/main/resources/db/migration/README.md`를 보세요.
+
 ## 패키지 구조
 
 **도메인별로 패키지를 나누고, 각 도메인 안에서 계층을 나눕니다.**
