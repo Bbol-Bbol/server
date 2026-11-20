@@ -116,6 +116,8 @@ class CompletionService(
 		)
 	}
 
+	fun countByUser(userId: Long): Long = completions.countByUserId(userId)
+
 	/**
 	 * 인증 사진 업로드. 검사 순서(명세에 없어 정한 값): COMPLETION404 -> COMPLETION403 -> COMPLETION4091(이미 올림)
 	 * -> COMPLETION4004(마감) -> FILE413/FILE4001(내용 검증). 파트 누락과 서블릿 한도 초과는 컨트롤러 앞단(GlobalExceptionHandler)이 먼저 처리한다.
