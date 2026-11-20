@@ -46,6 +46,24 @@ data class CompletionResponse(
 	val photoDeadline: LocalDateTime?,
 )
 
+/** 활동 일지 한 줄(방문 기준). earnedPoint는 이 방문으로 받은 점수 합계. */
+data class CompletionLogItem(
+	val completionId: Long,
+	val placeId: Long,
+	val placeName: String,
+	val category: String,
+	val address: String,
+	val earnedPoint: Int,
+	val photoUrl: String?,
+	val completedAt: LocalDateTime,
+)
+
+data class CompletionLogPage(
+	val completions: List<CompletionLogItem>,
+	val nextCursor: Long?,
+	val hasNext: Boolean,
+)
+
 /** 201 응답 data(사진 업로드). bonusPoint는 이번에 받은 보너스(재방문이면 0). */
 data class PhotoUploadResponse(
 	val completionId: Long,
