@@ -16,9 +16,8 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # 개발 초반에는 엔티티를 보고 테이블을 자동 생성/수정함
-      # 배포 전에는 validate로 바꾸고 Flyway 같은 마이그레이션 도구를 쓰는 걸 권장
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      # 스키마는 Flyway(db/migration)가 소유함. Hibernate는 검증만 하고 테이블을 만들지 않음
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     properties:
       hibernate:
         format_sql: true
