@@ -18,4 +18,10 @@ interface FileStorage {
 
 	/** 회원 탈퇴 시 사진 삭제 등에 사용 */
 	fun delete(key: String)
+
+	/**
+	 * (사진 업로드 구현 때 추가) key로 클라이언트에 내려줄 주소를 만든다.
+	 * 로컬은 `{storage.public-base-url}/files/{key}`, S3는 CDN/presigned 주소가 된다.
+	 */
+	fun url(key: String): String
 }

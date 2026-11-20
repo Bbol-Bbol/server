@@ -14,6 +14,7 @@ import java.util.UUID
 @ConditionalOnProperty(name = ["storage.type"], havingValue = "local", matchIfMissing = true)
 class LocalFileStorage(
 	@Value("\${storage.local.base-dir}") baseDir: String,
+	@Value("\${storage.public-base-url:}") private val publicBaseUrl: String,
 ) : FileStorage {
 
 	private val root: Path = Paths.get(baseDir).toAbsolutePath().normalize()
@@ -34,6 +35,14 @@ class LocalFileStorage(
 
 	override fun delete(key: String) {
 		Files.deleteIfExists(resolve(key))
+	}
+
+	override fun url(key: String): String = publicBaseUrl.trimEnd('/') + "/files/" + key
+
+	/** 로컬 다운로드 라우트용. 저장소 밖 경로이거나 없는 파일이면 null. */
+	fun find(key: String): Path? {
+		val path = runCatching { resolve(key) }.getOrNull() ?: return null
+		return path.takeIf { Files.isRegularFile(it) }
 	}
 
 	// "../" 같은 경로로 저장소 밖의 파일을 건드리지 못하도록 방지

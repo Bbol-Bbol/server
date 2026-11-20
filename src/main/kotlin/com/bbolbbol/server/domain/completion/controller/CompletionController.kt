@@ -5,6 +5,10 @@ import com.bbolbbol.server.domain.completion.dto.CompletionResponse
 import com.bbolbbol.server.domain.completion.service.CompletionService
 import com.bbolbbol.server.global.common.ApiResponse
 import jakarta.validation.Valid
+import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
+import org.springframework.http.MediaType
+import org.springframework.web.bind.annotation.RequestPart
+import org.springframework.web.multipart.MultipartFile
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.PathVariable
@@ -27,4 +31,13 @@ class CompletionController(private val completionService: CompletionService) {
 		)
 		return ApiResponse.createdResponse(result, "퀘스트를 완료했습니다.")
 	}
+
+	/** multipart 파트 이름은 명세대로 photo. 파트가 없으면 GlobalExceptionHandler가 FILE4001로 응답한다. */
+	@PostMapping("/completions/{completionId}/photo", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+	fun uploadPhoto(
+		@AuthenticationPrincipal userId: Long,
+		@PathVariable completionId: Long,
+		@RequestPart("photo") photo: MultipartFile,
+	): ResponseEntity<ApiResponse<PhotoUploadResponse>> =
+		ApiResponse.createdResponse(completionService.uploadPhoto(userId, completionId, photo), "사진이 등록되었습니다.")
 }
