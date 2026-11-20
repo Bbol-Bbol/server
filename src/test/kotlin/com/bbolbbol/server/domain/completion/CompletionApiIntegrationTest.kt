@@ -337,6 +337,11 @@ class CompletionApiIntegrationTest {
 			.andExpect(jsonPath("$.code").value("AUTH401"))
 		jdbc.update("UPDATE users SET status = 'WITHDRAWN' WHERE id = ?", userId)
 		completeAtHeritage().andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH401"))
+		for (url in listOf("/users/me/points", "/users/me/point-histories", "/users/me/completions")) {
+			mvc.perform(get(url).header("Authorization", auth())).andExpect(status().isUnauthorized)
+				.andExpect(jsonPath("$.code").value("AUTH401"))
+			mvc.perform(get(url)).andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH401"))
+		}
 		assertThat(count("SELECT COUNT(*) FROM completions WHERE user_id = ?", userId)).isZero()
 	}
 
@@ -471,6 +476,39 @@ class CompletionApiIntegrationTest {
 		assertThat(excl2).doesNotContain(heritageId).contains(cafeId)
 	}
 
+	// ---- GET /users/me/points
+
+	@Test
+	@DisplayName("포인트 요약: 총합, 오늘(한국 0시 기준) 획득, 완료 수, 정확한 JSON 키, 빈 상태")
+	fun pointsSummary() {
+		val empty = getAuthed("/users/me/points").andExpect(status().isOk)
+			.andExpect(jsonPath("$.code").value("COMMON200"))
+			.andExpect(jsonPath("$.message").value("요청에 성공했습니다."))
+			.andExpect(jsonPath("$.data.totalPoint").value(0))
+			.andExpect(jsonPath("$.data.todayPoint").value(0))
+			.andExpect(jsonPath("$.data.completionCount").value(0))
+		assertThat(keys(empty, "/data")).containsExactlyInAnyOrder("totalPoint", "todayPoint", "completionCount")
+
+		clock.setKst("2026-11-09T23:30:00")
+		completeAtHeritage().andExpect(status().isCreated) // 300, 11/09
+		clock.setKst("2026-11-10T00:10:00")
+		completeAtCafe().andExpect(status().isCreated) // 100, 11/10
+		completeAtSpecial().andExpect(status().isCreated) // 150, 11/10
+		getAuthed("/users/me/points").andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.totalPoint").value(550))
+			.andExpect(jsonPath("$.data.todayPoint").value(250)) // 23:30 적립분은 어제
+			.andExpect(jsonPath("$.data.completionCount").value(3))
+		clock.setKst("2026-11-10T23:59:59")
+		getAuthed("/users/me/points").andExpect(jsonPath("$.data.todayPoint").value(250))
+		clock.setKst("2026-11-11T00:00:00")
+		getAuthed("/users/me/points").andExpect(jsonPath("$.data.todayPoint").value(0))
+			.andExpect(jsonPath("$.data.totalPoint").value(550))
+		// 다른 사용자 격리
+		getAuthed("/users/me/points", newUser()).andExpect(jsonPath("$.data.totalPoint").value(0))
+	}
+
+	// ---- GET /users/me/point-histories
+
 	private fun seedFiveCompletions(): List<Long> {
 		val ids = mutableListOf<Long>()
 		val plan = listOf(
@@ -489,6 +527,102 @@ class CompletionApiIntegrationTest {
 		}
 		clock.setKst("2026-11-10T12:00:00")
 		return ids
+	}
+
+	@Test
+	@DisplayName("적립 내역: 최신순, 커서 페이지네이션(첫 페이지, 다음 페이지, 끝), 정확한 JSON 키와 값")
+	fun pointHistoriesPaging() {
+		val ids = seedFiveCompletions() // 점수: 300, 100, 150, 150(재방문 50%), 50
+		val p1 = getAuthed("/users/me/point-histories?size=2").andExpect(status().isOk)
+			.andExpect(jsonPath("$.code").value("COMMON200"))
+			.andExpect(jsonPath("$.data.histories.length()").value(2))
+			.andExpect(jsonPath("$.data.hasNext").value(true))
+			.andExpect(jsonPath("$.data.histories[0].type").value("QUEST_COMPLETE"))
+			.andExpect(jsonPath("$.data.histories[0].point").value(50))
+			.andExpect(jsonPath("$.data.histories[0].completionId").value(ids[4]))
+			.andExpect(jsonPath("$.data.histories[0].placeId").value(cafeId))
+			.andExpect(jsonPath("$.data.histories[0].placeName").value("테스트카페"))
+			.andExpect(jsonPath("$.data.histories[0].category").value("CAFE"))
+			.andExpect(jsonPath("$.data.histories[0].createdAt").value("2026-11-09T10:00:00"))
+			.andExpect(jsonPath("$.data.histories[1].point").value(150))
+			.andExpect(jsonPath("$.data.histories[1].placeName").value("테스트궁"))
+			.andExpect(jsonPath("$.data.histories[1].category").value("HERITAGE"))
+		assertThat(keys(p1, "/data")).containsExactlyInAnyOrder("histories", "nextCursor", "hasNext")
+		assertThat(keys(p1, "/data/histories/0")).containsExactlyInAnyOrder(
+			"historyId", "type", "point", "completionId", "placeId", "placeName", "category", "createdAt",
+		)
+		val c1 = json(p1).at("/data/nextCursor").asLong()
+		assertThat(c1).isEqualTo(json(p1).at("/data/histories/1/historyId").asLong())
+
+		val p2 = getAuthed("/users/me/point-histories?size=2&cursor=$c1").andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.histories.length()").value(2))
+			.andExpect(jsonPath("$.data.hasNext").value(true))
+			.andExpect(jsonPath("$.data.histories[0].point").value(150)) // 11/07 특별카페
+		val c2 = json(p2).at("/data/nextCursor").asLong()
+		assertThat(c2).isLessThan(c1)
+
+		getAuthed("/users/me/point-histories?size=2&cursor=$c2").andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.histories.length()").value(1))
+			.andExpect(jsonPath("$.data.histories[0].point").value(300))
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.nextCursor").value(null))
+
+		// 딱 맞는 크기: 5개를 size=5로 받으면 hasNext false
+		getAuthed("/users/me/point-histories?size=5").andExpect(jsonPath("$.data.histories.length()").value(5))
+			.andExpect(jsonPath("$.data.hasNext").value(false)).andExpect(jsonPath("$.data.nextCursor").value(null))
+		// 기본 size 20
+		getAuthed("/users/me/point-histories").andExpect(jsonPath("$.data.histories.length()").value(5))
+	}
+
+	@Test
+	@DisplayName("적립 내역: 새 내역이 생겨도 커서 페이지에 중복이나 누락이 없다")
+	fun pointHistoriesStableCursor() {
+		seedFiveCompletions()
+		val p1 = getAuthed("/users/me/point-histories?size=3")
+		val cursor = json(p1).at("/data/nextCursor").asLong()
+		val firstIds = json(p1).at("/data/histories").toList().map { it.at("/historyId").asLong() }
+		clock.setKst("2026-11-10T12:00:00")
+		completeAtHeritage().andExpect(status().isCreated) // 스크롤 중 새 내역
+		val p2 = getAuthed("/users/me/point-histories?size=3&cursor=$cursor")
+		val secondIds = json(p2).at("/data/histories").toList().map { it.at("/historyId").asLong() }
+		assertThat(secondIds).hasSize(2).doesNotContainAnyElementsOf(firstIds)
+	}
+
+	@Test
+	@DisplayName("적립 내역: type 필터와 빈 목록")
+	fun pointHistoriesTypeFilterAndEmpty() {
+		getAuthed("/users/me/point-histories").andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.histories.length()").value(0))
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.nextCursor").value(null))
+		val ids = seedFiveCompletions()
+		// 사진 보너스는 아직 만드는 API가 없으므로 서비스로 한 건 넣어 필터만 확인한다
+		pointService.record(userId, ids[0], heritageId, PointType.PHOTO_BONUS, 50, LocalDateTime.of(2026, 11, 5, 10, 5))
+		getAuthed("/users/me/point-histories?type=PHOTO_BONUS").andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.histories.length()").value(1))
+			.andExpect(jsonPath("$.data.histories[0].type").value("PHOTO_BONUS"))
+			.andExpect(jsonPath("$.data.histories[0].point").value(50))
+		getAuthed("/users/me/point-histories?type=QUEST_COMPLETE&size=50")
+			.andExpect(jsonPath("$.data.histories.length()").value(5))
+		getAuthed("/users/me/points").andExpect(jsonPath("$.data.totalPoint").value(800))
+	}
+
+	@Test
+	@DisplayName("적립 내역: size 범위, 없는 type, 잘못된 cursor는 COMMON400")
+	fun pointHistoriesValidation() {
+		for (q in listOf("size=0", "size=51", "size=-1", "size=abc", "type=BAD", "cursor=0", "cursor=abc")) {
+			getAuthed("/users/me/point-histories?$q").andExpect(status().isBadRequest)
+				.andExpect(jsonPath("$.code").value("COMMON400"))
+		}
+		getAuthed("/users/me/point-histories?size=50").andExpect(status().isOk)
+		getAuthed("/users/me/point-histories?size=1").andExpect(status().isOk)
+	}
+
+	@Test
+	@DisplayName("적립 내역은 내 것만 보인다")
+	fun pointHistoriesIsolation() {
+		completeAtHeritage().andExpect(status().isCreated)
+		getAuthed("/users/me/point-histories", newUser()).andExpect(jsonPath("$.data.histories.length()").value(0))
 	}
 
 	// ---- GET /users/me/completions
@@ -553,6 +687,51 @@ class CompletionApiIntegrationTest {
 			.at("/data/completions").toList().map { it.at("/completionId").asLong() }
 		assertThat(idsOf("from=2026-11-09&to=2026-11-09")).containsExactly(a)
 		assertThat(idsOf("from=2026-11-10&to=2026-11-10")).containsExactly(b)
+	}
+
+	@Test
+	@DisplayName("커서가 목록 끝을 넘어가면(가장 오래된 id 이하, 아주 큰 값 포함) 빈 목록, hasNext=false, nextCursor=null")
+	fun cursorPastEnd() {
+		val ids = seedFiveCompletions()
+		val oldestHistory = jdbc.queryForObject("SELECT MIN(id) FROM point_histories WHERE user_id = ?", Long::class.java, userId)!!
+		for (cursor in listOf(oldestHistory, 1L, Long.MAX_VALUE)) {
+			val r = getAuthed("/users/me/point-histories?cursor=$cursor&size=5").andExpect(status().isOk)
+			if (cursor == Long.MAX_VALUE) {
+				r.andExpect(jsonPath("$.data.histories.length()").value(5)) // MAX는 "끝 이후"가 아니라 맨 앞이다
+			} else {
+				r.andExpect(jsonPath("$.data.histories.length()").value(0))
+					.andExpect(jsonPath("$.data.hasNext").value(false))
+					.andExpect(jsonPath("$.data.nextCursor").value(null))
+			}
+		}
+		for (cursor in listOf(ids.min(), 1L)) {
+			getAuthed("/users/me/completions?cursor=$cursor&size=5").andExpect(status().isOk)
+				.andExpect(jsonPath("$.data.completions.length()").value(0))
+				.andExpect(jsonPath("$.data.hasNext").value(false))
+				.andExpect(jsonPath("$.data.nextCursor").value(null))
+		}
+		// 필터와 함께여도 같다
+		getAuthed("/users/me/point-histories?cursor=1&type=QUEST_COMPLETE").andExpect(jsonPath("$.data.histories.length()").value(0))
+		getAuthed("/users/me/completions?cursor=1&category=CAFE").andExpect(jsonPath("$.data.completions.length()").value(0))
+	}
+
+	@Test
+	@DisplayName("size 경계: 1과 50은 성공(1이면 한 건과 hasNext), 0과 51은 두 API 모두 COMMON400")
+	fun sizeBoundaries() {
+		seedFiveCompletions()
+		for (path in listOf("point-histories" to "histories", "completions" to "completions")) {
+			val (url, key) = path
+			getAuthed("/users/me/$url?size=1").andExpect(status().isOk)
+				.andExpect(jsonPath("$.data.$key.length()").value(1))
+				.andExpect(jsonPath("$.data.hasNext").value(true))
+			getAuthed("/users/me/$url?size=50").andExpect(status().isOk)
+				.andExpect(jsonPath("$.data.$key.length()").value(5))
+				.andExpect(jsonPath("$.data.hasNext").value(false))
+			for (bad in listOf(0, 51, -1)) {
+				getAuthed("/users/me/$url?size=$bad").andExpect(status().isBadRequest)
+					.andExpect(jsonPath("$.code").value("COMMON400"))
+			}
+		}
 	}
 
 	@Test

@@ -233,6 +233,8 @@ class PhotoUploadApiTest {
 		upload(cid).andExpect(status().isCreated)
 			.andExpect(jsonPath("$.data.bonusPoint").value(50))
 			.andExpect(jsonPath("$.data.totalPoint").value(150))
+		mvc.perform(get("/users/me/points").header("Authorization", auth()))
+			.andExpect(jsonPath("$.data.totalPoint").value(150))
 	}
 
 	// ---- 마감과 재방문
