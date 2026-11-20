@@ -44,6 +44,21 @@ class KakaoLoginApiTest : AuthFlowTest() {
 	}
 
 	@Test
+	@DisplayName("같은 카카오 계정으로 다시 로그인하면 같은 사용자이고, 온보딩 전까지 isNewUser=true, 완료 뒤 false")
+	fun existingUser() {
+		val first = kakaoSession("DEV-KAKAO|1002|k2@example.com|카카오둘")
+		val again = tree(kakaoLogin("DEV-KAKAO|1002|k2@example.com|카카오둘").andExpect(status().isOk)).get("data")
+		assertThat(again.get("userId").asLong()).isEqualTo(first.userId)
+		assertThat(again.get("isNewUser").asBoolean()).isTrue()
+		assertThat(count("SELECT COUNT(*) FROM users")).isEqualTo(1)
+		patchJson("/users/me/onboarding", mapOf("nickname" to "카카오둘이", "ageGroup" to "THIRTIES", "gender" to "MALE"), first.bearer)
+			.andExpect(status().isOk)
+		val done = tree(kakaoLogin("DEV-KAKAO|1002|k2@example.com|카카오둘").andExpect(status().isOk)).get("data")
+		assertThat(done.get("isNewUser").asBoolean()).isFalse()
+		assertThat(done.get("suggestedNickname").isNull).isTrue() // 이미 닉네임이 있으면 추천하지 않는다
+	}
+
+	@Test
 	@DisplayName("suggestedNickname이 null인 경우: 다듬고 나면 2자 미만, 기호뿐, 금칙어, 이미 쓰는 닉네임, 카카오 닉네임 없음")
 	fun suggestedNicknameNull() {
 		registerEmailUser("owner@example.com", "겹침닉네임")
