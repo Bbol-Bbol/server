@@ -6,6 +6,9 @@ import com.bbolbbol.server.domain.place.service.PlaceQueryService
 import com.bbolbbol.server.domain.point.service.PointService
 import com.bbolbbol.server.domain.ranking.dto.PlaceRankingItem
 import com.bbolbbol.server.domain.ranking.dto.PlaceRankingResponse
+import com.bbolbbol.server.domain.ranking.dto.StreakRankingItem
+import com.bbolbbol.server.domain.ranking.dto.StreakRankingMe
+import com.bbolbbol.server.domain.ranking.dto.StreakRankingResponse
 import com.bbolbbol.server.domain.ranking.dto.UserRankingItem
 import com.bbolbbol.server.domain.ranking.dto.UserRankingMe
 import com.bbolbbol.server.domain.ranking.dto.UserRankingResponse
@@ -118,6 +121,40 @@ class RankingService(
 		)
 	}
 
+	/**
+	 * 연속 참여 랭킹. 현재 연속 일수 내림차순이고 같으면 같은 순위(표시 순서는 최장 기록 많은 순, 그다음 id).
+	 * 현재 연속이 0인 사용자는 목록에 없고 me도 null이다. 탈퇴/온보딩 미완료 사용자는 제외한다.
+	 * 연속 일수는 완료 기록의 한국 시간 날짜로 매번 계산한다(결정 B2 기본값: 저장하지 않음).
+	 */
+	fun streakRanking(userId: Long, size: Int?): StreakRankingResponse {
+		val s = size ?: DEFAULT_STREAK_SIZE
+		if (s < 1 || s > MAX_STREAK_SIZE) throw invalid("size", "size는 1 이상 $MAX_STREAK_SIZE 이하여야 합니다.")
+		val today = LocalDate.now(clock)
+
+		val streaks = completionService.participationDays()
+			.groupBy({ it.userId }, { it.day })
+			.mapValues { StreakCalculator.compute(it.value, today) }
+			.filterValues { it.current > 0 }
+		val rankable = userQueryService.filterRankable(streaks.keys)
+		val list = streaks.entries.filter { it.key in rankable }
+			.sortedWith(
+				compareByDescending<Map.Entry<Long, StreakCalculator.Streak>> { it.value.current }
+					.thenByDescending { it.value.longest }.thenBy { it.key },
+			)
+		val ranks = rankOf(list.map { it.value.current })
+
+		val top = list.indices.take(s)
+		val meIndex = list.indexOfFirst { it.key == userId }
+		val names = userQueryService.displayNicknames(top.map { list[it].key } + listOfNotNull(list.getOrNull(meIndex)?.key))
+
+		return StreakRankingResponse(
+			rankings = top.map { StreakRankingItem(ranks[it], names.getValue(list[it].key), list[it].value.current, list[it].key == userId) },
+			me = if (meIndex < 0) null else StreakRankingMe(
+				ranks[meIndex], names.getValue(userId), list[meIndex].value.current, list[meIndex].value.longest,
+			),
+		)
+	}
+
 	private fun invalid(field: String, reason: String) =
 		BusinessException(CommonErrorCode.INVALID_INPUT, ValidationErrors(listOf(FieldError(field, reason))))
 
@@ -126,5 +163,7 @@ class RankingService(
 		const val MAX_USER_SIZE = 100
 		const val DEFAULT_PLACE_SIZE = 10
 		const val MAX_PLACE_SIZE = 50
+		const val DEFAULT_STREAK_SIZE = 10
+		const val MAX_STREAK_SIZE = 50
 	}
 }

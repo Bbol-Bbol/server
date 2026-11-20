@@ -3,6 +3,7 @@ package com.bbolbbol.server.domain.completion.service
 import com.bbolbbol.server.domain.completion.dto.CompletionLogItem
 import com.bbolbbol.server.domain.completion.dto.CompletionLogPage
 import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
+import com.bbolbbol.server.domain.completion.repository.ParticipationDay
 import com.bbolbbol.server.domain.completion.repository.PlaceRankingRow
 import com.bbolbbol.server.domain.user.service.UserQueryService
 import com.bbolbbol.server.global.infra.storage.FileStorage
@@ -169,6 +170,9 @@ class CompletionService(
 	/** 인기 장소 랭킹용: 기간 [from, to)의 장소별 인증 횟수와 서로 다른 사용자 수. 탈퇴 사용자의 기록도 센다(Gray Area D4). */
 	fun placeRanking(from: LocalDateTime, to: LocalDateTime, placeIds: Collection<Long>?): List<PlaceRankingRow> =
 		completions.rankPlaces(from, to, placeIds == null, placeIds?.ifEmpty { listOf(-1L) } ?: listOf(-1L))
+
+	/** 연속 참여 계산용: (사용자, 참여 날짜) 전체. 재방문도 참여로 센다. */
+	fun participationDays(): List<ParticipationDay> = completions.participationDays()
 
 	/**
 	 * 활동 일지(방문 기준, 최신순 커서). 기간은 completed_at의 한국 시간 날짜로 자르고 to는 그날 끝까지 포함한다.

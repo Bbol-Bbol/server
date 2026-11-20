@@ -1,6 +1,7 @@
 package com.bbolbbol.server.domain.ranking.controller
 
 import com.bbolbbol.server.domain.ranking.dto.PlaceRankingResponse
+import com.bbolbbol.server.domain.ranking.dto.StreakRankingResponse
 import com.bbolbbol.server.domain.ranking.dto.UserRankingResponse
 import com.bbolbbol.server.domain.ranking.service.RankingPeriod
 import com.bbolbbol.server.domain.ranking.service.RankingService
@@ -31,4 +32,11 @@ class RankingController(private val rankingService: RankingService) {
 		@RequestParam(required = false) size: Int?,
 	): ApiResponse<PlaceRankingResponse> =
 		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", rankingService.placeRanking(period, category, size))
+
+	@GetMapping("/streaks")
+	fun streaks(
+		@AuthenticationPrincipal userId: Long,
+		@RequestParam(required = false) size: Int?,
+	): ApiResponse<StreakRankingResponse> =
+		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", rankingService.streakRanking(userId, size))
 }
