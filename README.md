@@ -51,6 +51,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
 - DB는 H2(PostgreSQL 호환 모드)이고 서버를 끄면 데이터가 사라집니다. 테이블은 Flyway(`db/migration`)가 만들고, 개발용 시드는 `db/seed-local`에 둡니다.
 - Redis는 기동할 때 연결하지 않아서 없어도 서버는 뜹니다. Redis가 필요한 기능만 실패합니다.
+- **DEV ONLY**: 토큰이 없으면 userId 1로 인증됩니다(`LocalFixedUserFilter`). `local` 프로파일에만 있습니다.
 - 스키마는 Flyway가 관리하므로 `ddl-auto` 기본값은 `validate`입니다. 마이그레이션 규칙은 `src/main/resources/db/migration/README.md`를 보세요.
 
 ## 패키지 구조
@@ -97,6 +98,6 @@ com.bbolbbol.server
 
 - [ ] **인증 사진 저장소**: `storage.type` 기본값이 `local`이라 `STORAGE_TYPE`을 정하지 않고 배포하면 사진이 서버(컨테이너) 디스크에 쌓이고 재시작·재배포 때 사라집니다. S3 같은 저장소 구현을 추가하고 `STORAGE_TYPE`을 명시하세요.
 - [ ] **Swagger UI 노출**: 기본으로 켜져 있어 운영에서 API 목록이 공개됩니다. 배포 프로파일에서 `springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`로 끄세요.
-- [ ] **H2와 local 설정**: `com.h2database:h2`가 `runtimeOnly`라 배포 산출물에도 들어가고, local 프로파일이 운영에서 켜지면 개발용 가짜 JWT 키(`application-local.yml`)가 쓰입니다. local 프로파일이 운영에서 켜지지 않게 막으세요.
+- [ ] **H2와 local 설정**: `com.h2database:h2`가 `runtimeOnly`라 배포 산출물에도 들어가고, local 프로파일이 운영에서 켜지면 고정 JWT 키와 고정 사용자(`BBOLBBOL_LOCAL_FIXED_USER_ID`)로 인증이 무너집니다. local 프로파일이 운영에서 켜지지 않게 막으세요.
 - [ ] **Flyway**: 이미 `ddl-auto=update`로 만든 로컬 DB는 `validate`와 마이그레이션이 충돌합니다. DB를 초기화하거나 baseline 설정을 하세요.
 - [ ] **비밀값**: `JWT_SECRET`, DB 계정, 메일, 카카오 키가 코드나 문서에 들어가면 유출되므로 환경 변수로만 넣으세요.
