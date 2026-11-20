@@ -1,5 +1,6 @@
 package com.bbolbbol.server.support
 
+import com.bbolbbol.server.global.infra.kakao.FakeKakaoClient
 import com.bbolbbol.server.domain.auth.repository.InMemoryEmailVerificationStore
 import com.bbolbbol.server.domain.auth.repository.InMemoryLoginFailureStore
 import com.bbolbbol.server.domain.auth.repository.InMemoryRefreshTokenStore
@@ -41,6 +42,7 @@ abstract class AuthFlowTest {
 	@Autowired lateinit var emailStore: InMemoryEmailVerificationStore
 	@Autowired lateinit var refreshStore: InMemoryRefreshTokenStore
 	@Autowired lateinit var loginFailures: InMemoryLoginFailureStore
+	@Autowired lateinit var kakao: FakeKakaoClient
 
 	data class Session(val userId: Long, val accessToken: String, val refreshToken: String) {
 		val bearer: String get() = "Bearer $accessToken"
@@ -56,6 +58,7 @@ abstract class AuthFlowTest {
 		loginFailures.clearAll()
 		mail.clear()
 		mail.failing = false
+		kakao.unlinkedIds.clear()
 	}
 
 	protected fun advance(duration: Duration) {
@@ -116,6 +119,14 @@ abstract class AuthFlowTest {
 			mapOf("verificationToken" to token, "password" to password, "nickname" to nickname),
 		).andReturn().response
 		check(res.status == 201) { "signup failed: ${res.contentAsString}" }
+		return session(json.readTree(res.contentAsString).get("data"))
+	}
+
+	protected fun kakaoLogin(token: String): ResultActions = postJson("/auth/kakao", mapOf("kakaoAccessToken" to token))
+
+	protected fun kakaoSession(token: String): Session {
+		val res = kakaoLogin(token).andReturn().response
+		check(res.status == 200) { "kakao login failed: ${res.contentAsString}" }
 		return session(json.readTree(res.contentAsString).get("data"))
 	}
 

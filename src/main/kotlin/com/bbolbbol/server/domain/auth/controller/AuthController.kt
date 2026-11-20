@@ -4,6 +4,8 @@ import com.bbolbbol.server.domain.auth.dto.EmailConfirmRequest
 import com.bbolbbol.server.domain.auth.dto.EmailConfirmResponse
 import com.bbolbbol.server.domain.auth.dto.EmailSendRequest
 import com.bbolbbol.server.domain.auth.dto.EmailSendResponse
+import com.bbolbbol.server.domain.auth.dto.KakaoLoginRequest
+import com.bbolbbol.server.domain.auth.dto.KakaoLoginResponse
 import com.bbolbbol.server.domain.auth.dto.LoginRequest
 import com.bbolbbol.server.domain.auth.dto.ReissueRequest
 import com.bbolbbol.server.domain.auth.dto.ReissueResponse
@@ -11,6 +13,7 @@ import com.bbolbbol.server.domain.auth.dto.SignupRequest
 import com.bbolbbol.server.domain.auth.dto.TokenResponse
 import com.bbolbbol.server.domain.auth.service.AuthService
 import com.bbolbbol.server.domain.auth.service.EmailVerificationService
+import com.bbolbbol.server.domain.auth.service.KakaoAuthService
 import com.bbolbbol.server.domain.auth.service.VerificationPurpose
 import com.bbolbbol.server.domain.user.dto.AvailabilityResult
 import com.bbolbbol.server.domain.user.service.UserService
@@ -34,6 +37,7 @@ class AuthController(
 	private val authService: AuthService,
 	private val userService: UserService,
 	private val emailVerificationService: EmailVerificationService,
+	private val kakaoAuthService: KakaoAuthService,
 ) {
 
 	@PostMapping("/signup")
@@ -44,6 +48,10 @@ class AuthController(
 	@PostMapping("/login")
 	fun login(@Valid @RequestBody request: LoginRequest, http: HttpServletRequest): ApiResponse<TokenResponse> =
 		ApiResponse(true, "COMMON200", "로그인에 성공했습니다.", authService.login(request, http.remoteAddr))
+
+	@PostMapping("/kakao")
+	fun kakao(@Valid @RequestBody request: KakaoLoginRequest): ApiResponse<KakaoLoginResponse> =
+		ApiResponse(true, "COMMON200", "로그인에 성공했습니다.", kakaoAuthService.login(request.kakaoAccessToken!!))
 
 	@PostMapping("/email-verifications")
 	fun sendEmailCode(@Valid @RequestBody request: EmailSendRequest): ApiResponse<EmailSendResponse> =

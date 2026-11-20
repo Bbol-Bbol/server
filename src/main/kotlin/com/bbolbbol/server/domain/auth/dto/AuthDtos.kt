@@ -84,3 +84,19 @@ data class ReissueRequest(
 
 /** reissue 응답(data). 명세상 userId, isNewUser는 없다. */
 data class ReissueResponse(val accessToken: String, val refreshToken: String)
+
+data class KakaoLoginRequest(
+	@field:NotBlank(message = "kakaoAccessToken은 필수입니다.")
+	val kakaoAccessToken: String?,
+)
+
+/** 카카오 로그인 응답(data). TokenResponse에 suggestedNickname이 더해진 형태이며 null이어도 키는 내려간다. */
+data class KakaoLoginResponse(
+	val userId: Long,
+	val accessToken: String,
+	val refreshToken: String,
+	@get:JsonProperty("isNewUser")
+	@param:JsonProperty("isNewUser")
+	val isNewUser: Boolean,
+	val suggestedNickname: String?,
+)
