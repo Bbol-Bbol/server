@@ -1,6 +1,7 @@
 package com.bbolbbol.server.domain.auth.service
 
 import com.bbolbbol.server.domain.auth.dto.LoginRequest
+import com.bbolbbol.server.domain.auth.dto.ReissueResponse
 import com.bbolbbol.server.domain.auth.dto.SignupRequest
 import com.bbolbbol.server.domain.auth.dto.TokenResponse
 import com.bbolbbol.server.domain.auth.exception.AuthErrorCode
@@ -47,6 +48,21 @@ class AuthService(
 		loginRateLimiter.recordSuccess(clientIp)
 		return tokens(user, isNewUser = !user.onboardingCompleted)
 	}
+
+	/**
+	 * refresh token 재발급(rotation). 서명, 만료, type 검증 -> 활성 사용자 확인 -> 저장소에서 원자적으로 교체.
+	 * 현재 토큰이거나 20초 유예 안의 옛 토큰이면 성공한다. 그 밖(없음, 만료, 위조, 유예 지난 재사용, 다른 기기 로그인으로 교체됨)은 전부 AUTH4012.
+	 */
+	fun reissue(refreshToken: String): ReissueResponse {
+		val userId = jwtProvider.getUserIdFromRefreshToken(refreshToken) ?: throw invalidRefresh()
+		if (!userService.isActive(userId)) throw invalidRefresh()
+		val newRefresh = refreshTokenService.rotate(userId, refreshToken) ?: throw invalidRefresh()
+		return ReissueResponse(jwtProvider.createAccessToken(userId), newRefresh)
+	}
+
+	fun logout(userId: Long) = refreshTokenService.delete(userId)
+
+	private fun invalidRefresh() = BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN)
 
 	private fun tokens(user: User, isNewUser: Boolean): TokenResponse {
 		val userId = user.id!!

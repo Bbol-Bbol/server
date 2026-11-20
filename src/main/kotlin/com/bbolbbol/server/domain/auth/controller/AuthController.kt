@@ -5,6 +5,8 @@ import com.bbolbbol.server.domain.auth.dto.EmailConfirmResponse
 import com.bbolbbol.server.domain.auth.dto.EmailSendRequest
 import com.bbolbbol.server.domain.auth.dto.EmailSendResponse
 import com.bbolbbol.server.domain.auth.dto.LoginRequest
+import com.bbolbbol.server.domain.auth.dto.ReissueRequest
+import com.bbolbbol.server.domain.auth.dto.ReissueResponse
 import com.bbolbbol.server.domain.auth.dto.SignupRequest
 import com.bbolbbol.server.domain.auth.dto.TokenResponse
 import com.bbolbbol.server.domain.auth.service.AuthService
@@ -18,6 +20,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -55,6 +58,17 @@ class AuthController(
 			true, "COMMON200", "이메일 인증이 완료되었습니다.",
 			emailVerificationService.confirm(request.email!!, VerificationPurpose.valueOf(request.purpose!!), request.code!!, http.remoteAddr),
 		)
+
+	@PostMapping("/reissue")
+	fun reissue(@Valid @RequestBody request: ReissueRequest): ApiResponse<ReissueResponse> =
+		ApiResponse(true, "COMMON200", "토큰이 재발급되었습니다.", authService.reissue(request.refreshToken!!))
+
+	/** 인증이 필요한 유일한 auth 경로다(SecurityConfig에서 예외 처리). */
+	@PostMapping("/logout")
+	fun logout(@AuthenticationPrincipal userId: Long): ApiResponse<Unit> {
+		authService.logout(userId)
+		return ApiResponse(true, "COMMON200", "로그아웃되었습니다.", null)
+	}
 
 	@GetMapping("/email-availability")
 	fun emailAvailability(

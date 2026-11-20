@@ -76,3 +76,11 @@ data class EmailConfirmRequest(
 )
 
 data class EmailConfirmResponse(val verificationToken: String, val expiresIn: Long)
+
+data class ReissueRequest(
+	@field:NotBlank(message = "refreshToken은 필수입니다.")
+	val refreshToken: String?,
+)
+
+/** reissue 응답(data). 명세상 userId, isNewUser는 없다. */
+data class ReissueResponse(val accessToken: String, val refreshToken: String)
