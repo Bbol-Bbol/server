@@ -72,4 +72,6 @@ tasks.withType<Test> {
 	// 운영은 main()에서 기본 시간대를 Asia/Seoul로 정하고 hibernate.jdbc.time_zone도 Asia/Seoul이다.
 	// @SpringBootTest는 main()을 거치지 않으므로 테스트 JVM도 같은 시간대로 띄운다(UTC인 CI 러너에서 LocalDateTime이 9시간 밀려 저장되는 것을 막음).
 	systemProperty("user.timezone", "Asia/Seoul")
+	// 계약 골든 갱신: ./gradlew test -Dcontract.update=true (docs/contract-testing.md)
+	System.getProperty("contract.update")?.let { systemProperty("contract.update", it) }
 }
