@@ -470,4 +470,117 @@ class CompletionApiIntegrationTest {
 		val excl2 = json(getAuthed("$list&excludeCompletedToday=true")).at("/data/places").toList().map { it.at("/placeId").asLong() }
 		assertThat(excl2).doesNotContain(heritageId).contains(cafeId)
 	}
+
+	private fun seedFiveCompletions(): List<Long> {
+		val ids = mutableListOf<Long>()
+		val plan = listOf(
+			"2026-11-05T10:00:00" to heritageId, "2026-11-06T10:00:00" to cafeId, "2026-11-07T10:00:00" to specialId,
+			"2026-11-08T10:00:00" to heritageId, "2026-11-09T10:00:00" to cafeId,
+		)
+		for ((at, placeId) in plan) {
+			clock.setKst(at)
+			val lat = when (placeId) {
+				heritageId -> baseLat
+				cafeId -> baseLat + 0.01
+				else -> baseLat + 0.02
+			}
+			val r = complete(placeId, body(lat, baseLng)).andExpect(status().isCreated)
+			ids += json(r).at("/data/completionId").asLong()
+		}
+		clock.setKst("2026-11-10T12:00:00")
+		return ids
+	}
+
+	// ---- GET /users/me/completions
+
+	@Test
+	@DisplayName("활동 일지: 최신순 커서 페이지네이션과 정확한 JSON 키, photoUrl은 null")
+	fun logPaging() {
+		val ids = seedFiveCompletions()
+		val p1 = getAuthed("/users/me/completions?size=2").andExpect(status().isOk)
+			.andExpect(jsonPath("$.code").value("COMMON200"))
+			.andExpect(jsonPath("$.data.completions.length()").value(2))
+			.andExpect(jsonPath("$.data.hasNext").value(true))
+			.andExpect(jsonPath("$.data.completions[0].completionId").value(ids[4]))
+			.andExpect(jsonPath("$.data.completions[0].placeId").value(cafeId))
+			.andExpect(jsonPath("$.data.completions[0].placeName").value("테스트카페"))
+			.andExpect(jsonPath("$.data.completions[0].category").value("CAFE"))
+			.andExpect(jsonPath("$.data.completions[0].address").value("서울 종로구 테스트카페 1"))
+			.andExpect(jsonPath("$.data.completions[0].earnedPoint").value(50))
+			.andExpect(jsonPath("$.data.completions[0].photoUrl").value(null))
+			.andExpect(jsonPath("$.data.completions[0].completedAt").value("2026-11-09T10:00:00"))
+			.andExpect(jsonPath("$.data.nextCursor").value(ids[3]))
+		assertThat(keys(p1, "/data")).containsExactlyInAnyOrder("completions", "nextCursor", "hasNext")
+		assertThat(keys(p1, "/data/completions/0")).containsExactlyInAnyOrder(
+			"completionId", "placeId", "placeName", "category", "address", "earnedPoint", "photoUrl", "completedAt",
+		)
+		getAuthed("/users/me/completions?size=2&cursor=${ids[3]}")
+			.andExpect(jsonPath("$.data.completions.length()").value(2))
+			.andExpect(jsonPath("$.data.completions[0].completionId").value(ids[2]))
+			.andExpect(jsonPath("$.data.nextCursor").value(ids[1]))
+			.andExpect(jsonPath("$.data.hasNext").value(true))
+		getAuthed("/users/me/completions?size=2&cursor=${ids[1]}")
+			.andExpect(jsonPath("$.data.completions.length()").value(1))
+			.andExpect(jsonPath("$.data.completions[0].completionId").value(ids[0]))
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.nextCursor").value(null))
+	}
+
+	@Test
+	@DisplayName("활동 일지: from, to(포함)와 category 필터, 하루 조회")
+	fun logFilters() {
+		val ids = seedFiveCompletions() // 11/05 궁, 11/06 카페, 11/07 특별, 11/08 궁, 11/09 카페
+		fun idsOf(q: String) = json(getAuthed("/users/me/completions?$q").andExpect(status().isOk))
+			.at("/data/completions").toList().map { it.at("/completionId").asLong() }
+		assertThat(idsOf("from=2026-11-07&to=2026-11-08")).containsExactly(ids[3], ids[2])
+		assertThat(idsOf("from=2026-11-09&to=2026-11-09")).containsExactly(ids[4])
+		assertThat(idsOf("from=2026-11-08")).containsExactly(ids[4], ids[3])
+		assertThat(idsOf("to=2026-11-05")).containsExactly(ids[0])
+		assertThat(idsOf("from=2026-11-10&to=2026-11-10")).isEmpty()
+		assertThat(idsOf("category=HERITAGE")).containsExactly(ids[3], ids[0])
+		assertThat(idsOf("category=CAFE&from=2026-11-07")).containsExactly(ids[4], ids[2])
+		assertThat(idsOf("category=MOVIE")).isEmpty()
+	}
+
+	@Test
+	@DisplayName("활동 일지: 날짜는 한국 시간 기준으로 자른다(23:59와 00:01)")
+	fun logKstDates() {
+		clock.setKst("2026-11-09T23:59:30")
+		val a = json(completeAtHeritage()).at("/data/completionId").asLong()
+		clock.setKst("2026-11-10T00:01:00")
+		val b = json(completeAtCafe()).at("/data/completionId").asLong()
+		fun idsOf(q: String) = json(getAuthed("/users/me/completions?$q"))
+			.at("/data/completions").toList().map { it.at("/completionId").asLong() }
+		assertThat(idsOf("from=2026-11-09&to=2026-11-09")).containsExactly(a)
+		assertThat(idsOf("from=2026-11-10&to=2026-11-10")).containsExactly(b)
+	}
+
+	@Test
+	@DisplayName("활동 일지: 날짜 형식, from > to, size, cursor, 없는 category는 COMMON400")
+	fun logValidation() {
+		for (q in listOf(
+			"from=2026-13-01", "from=abc", "to=20261109", "from=2026-11-10&to=2026-11-09",
+			"size=0", "size=51", "cursor=0", "category=NOPE",
+		)) {
+			getAuthed("/users/me/completions?$q").andExpect(status().isBadRequest)
+				.andExpect(jsonPath("$.code").value("COMMON400"))
+		}
+		getAuthed("/users/me/completions?from=2026-11-10&to=2026-11-10").andExpect(status().isOk)
+	}
+
+	@Test
+	@DisplayName("활동 일지: 빈 목록, 다른 사용자 격리, 재방문 기록의 earnedPoint")
+	fun logEmptyAndIsolation() {
+		getAuthed("/users/me/completions").andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.completions.length()").value(0))
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.nextCursor").value(null))
+		completeAtHeritage().andExpect(status().isCreated)
+		clock.setKst("2026-11-11T12:00:00")
+		completeAtHeritage().andExpect(status().isCreated)
+		getAuthed("/users/me/completions").andExpect(jsonPath("$.data.completions.length()").value(2))
+			.andExpect(jsonPath("$.data.completions[0].earnedPoint").value(150))
+			.andExpect(jsonPath("$.data.completions[1].earnedPoint").value(300))
+		getAuthed("/users/me/completions", newUser()).andExpect(jsonPath("$.data.completions.length()").value(0))
+	}
 }

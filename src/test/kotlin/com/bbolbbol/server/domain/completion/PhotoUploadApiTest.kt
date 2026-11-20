@@ -207,6 +207,20 @@ class PhotoUploadApiTest {
 	}
 
 	@Test
+	@DisplayName("활동 일지: 업로드 전 earnedPoint 100, photoUrl null / 후 earnedPoint 150(기본 + 보너스), photoUrl 채워짐")
+	fun activityLogReflectsPhoto() {
+		val cid = firstVisitNow()
+		fun item() = json(mvc.perform(get("/users/me/completions").header("Authorization", auth())).andExpect(status().isOk)).at("/data/completions/0")
+
+		assertThat(item().at("/earnedPoint").asInt()).isEqualTo(100)
+		assertThat(item().at("/photoUrl").isNull).isTrue()
+
+		upload(cid).andExpect(status().isCreated)
+		assertThat(item().at("/earnedPoint").asInt()).isEqualTo(150)
+		assertThat(item().at("/photoUrl").asText()).isEqualTo("/files/${photoKey(cid)}")
+	}
+
+	@Test
 	@DisplayName("도착 인증 응답은 그대로(photoBonusPoint, photoDeadline) 이고 이어서 사진을 올리면 totalPoint가 맞는다")
 	fun fullFlowFromArrival() {
 		val arrive = mvc.perform(
@@ -248,6 +262,9 @@ class PhotoUploadApiTest {
 			.andExpect(jsonPath("$.data.totalPoint").value(50))
 		assertThat(bonusRows(cid)).isZero()
 		assertThat(photoKey(cid)).isNotNull()
+		val item = json(mvc.perform(get("/users/me/completions").header("Authorization", auth()))).at("/data/completions/0")
+		assertThat(item.at("/earnedPoint").asInt()).isEqualTo(50)
+		assertThat(item.at("/photoUrl").asText()).startsWith("/files/completions/")
 		// 두 번째는 재방문이어도 COMPLETION4091
 		upload(cid).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("COMPLETION4091"))
 	}

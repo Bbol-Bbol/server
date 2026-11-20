@@ -28,5 +28,15 @@ class PointService(
 		return histories.save(PointHistory(userId, completionId, placeId, type, point, earnedAt))
 	}
 
+	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스). 내역이 없는 id는 결과에 없다. */
+	fun pointByCompletions(completionIds: Collection<Long>): Map<Long, Int> {
+		if (completionIds.isEmpty()) return emptyMap()
+		return histories.sumByCompletions(completionIds.toSet()).associate { it.completionId to it.total.toInt() }
+	}
+
 	fun totalPoint(userId: Long): Long = histories.sumByUser(userId)
+
+	companion object {
+		const val UNKNOWN_PLACE = "알 수 없는 장소"
+	}
 }

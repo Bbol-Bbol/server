@@ -1,5 +1,7 @@
 package com.bbolbbol.server.domain.completion.service
 
+import com.bbolbbol.server.domain.completion.dto.CompletionLogItem
+import com.bbolbbol.server.domain.completion.dto.CompletionLogPage
 import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
 import com.bbolbbol.server.domain.user.service.UserQueryService
 import com.bbolbbol.server.global.infra.storage.FileStorage
@@ -14,10 +16,14 @@ import com.bbolbbol.server.domain.place.service.PlaceQueryService
 import com.bbolbbol.server.domain.point.entity.PointType
 import com.bbolbbol.server.domain.point.service.PointService
 import com.bbolbbol.server.global.error.BusinessException
+import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
+import com.bbolbbol.server.global.error.GlobalExceptionHandler.FieldError
+import com.bbolbbol.server.global.error.GlobalExceptionHandler.ValidationErrors
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -157,6 +163,48 @@ class CompletionService(
 		)
 	}
 
+	/**
+	 * 활동 일지(방문 기준, 최신순 커서). 기간은 completed_at의 한국 시간 날짜로 자르고 to는 그날 끝까지 포함한다.
+	 * 검증 실패(날짜 순서, size, cursor, 없는 category)는 COMMON400.
+	 */
+	fun log(userId: Long, from: LocalDate?, to: LocalDate?, category: String?, cursor: Long?, size: Int?): CompletionLogPage {
+		val s = size ?: DEFAULT_SIZE
+		val errors = mutableListOf<FieldError>()
+		if (s < 1 || s > MAX_SIZE) errors += FieldError("size", "size는 1 이상 $MAX_SIZE 이하여야 합니다.")
+		if (cursor != null && cursor < 1) errors += FieldError("cursor", "cursor는 1 이상이어야 합니다.")
+		if (from != null && to != null && from.isAfter(to)) errors += FieldError("from", "from은 to보다 늦을 수 없습니다.")
+		if (category != null && !placeQueryService.isKnownCategory(category)) {
+			errors += FieldError("category", "존재하지 않는 카테고리 코드입니다: $category")
+		}
+		if (errors.isNotEmpty()) throw BusinessException(CommonErrorCode.INVALID_INPUT, ValidationErrors(errors))
+
+		val fromAt = (from ?: MIN_DATE).atStartOfDay()
+		val toAt = (to ?: MAX_DATE).plusDays(1).atStartOfDay()
+		val placeIds = if (category == null) listOf(-1L) else placeQueryService.placeIdsByCategory(category).ifEmpty { listOf(-1L) }
+		val rows = completions.findPage(
+			userId, cursor ?: Long.MAX_VALUE, fromAt, toAt, category == null, placeIds, Pageable.ofSize(s + 1),
+		)
+		val hasNext = rows.size > s
+		val pageRows = rows.take(s)
+		val places = placeQueryService.briefs(pageRows.map { it.placeId })
+		// earnedPoint는 이 방문으로 받은 합계(기본 점수 + 사진 보너스). point_histories가 원천이다.
+		val earned = pointService.pointByCompletions(pageRows.map { it.id!! })
+		val items = pageRows.map {
+			val place = places[it.placeId]
+			CompletionLogItem(
+				completionId = it.id!!,
+				placeId = it.placeId,
+				placeName = place?.name ?: PointService.UNKNOWN_PLACE,
+				category = place?.categoryCode ?: "",
+				address = place?.address ?: "",
+				earnedPoint = earned[it.id!!] ?: it.earnedPoint,
+				photoUrl = it.photoKey?.let(fileStorage::url),
+				completedAt = it.completedAt,
+			)
+		}
+		return CompletionLogPage(items, if (hasNext) items.last().completionId else null, hasNext)
+	}
+
 	companion object {
 		private val log = LoggerFactory.getLogger(CompletionService::class.java)
 
@@ -175,5 +223,9 @@ class CompletionService(
 
 
 		const val PHOTO_DIRECTORY = "completions"
+		const val DEFAULT_SIZE = 20
+		const val MAX_SIZE = 50
+		val MIN_DATE: LocalDate = LocalDate.of(2000, 1, 1)
+		val MAX_DATE: LocalDate = LocalDate.of(2999, 12, 31)
 	}
 }
