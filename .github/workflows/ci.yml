@@ -1,0 +1,45 @@
+name: CI
+
+# PR을 올리거나 갱신할 때, main에 병합된 직후에, 그리고 Actions 탭에서 수동으로 ./gradlew build를 실행한다.
+# main에서 실행해 두면 Gradle 의존성 캐시가 만들어져 이후 PR 실행이 빨라진다(PR 실행이 만든 캐시는 그 PR에서만 쓴다).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 PR에 연달아 push하면 이전 실행을 취소해 무료 사용량을 아낀다. main 실행은 취소하지 않는다.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # build.gradle.kts의 toolchain(JDK 21)과 맞춘다
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build and test
+        run: ./gradlew build
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            build/reports/tests
+            build/test-results
+          retention-days: 7
