@@ -85,3 +85,19 @@ com.bbolbbol.server
 ```bash
 ./gradlew test
 ```
+
+## 구현 상태 (이 README와 다른 점)
+
+| 항목 | 기술 스택 표의 내용 | 현재 구현 |
+| --- | --- | --- |
+| PostGIS | PostgreSQL 17 + PostGIS 3.5 | 도입하지 않았습니다. Place의 위도·경도는 DOUBLE 컬럼이고 거리는 `GeoDistance`가 앱 코드에서 계산합니다. 도입하면 Place 엔티티, Flyway 마이그레이션, H2 호환 테스트가 바뀝니다. |
+| 랭킹 캐시 | Redis에 랭킹 캐시 | 구현하지 않았습니다. Redis는 refresh token, 이메일 인증 코드, 로그인 실패 횟수에만 쓰고, 랭킹은 요청마다 기간 집계를 읽어 메모리에서 순위를 계산합니다. 사용자가 늘면 캐시나 Redis 정렬 집합이 필요합니다. |
+| 스키마 관리 | (언급 없음) | Flyway(`src/main/resources/db/migration`)가 스키마를 관리하고 `ddl-auto` 기본값은 `validate`입니다(`update` 아님). local, test 프로파일은 H2(PostgreSQL 호환 모드)를 씁니다. |
+
+## 배포 전 확인
+
+- [ ] **인증 사진 저장소**: `storage.type` 기본값이 `local`이라 `STORAGE_TYPE`을 정하지 않고 배포하면 사진이 서버(컨테이너) 디스크에 쌓이고 재시작·재배포 때 사라집니다. S3 같은 저장소 구현을 추가하고 `STORAGE_TYPE`을 명시하세요.
+- [ ] **Swagger UI 노출**: 기본으로 켜져 있어 운영에서 API 목록이 공개됩니다. 배포 프로파일에서 `springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`로 끄세요.
+- [ ] **H2와 local 설정**: `com.h2database:h2`가 `runtimeOnly`라 배포 산출물에도 들어가고, local 프로파일이 운영에서 켜지면 고정 JWT 키와 고정 사용자(`BBOLBBOL_LOCAL_FIXED_USER_ID`)로 인증이 무너집니다. local 프로파일이 운영에서 켜지지 않게 막으세요.
+- [ ] **Flyway**: 이미 `ddl-auto=update`로 만든 로컬 DB는 `validate`와 마이그레이션이 충돌합니다. DB를 초기화하거나 baseline 설정을 하세요.
+- [ ] **비밀값**: `JWT_SECRET`, DB 계정, 메일, 카카오 키가 코드나 문서에 들어가면 유출되므로 환경 변수로만 넣으세요.
