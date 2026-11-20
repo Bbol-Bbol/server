@@ -7,6 +7,7 @@ import com.bbolbbol.server.domain.point.entity.PointHistory
 import com.bbolbbol.server.domain.point.entity.PointType
 import com.bbolbbol.server.domain.point.repository.PointEntryRow
 import com.bbolbbol.server.domain.point.repository.PointHistoryRepository
+import com.bbolbbol.server.domain.point.repository.UserPointRow
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -39,6 +40,10 @@ class PointService(
 		if (completionIds.isEmpty()) return emptyMap()
 		return histories.sumByCompletions(completionIds.toSet()).associate { it.completionId to it.total.toInt() }
 	}
+
+	/** [from, to) 적립 기준 사용자별 합계(랭킹용, 점수 내림차순). 탈퇴/온보딩 제외는 호출하는 쪽이 한다. */
+	fun totalsByUser(from: LocalDateTime, to: LocalDateTime): List<UserPointRow> =
+		histories.totalsByUser(from, to, PointType.QUEST_COMPLETE)
 
 	/** 한 사용자의 [from, to) 적립 줄(통계용). */
 	fun entries(userId: Long, from: LocalDateTime, to: LocalDateTime): List<PointEntryRow> =
