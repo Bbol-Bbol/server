@@ -52,6 +52,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - DB는 H2(PostgreSQL 호환 모드)이고 서버를 끄면 데이터가 사라집니다. 테이블은 Flyway(`db/migration`)가 만들고, 개발용 시드는 `db/seed-local`에 둡니다.
 - Redis는 기동할 때 연결하지 않아서 없어도 서버는 뜹니다. Redis가 필요한 기능만 실패합니다.
 - **DEV ONLY**: 토큰이 없으면 userId 1로 인증됩니다(`LocalFixedUserFilter`). `local` 프로파일에만 있습니다.
+- 샘플 데이터(종로구 장소, 데모 계정)와 에뮬레이터 연동은 [docs/local-demo.md](docs/local-demo.md)를 보세요.
 - 스키마는 Flyway가 관리하므로 `ddl-auto` 기본값은 `validate`입니다. 마이그레이션 규칙은 `src/main/resources/db/migration/README.md`를 보세요.
 
 ## 패키지 구조
