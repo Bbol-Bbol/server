@@ -1,6 +1,7 @@
 package com.bbolbbol.server.global.error
 
 import com.bbolbbol.server.global.common.ApiResponse
+import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -88,14 +89,24 @@ class GlobalExceptionHandler {
 		respond(FileErrorCode.FILE_TOO_LARGE)
 
 	@ExceptionHandler(Exception::class)
-	fun handleUnexpected(e: Exception): ResponseEntity<ApiResponse<Any>> {
+	fun handleUnexpected(e: Exception, request: HttpServletRequest): ResponseEntity<ApiResponse<Any>> {
 		// 위에서 따로 처리하지 않은 Spring MVC 기본 예외(406 등)는 500 대신 원래 4xx 상태 코드로 응답
 		if (e is ErrorResponse && e.statusCode.is4xxClientError) {
-			log.warn("처리되지 않은 클라이언트 요청 오류: {}", e.message)
+			log.warn("처리되지 않은 클라이언트 요청 오류: {} path={}", describe(e), request.requestURI)
 			return respond(SpringClientError(HttpStatus.valueOf(e.statusCode.value())))
 		}
-		log.error("처리되지 않은 예외", e)
+		// 개인정보 보호: PostgreSQL 제약 위반 메시지 등에는 이메일, 닉네임 같은 값이 들어 있다.
+		// ERROR에는 예외 클래스, 값을 지운 짧은 메시지, 요청 경로만 남기고 스택(원문 메시지 포함)은 DEBUG에서만 남긴다.
+		log.error("처리되지 않은 예외: {} path={}", describe(e), request.requestURI)
+		log.debug("처리되지 않은 예외 상세(원문 메시지 포함, 개인정보 가능)", e)
 		return respond(CommonErrorCode.INTERNAL_SERVER_ERROR)
+	}
+
+	/** 예외 클래스와 가장 안쪽 원인의 클래스, 값을 지운 메시지(최대 200자). */
+	private fun describe(e: Throwable): String {
+		val root = generateSequence(e) { it.cause }.last()
+		val rootPart = if (root !== e) " <- ${root.javaClass.name}" else ""
+		return "${e.javaClass.name}$rootPart: ${sanitize(root.message ?: e.message)}"
 	}
 
 	private fun respond(errorCode: ErrorCode, data: Any? = null): ResponseEntity<ApiResponse<Any>> =
@@ -106,4 +117,20 @@ class GlobalExceptionHandler {
 		override val code = "COMMON${status.value()}"
 		override val message = "요청을 처리할 수 없습니다."
 	}
+}
+
+private val EMAIL_PATTERN = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+")
+private val KEY_VALUE_PATTERN = Regex("[(]([^()]*)[)]=[(]([^()]*)[)]") // PostgreSQL: Key (email)=(a@b.com)
+private val QUOTED_PATTERN = Regex("'[^']*'|\"[^\"]*\"")
+
+/** 로그에 남길 예외 메시지에서 값으로 보이는 부분(이메일, Key (col)=(value), 따옴표 문자열)을 지우고 200자로 자른다. */
+internal fun sanitize(message: String?): String {
+	if (message.isNullOrBlank()) return "(no message)"
+	return message
+		.replace(KEY_VALUE_PATTERN) { "(${it.groupValues[1]})=(?)" }
+		.replace(EMAIL_PATTERN, "<email>")
+		.replace(QUOTED_PATTERN, "'?'")
+		.map { if (it.isWhitespace()) ' ' else it }
+		.joinToString("")
+		.take(200)
 }
