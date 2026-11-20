@@ -45,3 +45,11 @@ data class CompletionResponse(
 	val photoBonusPoint: Int,
 	val photoDeadline: LocalDateTime?,
 )
+
+/** 201 응답 data(사진 업로드). bonusPoint는 이번에 받은 보너스(재방문이면 0). */
+data class PhotoUploadResponse(
+	val completionId: Long,
+	val photoUrl: String,
+	val bonusPoint: Int,
+	val totalPoint: Long,
+)

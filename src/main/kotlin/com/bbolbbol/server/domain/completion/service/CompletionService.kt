@@ -1,6 +1,9 @@
 package com.bbolbbol.server.domain.completion.service
 
+import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
 import com.bbolbbol.server.domain.user.service.UserQueryService
+import com.bbolbbol.server.global.infra.storage.FileStorage
+import org.springframework.web.multipart.MultipartFile
 import com.bbolbbol.server.domain.completion.dto.CompletionResponse
 import com.bbolbbol.server.domain.completion.entity.Completion
 import com.bbolbbol.server.domain.completion.exception.CompletionErrorCode
@@ -11,6 +14,7 @@ import com.bbolbbol.server.domain.place.service.PlaceQueryService
 import com.bbolbbol.server.domain.point.entity.PointType
 import com.bbolbbol.server.domain.point.service.PointService
 import com.bbolbbol.server.global.error.BusinessException
+import com.bbolbbol.server.global.error.FileErrorCode
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
@@ -29,6 +33,7 @@ class CompletionService(
 	private val placeQueryService: PlaceQueryService,
 	private val pointService: PointService,
 	private val userQueryService: UserQueryService,
+	private val fileStorage: FileStorage,
 	private val clock: Clock,
 ) {
 
@@ -105,6 +110,53 @@ class CompletionService(
 		)
 	}
 
+	/**
+	 * 인증 사진 업로드. 검사 순서(명세에 없어 정한 값): COMPLETION404 -> COMPLETION403 -> COMPLETION4091(이미 올림)
+	 * -> COMPLETION4004(마감) -> FILE413/FILE4001(내용 검증). 파트 누락과 서블릿 한도 초과는 컨트롤러 앞단(GlobalExceptionHandler)이 먼저 처리한다.
+	 *
+	 * - 마감은 첫 방문 인증 시각 + 1시간(정각까지 허용). 재방문은 마감이 없고 보너스 0점이다(명세 "백엔드 참고").
+	 * - 파일은 디코딩해서 실제 이미지인지 확인하고 메타데이터(EXIF)를 버린 JPEG로 다시 저장한다([PhotoSanitizer]).
+	 *   key는 FileStorage가 만드는 UUID 난수라 완료 id나 사용자 id로 추측할 수 없다.
+	 * - 동시 업로드는 `photo_key IS NULL` 조건부 UPDATE로 한 건만 통과시키고, 진 쪽은 저장한 파일을 지우고 COMPLETION4091이다.
+	 *   보너스(PHOTO_BONUS)는 같은 트랜잭션에서 기록하며 (completion_id, type) 유니크가 두 번째 방어선이다.
+	 * - 보너스의 earned_at은 업로드 시각이다(통계/랭킹의 적립 시각 기준과 일치).
+	 */
+	@Transactional
+	fun uploadPhoto(userId: Long, completionId: Long, file: MultipartFile): PhotoUploadResponse {
+		val completion = completions.findById(completionId).orElse(null)
+			?: throw BusinessException(CompletionErrorCode.COMPLETION_NOT_FOUND)
+		if (completion.userId != userId) throw BusinessException(CompletionErrorCode.NOT_MY_COMPLETION)
+		if (completion.photoKey != null) throw BusinessException(CompletionErrorCode.PHOTO_ALREADY_UPLOADED)
+		val now: LocalDateTime = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS)
+		if (CompletionPolicy.photoDeadlinePassed(completion.completedAt, completion.firstVisit, now)) {
+			throw BusinessException(CompletionErrorCode.PHOTO_DEADLINE_PASSED)
+		}
+		if (file.size > PhotoSanitizer.MAX_BYTES) throw BusinessException(FileErrorCode.FILE_TOO_LARGE)
+		val clean = PhotoSanitizer.sanitize(file.bytes, file.contentType)
+
+		val key = fileStorage.upload(BytesMultipartFile(clean, "photo.jpg", "image/jpeg"), PHOTO_DIRECTORY)
+		val bonus = CompletionPolicy.photoBonusPoint(completion.firstVisit)
+		try {
+			if (completions.attachPhoto(completionId, key, now) == 0) {
+				throw BusinessException(CompletionErrorCode.PHOTO_ALREADY_UPLOADED)
+			}
+			if (bonus > 0) {
+				pointService.record(userId, completionId, completion.placeId, PointType.PHOTO_BONUS, bonus, now)
+			}
+		} catch (e: Throwable) {
+			// 저장한 파일이 고아가 되지 않게 지운다(커밋 이후 실패까지는 못 막는다: 호출자 KDoc/보고서의 주의점).
+			runCatching { fileStorage.delete(key) }
+			if (e is DataIntegrityViolationException) throw BusinessException(CompletionErrorCode.PHOTO_ALREADY_UPLOADED)
+			throw e
+		}
+		return PhotoUploadResponse(
+			completionId = completionId,
+			photoUrl = fileStorage.url(key),
+			bonusPoint = bonus,
+			totalPoint = pointService.totalPoint(userId),
+		)
+	}
+
 	companion object {
 		private val log = LoggerFactory.getLogger(CompletionService::class.java)
 
@@ -120,5 +172,8 @@ class CompletionService(
 			(it is ConstraintViolationException && it.constraintName.equals(UNIQUE_CONSTRAINT, ignoreCase = true)) ||
 				it.message?.contains(UNIQUE_CONSTRAINT, ignoreCase = true) == true
 		}
+
+
+		const val PHOTO_DIRECTORY = "completions"
 	}
 }
