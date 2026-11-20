@@ -303,4 +303,99 @@ class RankingApiTest {
 		repeat(12) { fx.completion(a, fx.place("CAFE"), at("2026-11-10T09:00:00")) }
 		assertThat(ok("/rankings/places", a).at("/rankings").size()).isEqualTo(10)
 	}
+
+	// ---- /rankings/streaks
+
+	private fun streaker(nickname: String, vararg dayOffsets: Int, onboarded: Boolean = true, withdrawn: Boolean = false): Long {
+		val u = fx.user(nickname, onboarded, withdrawn)
+		dayOffsets.forEach { fx.completion(u, fx.place("CAFE"), at("2026-11-10T09:00:00").plusDays(it.toLong())) }
+		return u
+	}
+
+	@Test
+	@DisplayName("연속 랭킹: 현재 연속 일수 순, 같으면 같은 순위, me에 최장 기록, 키 정확히")
+	fun streakRanking() {
+		streaker("산책러", -4, -3, -2, -1, 0) // 5일
+		streaker("뽈뽈왕", -2, -1, 0) // 3일
+		streaker("도서관요정", -3, -2, -1) // 어제까지 3일: 오늘 아직이어도 유지
+		val meId = streaker("나", -9, -8, -7, -6, -5, -1, 0) // 현재 2일, 최장 5일
+
+		val d = ok("/rankings/streaks", meId)
+		assertThat(d.propertyNames().toList()).containsExactlyInAnyOrder("rankings", "me")
+		val r = d.at("/rankings")
+		assertThat(r.arr().map { it.at("/nickname").asText() }).containsExactly("산책러", "뽈뽈왕", "도서관요정", "나") // 같은 3일이면 최장 기록, 그다음 id(가입 순서)
+		assertThat(r.arr().map { it.at("/streakDays").asInt() }).containsExactly(5, 3, 3, 2)
+		assertThat(r.arr().map { it.at("/rank").asInt() }).containsExactly(1, 2, 2, 4)
+		assertThat(r.arr().map { it.at("/isMe").asBoolean() }).containsExactly(false, false, false, true)
+		assertThat(r.at("/0").propertyNames().toList()).containsExactlyInAnyOrder("rank", "nickname", "streakDays", "isMe")
+		assertThat(d.at("/me").propertyNames().toList()).containsExactlyInAnyOrder("rank", "nickname", "streakDays", "longestStreakDays")
+		assertThat(d.at("/me/rank").asInt()).isEqualTo(4)
+		assertThat(d.at("/me/streakDays").asInt()).isEqualTo(2)
+		assertThat(d.at("/me/longestStreakDays").asInt()).isEqualTo(5)
+	}
+
+	@Test
+	@DisplayName("연속 랭킹: 끊긴 사용자(그제가 마지막)는 목록에 없고 me는 null")
+	fun streakBrokenUserNotListed() {
+		streaker("현역", -1, 0)
+		val broken = streaker("끊김", -4, -3, -2)
+		val d = ok("/rankings/streaks", broken)
+		assertThat(d.at("/rankings").arr().map { it.at("/nickname").asText() }).containsExactly("현역")
+		assertThat(d.at("/me").isNull).isTrue()
+	}
+
+	@Test
+	@DisplayName("연속 랭킹: 재방문(같은 장소 다른 날)도 참여로 센다")
+	fun streakCountsRevisits() {
+		val u = fx.user("재방문러")
+		val place = fx.place("CAFE")
+		fx.completion(u, place, at("2026-11-08T09:00:00"))
+		fx.completion(u, place, at("2026-11-09T09:00:00"), 50, firstVisit = false)
+		fx.completion(u, place, at("2026-11-10T09:00:00"), 50, firstVisit = false)
+		assertThat(ok("/rankings/streaks", u).at("/me/streakDays").asInt()).isEqualTo(3)
+	}
+
+	@Test
+	@DisplayName("연속 랭킹: 한국 시간 자정 경계. 23:59 인증과 다음날 00:01 인증은 이틀, 같은 날 두 번은 하루")
+	fun streakKstBoundary() {
+		val u = fx.user("자정")
+		fx.completion(u, fx.place("CAFE"), at("2026-11-09T23:59:00"))
+		fx.completion(u, fx.place("CAFE"), at("2026-11-09T00:01:00")) // 같은 날 두 번째
+		fx.completion(u, fx.place("CAFE"), at("2026-11-10T00:01:00"))
+		assertThat(ok("/rankings/streaks", u).at("/me/streakDays").asInt()).isEqualTo(2)
+
+		// 시계가 11-11 00:00이 되면 어제(11-10)까지 이어져 있어 아직 유지, 11-12 00:00이면 끊긴다
+		clock.setKst("2026-11-11T00:00:00")
+		assertThat(ok("/rankings/streaks", u).at("/me/streakDays").asInt()).isEqualTo(2)
+		clock.setKst("2026-11-11T23:59:59")
+		assertThat(ok("/rankings/streaks", u).at("/me/streakDays").asInt()).isEqualTo(2)
+		clock.setKst("2026-11-12T00:00:00")
+		assertThat(ok("/rankings/streaks", u).at("/me").isNull).isTrue()
+	}
+
+	@Test
+	@DisplayName("연속 랭킹: 탈퇴 사용자와 미온보딩 사용자 제외, size 적용, size 범위 오류 COMMON400, 기본 10")
+	fun streakExclusionAndSize() {
+		streaker("탈퇴자", -5, -4, -3, -2, -1, 0, withdrawn = true)
+		streaker("미온보딩", -5, -4, -3, -2, -1, 0, onboarded = false)
+		val a = streaker("에이", -2, -1, 0)
+		streaker("비", -1, 0)
+		streaker("씨", 0)
+
+		val d = ok("/rankings/streaks?size=2", a)
+		assertThat(d.at("/rankings").arr().map { it.at("/nickname").asText() }).containsExactly("에이", "비")
+		assertThat(d.at("/me/rank").asInt()).isEqualTo(1)
+
+		call("/rankings/streaks?size=0", a).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("COMMON400"))
+		call("/rankings/streaks?size=51", a).andExpect(status().isBadRequest)
+		call("/rankings/streaks?size=50", a).andExpect(status().isOk)
+		call("/rankings/streaks", null).andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH401"))
+	}
+
+	@Test
+	@DisplayName("연속 랭킹 기본 size는 10")
+	fun streakDefaultSize() {
+		repeat(12) { streaker("스트릭$it", 0) }
+		assertThat(ok("/rankings/streaks", fx.user("조회자")).at("/rankings").size()).isEqualTo(10)
+	}
 }

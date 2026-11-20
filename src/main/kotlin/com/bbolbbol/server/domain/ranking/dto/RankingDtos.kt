@@ -43,3 +43,16 @@ data class PlaceRankingResponse(
 	val rankings: List<PlaceRankingItem>,
 	val updatedAt: LocalDateTime,
 )
+
+data class StreakRankingItem(
+	val rank: Int,
+	val nickname: String,
+	val streakDays: Int,
+	@get:JsonProperty("isMe")
+	@param:JsonProperty("isMe")
+	val isMe: Boolean,
+)
+
+data class StreakRankingMe(val rank: Int, val nickname: String, val streakDays: Int, val longestStreakDays: Int)
+
+data class StreakRankingResponse(val rankings: List<StreakRankingItem>, val me: StreakRankingMe?)
