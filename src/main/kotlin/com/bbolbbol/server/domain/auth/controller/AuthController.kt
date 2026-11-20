@@ -4,21 +4,43 @@ import com.bbolbbol.server.domain.auth.dto.EmailConfirmRequest
 import com.bbolbbol.server.domain.auth.dto.EmailConfirmResponse
 import com.bbolbbol.server.domain.auth.dto.EmailSendRequest
 import com.bbolbbol.server.domain.auth.dto.EmailSendResponse
+import com.bbolbbol.server.domain.auth.dto.LoginRequest
+import com.bbolbbol.server.domain.auth.dto.SignupRequest
+import com.bbolbbol.server.domain.auth.dto.TokenResponse
+import com.bbolbbol.server.domain.auth.service.AuthService
 import com.bbolbbol.server.domain.auth.service.EmailVerificationService
 import com.bbolbbol.server.domain.auth.service.VerificationPurpose
+import com.bbolbbol.server.domain.user.dto.AvailabilityResult
+import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.common.ApiResponse
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.NotBlank
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/auth")
 class AuthController(
+	private val authService: AuthService,
+	private val userService: UserService,
 	private val emailVerificationService: EmailVerificationService,
 ) {
+
+	@PostMapping("/signup")
+	fun signup(@Valid @RequestBody request: SignupRequest): ResponseEntity<ApiResponse<TokenResponse>> =
+		ApiResponse.createdResponse(authService.signup(request), "회원가입에 성공했습니다.")
+
+	/** 로그인 시도 제한은 remoteAddr만 쓴다. X-Forwarded-For 같은 헤더는 클라이언트가 위조할 수 있어서 읽지 않는다. */
+	@PostMapping("/login")
+	fun login(@Valid @RequestBody request: LoginRequest, http: HttpServletRequest): ApiResponse<TokenResponse> =
+		ApiResponse(true, "COMMON200", "로그인에 성공했습니다.", authService.login(request, http.remoteAddr))
 
 	@PostMapping("/email-verifications")
 	fun sendEmailCode(@Valid @RequestBody request: EmailSendRequest): ApiResponse<EmailSendResponse> =
@@ -33,4 +55,19 @@ class AuthController(
 			true, "COMMON200", "이메일 인증이 완료되었습니다.",
 			emailVerificationService.confirm(request.email!!, VerificationPurpose.valueOf(request.purpose!!), request.code!!, http.remoteAddr),
 		)
+
+	@GetMapping("/email-availability")
+	fun emailAvailability(
+		@RequestParam
+		@NotBlank(message = "이메일은 필수입니다.")
+		@Email(message = "이메일 형식이 올바르지 않습니다.")
+		email: String,
+	): ApiResponse<AvailabilityResult> = ApiResponse.ok(userService.checkEmailAvailability(email))
+
+	@GetMapping("/nickname-availability")
+	fun nicknameAvailability(
+		@RequestParam
+		@NotBlank(message = "닉네임은 필수입니다.")
+		nickname: String,
+	): ApiResponse<AvailabilityResult> = ApiResponse.ok(userService.checkNicknameAvailability(nickname))
 }
