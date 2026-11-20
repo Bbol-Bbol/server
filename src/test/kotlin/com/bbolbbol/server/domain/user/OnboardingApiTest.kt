@@ -213,6 +213,19 @@ class OnboardingApiTest : AuthFlowTest() {
 			.andExpect(jsonPath("$.data.nickname").value("처음닉네임"))
 	}
 
+	// ---------- 인증 ----------
+
+	@Test
+	@DisplayName("AUTH401: 두 API 모두 토큰이 없거나 탈퇴한 사용자면 거절")
+	fun requiresAuth() {
+		getAuth("/users/me/onboarding").andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH401"))
+		patchJson("/users/me/onboarding", skip).andExpect(status().isUnauthorized)
+		val s = registerEmailUser("ob10@example.com", "곧탈퇴")
+		deleteAuth("/users/me", s.bearer).andExpect(status().isOk)
+		getAuth("/users/me/onboarding", s.bearer).andExpect(status().isUnauthorized)
+		patchJson("/users/me/onboarding", skip, s.bearer).andExpect(status().isUnauthorized)
+	}
+
 	@Test
 	@DisplayName("isOnboardingCompleted: 없는 사용자는 false")
 	fun unknownUser() {

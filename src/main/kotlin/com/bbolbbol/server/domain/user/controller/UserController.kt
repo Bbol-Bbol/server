@@ -1,5 +1,6 @@
 package com.bbolbbol.server.domain.user.controller
 
+import com.bbolbbol.server.domain.auth.service.WithdrawalService
 import com.bbolbbol.server.domain.user.dto.MeResponse
 import com.bbolbbol.server.domain.user.dto.NicknameChangeRequest
 import com.bbolbbol.server.domain.user.dto.NicknameChangeResponse
@@ -11,6 +12,7 @@ import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.common.ApiResponse
 import jakarta.validation.Valid
 import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController
 class UserController(
 	private val userService: UserService,
 	private val onboardingService: OnboardingService,
+	private val withdrawalService: WithdrawalService,
 ) {
 
 	@GetMapping("/me")
@@ -38,6 +41,13 @@ class UserController(
 			true, "COMMON200", "닉네임이 변경되었습니다.",
 			NicknameChangeResponse(user.nickname, user.nextNicknameChangeableAt()),
 		)
+	}
+
+	/** 탈퇴: 개인정보 즉시 삭제, 모든 기기 로그아웃, 카카오 연결 끊기. 인증 기록과 포인트는 통계용으로 남는다. */
+	@DeleteMapping("/me")
+	fun withdraw(@AuthenticationPrincipal userId: Long): ApiResponse<Unit> {
+		withdrawalService.withdraw(userId)
+		return ApiResponse(true, "COMMON200", "회원 탈퇴가 완료되었습니다.", null)
 	}
 
 	@GetMapping("/me/onboarding")

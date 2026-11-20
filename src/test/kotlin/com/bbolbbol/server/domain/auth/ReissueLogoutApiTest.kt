@@ -192,6 +192,14 @@ class ReissueLogoutApiTest : AuthFlowTest() {
 	}
 
 	@Test
+	@DisplayName("탈퇴한 사용자의 refresh token은 AUTH4012")
+	fun withdrawnUser() {
+		val s = registerEmailUser("wd@example.com", "탈퇴할사람")
+		deleteAuth("/users/me", s.bearer).andExpect(status().isOk)
+		reissue(s.refreshToken).andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH4012"))
+	}
+
+	@Test
 	@DisplayName("로그아웃 성공: 200, 명세 문구, data null, 저장된 refresh token이 지워져 재발급은 AUTH4012")
 	fun logoutSuccess() {
 		val s = registerEmailUser("out@example.com", "로그아웃맨")
