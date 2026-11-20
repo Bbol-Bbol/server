@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/** 실제 보안 설정 전체를 띄워서 인증 규칙을 확인함 (UserStatusChecker는 AllUsersActiveConfig로 대체함) */
+/** 실제 보안 설정 전체를 띄워서 인증 규칙을 확인함 (user 도메인의 UserStatusChecker 구현이 등록된 상태) */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -53,7 +53,8 @@ class SecurityIntegrationTest {
 	}
 
 	@Test
-	fun `기본 상태에서는 LocalFixedUserFilter 빈이 없다`() {
+	fun `기본 상태에서는 user 도메인의 UserStatusChecker만 있고 LocalFixedUserFilter 빈은 없다`() {
+		assertTrue(ctx.getBeansOfType(UserStatusChecker::class.java).containsKey("userStatusCheckerImpl"))
 		assertTrue(ctx.getBeansOfType(LocalFixedUserFilter::class.java).isEmpty())
 	}
 
