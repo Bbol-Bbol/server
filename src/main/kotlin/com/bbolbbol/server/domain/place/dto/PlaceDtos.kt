@@ -59,6 +59,34 @@ data class PlaceSummary(
 	}
 }
 
+/** 추천 카드. 명세 예시에 없는 radius/expectedPoint/hotType 등 "나머지 필드는 주변 장소 조회와 같다"를 따라 PlaceSummary 필드 + reason. */
+data class RecommendedPlace(
+	val placeId: Long,
+	val name: String,
+	val category: String,
+	val lat: Double,
+	val lng: Double,
+	val distance: Long,
+	val radius: Int,
+	val notifyRadius: Int,
+	val rewardPoint: Int,
+	val expectedPoint: Int,
+	@get:JsonProperty("isHot") val isHot: Boolean,
+	val hotType: HotType?,
+	val visitedBefore: Boolean,
+	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
+	val reason: String,
+) {
+	companion object {
+		fun of(s: PlaceSummary, reason: String) = RecommendedPlace(
+			s.placeId, s.name, s.category, s.lat, s.lng, s.distance, s.radius, s.notifyRadius, s.rewardPoint,
+			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, reason,
+		)
+	}
+}
+
+data class RecommendationListResponse(val places: List<RecommendedPlace>)
+
 data class PlaceListResponse(val places: List<PlaceSummary>)
 
 data class PlaceDetail(
