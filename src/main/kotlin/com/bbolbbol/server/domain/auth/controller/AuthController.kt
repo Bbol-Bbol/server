@@ -7,6 +7,7 @@ import com.bbolbbol.server.domain.auth.dto.EmailSendResponse
 import com.bbolbbol.server.domain.auth.dto.KakaoLoginRequest
 import com.bbolbbol.server.domain.auth.dto.KakaoLoginResponse
 import com.bbolbbol.server.domain.auth.dto.LoginRequest
+import com.bbolbbol.server.domain.auth.dto.PasswordResetRequest
 import com.bbolbbol.server.domain.auth.dto.ReissueRequest
 import com.bbolbbol.server.domain.auth.dto.ReissueResponse
 import com.bbolbbol.server.domain.auth.dto.SignupRequest
@@ -66,6 +67,12 @@ class AuthController(
 			true, "COMMON200", "이메일 인증이 완료되었습니다.",
 			emailVerificationService.confirm(request.email!!, VerificationPurpose.valueOf(request.purpose!!), request.code!!, http.remoteAddr),
 		)
+
+	@PostMapping("/password-reset")
+	fun resetPassword(@Valid @RequestBody request: PasswordResetRequest): ApiResponse<Unit> {
+		authService.resetPassword(request)
+		return ApiResponse(true, "COMMON200", "비밀번호가 변경되었습니다.", null)
+	}
 
 	@PostMapping("/reissue")
 	fun reissue(@Valid @RequestBody request: ReissueRequest): ApiResponse<ReissueResponse> =
