@@ -362,6 +362,17 @@ class EmailVerificationApiTest : AuthFlowTest() {
 	}
 
 	@Test
+	@DisplayName("재설정 토큰을 받은 뒤 탈퇴한 사용자는 비밀번호를 바꿀 수 없다(EMAIL4003)")
+	fun resetTokenForWithdrawnUser() {
+		val s = registerEmailUser("gone@example.com", "탈퇴맨")
+		advance(Duration.ofSeconds(61))
+		val token = verifiedToken("gone@example.com", "PASSWORD_RESET")
+		deleteAuth("/users/me", s.bearer).andExpect(status().isOk)
+		postJson("/auth/password-reset", mapOf("verificationToken" to token, "newPassword" to "newBbol5678!"))
+			.andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("EMAIL4003"))
+	}
+
+	@Test
 	@DisplayName("PASSWORD_RESET: 가입 안 된 이메일도 200이고 메일은 없다. 코드 확인 단계도 가입자와 똑같이 EMAIL4001 -> EMAIL4002로 보인다")
 	fun resetUnregisteredLooksSame() {
 		registerEmailUser("real@example.com", "진짜계정")

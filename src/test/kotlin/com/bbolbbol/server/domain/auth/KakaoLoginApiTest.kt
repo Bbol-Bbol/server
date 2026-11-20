@@ -104,6 +104,15 @@ class KakaoLoginApiTest : AuthFlowTest() {
 	}
 
 	@Test
+	@DisplayName("탈퇴한 이메일 계정의 이메일은 카카오 가입에 쓸 수 있다")
+	fun withdrawnEmailAllowed() {
+		val old = registerEmailUser("freed@example.com", "곧탈퇴")
+		deleteAuth("/users/me", old.bearer).andExpect(status().isOk)
+		kakaoLogin("DEV-KAKAO|3003|freed@example.com|카카오").andExpect(status().isOk)
+		assertThat(jdbc.queryForObject("SELECT email FROM users WHERE kakao_id = '3003'", String::class.java)).isEqualTo("freed@example.com")
+	}
+
+	@Test
 	@DisplayName("이메일 제공에 동의하지 않으면 이메일 없이 가입하고 중복 검사는 하지 않는다(이메일 없는 사용자가 여럿이어도 된다)")
 	fun noEmail() {
 		kakaoLogin("DEV-KAKAO|4001||이메일없음일").andExpect(status().isOk).andExpect(jsonPath("$.data.isNewUser").value(true))
