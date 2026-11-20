@@ -1,10 +1,12 @@
 package com.bbolbbol.server.domain.auth.service
 
 import com.bbolbbol.server.domain.auth.dto.LoginRequest
+import com.bbolbbol.server.domain.auth.dto.PasswordResetRequest
 import com.bbolbbol.server.domain.auth.dto.ReissueResponse
 import com.bbolbbol.server.domain.auth.dto.SignupRequest
 import com.bbolbbol.server.domain.auth.dto.TokenResponse
 import com.bbolbbol.server.domain.auth.exception.AuthErrorCode
+import com.bbolbbol.server.domain.auth.exception.EmailErrorCode
 import com.bbolbbol.server.domain.user.entity.User
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.error.BusinessException
@@ -17,6 +19,7 @@ class AuthService(
 	private val userService: UserService,
 	private val passwordEncoder: PasswordEncoder,
 	private val verificationTokenVerifier: VerificationTokenVerifier,
+	private val emailVerificationService: EmailVerificationService,
 	private val jwtProvider: JwtProvider,
 	private val refreshTokenService: RefreshTokenService,
 	private val loginRateLimiter: LoginRateLimiter,
@@ -61,6 +64,17 @@ class AuthService(
 	}
 
 	fun logout(userId: Long) = refreshTokenService.delete(userId)
+
+	/**
+	 * 비밀번호 재설정. PASSWORD_RESET 토큰을 한 번만 쓰게 지우고, 비밀번호를 바꾸고, refresh token을 지운다(다른 기기 로그아웃).
+	 * 이미 발급된 access token은 만료까지 유효하다. 토큰의 이메일이 가입자가 아니면 EMAIL4003.
+	 */
+	fun resetPassword(request: PasswordResetRequest) {
+		val email = emailVerificationService.consumeToken(request.verificationToken, VerificationPurpose.PASSWORD_RESET)
+		val userId = userService.resetPassword(email, passwordEncoder.encode(request.newPassword!!)!!)
+			?: throw BusinessException(EmailErrorCode.INVALID_VERIFICATION_TOKEN)
+		refreshTokenService.delete(userId)
+	}
 
 	private fun invalidRefresh() = BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN)
 

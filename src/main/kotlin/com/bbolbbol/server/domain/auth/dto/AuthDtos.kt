@@ -77,6 +77,15 @@ data class EmailConfirmRequest(
 
 data class EmailConfirmResponse(val verificationToken: String, val expiresIn: Long)
 
+data class PasswordResetRequest(
+	@field:NotBlank(message = "verificationToken은 필수입니다.")
+	val verificationToken: String?,
+
+	@field:NotBlank(message = "비밀번호는 필수입니다.")
+	@field:Pattern(regexp = PasswordPolicy.REGEX, message = PasswordPolicy.MESSAGE)
+	val newPassword: String?,
+)
+
 data class ReissueRequest(
 	@field:NotBlank(message = "refreshToken은 필수입니다.")
 	val refreshToken: String?,
