@@ -1,6 +1,7 @@
 package com.bbolbbol.server.global.common
 
 import com.bbolbbol.server.global.error.ErrorCode
+import io.swagger.v3.oas.annotations.media.Schema
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 
@@ -15,9 +16,16 @@ import org.springframework.http.ResponseEntity
  * }
  */
 data class ApiResponse<T>(
+	@field:Schema(description = "성공 여부", example = "true")
 	val success: Boolean,
+
+	@field:Schema(description = "결과 코드. 성공은 COMMON200, 생성(HTTP 201)은 COMMON201, 실패는 에러 코드", example = "COMMON200")
 	val code: String,
+
+	@field:Schema(description = "결과 메시지", example = "요청 성공")
 	val message: String,
+
+	@field:Schema(description = "응답 데이터. API마다 다르다.")
 	val data: T?,
 ) {
 	companion object {
