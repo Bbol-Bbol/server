@@ -11,16 +11,21 @@ import com.bbolbbol.server.domain.point.dto.StatsResponse
 import org.springframework.format.annotation.DateTimeFormat
 import java.time.LocalDate
 import com.bbolbbol.server.global.common.ApiResponse
+import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
+import com.bbolbbol.server.global.config.swagger.ApiTags
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.GlobalExceptionHandler.FieldError
 import com.bbolbbol.server.global.error.GlobalExceptionHandler.ValidationErrors
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
+@Tag(name = ApiTags.POINT)
 @RestController
 @RequestMapping("/users/me")
 class PointController(
@@ -30,6 +35,16 @@ class PointController(
 ) {
 
 	/** period 누락/없는 값, date 형식 오류는 타입 변환 실패로, 미래 날짜는 서비스에서 COMMON400이 된다. */
+	@Operation(
+		summary = "기간별 활동 통계",
+		description = "기간(`period`) 동안의 내 활동을 돌려줍니다. 기준은 포인트 적립 시각(한국 시간)입니다.\n\n" +
+			"- `period`: 필수. `WEEK`(월~일), `MONTH`, `YEAR`\n" +
+			"- `date`: 그 날짜가 들어 있는 기간을 봅니다(`2026-11-19`). 기본은 오늘이고, 미래 날짜는 `COMMON400`입니다.\n" +
+			"- `completionCount`는 도착 인증 횟수, `totalPoint`는 사진 보너스를 포함한 점수, `placeCount`는 서로 다른 장소 수, `previous`는 바로 앞 기간의 횟수와 점수입니다.\n" +
+			"- `categories`는 카테고리별 횟수와 점수(횟수 많은 순, 같으면 점수, 그다음 코드 순)이고, `timeline`은 활동이 없는 날·달도 0으로 채웁니다(WEEK 7개, MONTH 28~31개, YEAR 12개).\n\n" +
+			"**Notion과 다른 점**: 적립 시각 기준이라 이번 기간에 사진 보너스만 적립된 카테고리는 `count`가 0으로 올 수 있습니다.",
+	)
+	@ApiErrorCodes("COMMON400")
 	@GetMapping("/stats")
 	fun stats(
 		@AuthenticationPrincipal userId: Long,
@@ -39,11 +54,24 @@ class PointController(
 		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", statsService.stats(userId, period, date))
 
 
+	@Operation(
+		summary = "내 포인트 요약",
+		description = "내 전체 포인트(`totalPoint`), 오늘(한국 시간) 받은 포인트(`todayPoint`), 도착 인증 횟수(`completionCount`)를 돌려줍니다.\n\n" +
+			"**Notion과 다른 점**: Notion은 `totalPoint`를 사용자 테이블에 누적 저장하기를 권했지만, 포인트 내역의 합으로 계산합니다(응답은 같습니다).",
+	)
 	@GetMapping("/points")
 	fun points(@AuthenticationPrincipal userId: Long): ApiResponse<PointSummary> =
 		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", pointSummaryService.summary(userId))
 
 	/** type이 QUEST_COMPLETE, PHOTO_BONUS가 아니면 타입 변환 실패로 COMMON400이 된다. */
+	@Operation(
+		summary = "포인트 적립 내역",
+		description = "내 포인트 적립 내역을 최신순으로 돌려줍니다.\n\n" +
+			"- `type`: `QUEST_COMPLETE`(도착 인증) 또는 `PHOTO_BONUS`(사진 보너스)로 거릅니다. 없으면 전체입니다.\n" +
+			"- `cursor`: 이전 응답의 `nextCursor`(1 이상). `size`: 기본 20, 1~50\n\n" +
+			"**Notion과 다른 점**: `cursor`가 1보다 작아도 `COMMON400`입니다.",
+	)
+	@ApiErrorCodes("COMMON400")
 	@GetMapping("/point-histories")
 	fun histories(
 		@AuthenticationPrincipal userId: Long,

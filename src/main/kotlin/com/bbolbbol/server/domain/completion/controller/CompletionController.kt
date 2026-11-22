@@ -5,6 +5,11 @@ import com.bbolbbol.server.domain.completion.dto.CompletionRequest
 import com.bbolbbol.server.domain.completion.dto.CompletionResponse
 import com.bbolbbol.server.domain.completion.service.CompletionService
 import com.bbolbbol.server.global.common.ApiResponse
+import com.bbolbbol.server.global.config.swagger.ApiCreated
+import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
+import com.bbolbbol.server.global.config.swagger.ApiTags
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
 import org.springframework.format.annotation.DateTimeFormat
@@ -22,9 +27,22 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
 
 /** 모든 엔드포인트는 인증이 필요하다(SecurityConfig의 anyRequest().authenticated()). */
+@Tag(name = ApiTags.COMPLETION)
 @RestController
 class CompletionController(private val completionService: CompletionService) {
 
+	@Operation(
+		summary = "도착 인증",
+		description = "장소에 도착했음을 인증하고 포인트를 적립합니다. 성공하면 HTTP 201입니다.\n\n" +
+			"- 요청: `lat`, `lng`(지금 위치), `accuracy`(GPS 정확도, m), `isMockLocation`(모의 위치 여부) 모두 필수\n" +
+			"- 검사 순서: 온보딩 완료(`COMPLETION4031`) → 장소(`PLACE404`) → 같은 장소는 하루 1번(`COMPLETION409`) → 모의 위치(`COMPLETION4003`) → 정확도 100m 이하(`COMPLETION4002`) → 장소의 인증 반경 안(`COMPLETION4001`)\n" +
+			"- 점수: 첫 방문은 장소 점수 전액, 재방문은 절반(내림)입니다. `totalPoint`는 적립한 뒤의 내 전체 포인트입니다.\n" +
+			"- 첫 방문이면 `photoDeadline`(인증 + 1시간)까지 사진을 올려 보너스 50점(`photoBonusPoint`)을 받을 수 있습니다. 재방문이면 `photoBonusPoint`는 0, `photoDeadline`은 null입니다.\n" +
+			"- \"하루\"는 한국 시간 날짜 기준입니다.\n\n" +
+			"**Notion과 다른 점**: 온보딩 미완료 코드(`COMPLETION4031`)와 검사 순서는 Notion에 없어서 정한 값입니다.",
+	)
+	@ApiCreated
+	@ApiErrorCodes("COMMON400", "COMPLETION4031", "PLACE404", "COMPLETION409", "COMPLETION4003", "COMPLETION4002", "COMPLETION4001")
 	@PostMapping("/places/{placeId}/completions")
 	fun complete(
 		@AuthenticationPrincipal userId: Long,
@@ -38,6 +56,18 @@ class CompletionController(private val completionService: CompletionService) {
 	}
 
 	/** multipart 파트 이름은 명세대로 photo. 파트가 없으면 GlobalExceptionHandler가 FILE4001로 응답한다. */
+	@Operation(
+		summary = "인증 사진 업로드",
+		description = "도착 인증에 사진을 붙입니다(multipart, 파트 이름 `photo`). 성공하면 HTTP 201입니다.\n\n" +
+			"- 첫 방문 인증은 인증 시각부터 1시간 안에 올려야 하고(`COMPLETION4004`) 보너스 50점을 받습니다. 재방문 인증은 마감이 없고 보너스는 0점입니다.\n" +
+			"- 인증 하나에 사진은 한 번만 올릴 수 있습니다(`COMPLETION4091`). 내 인증이 아니면 `COMPLETION403`, 없으면 `COMPLETION404`입니다.\n" +
+			"- JPEG·PNG만 받고 10MB 이하입니다(`FILE413`). 파트가 없거나 그 밖의 형식(HEIC 등)이거나 이미지가 아니면 `FILE4001`입니다. 서버는 위치 정보(EXIF)를 지우고 긴 변 1920px 이하 JPEG로 다시 저장합니다.\n" +
+			"- 사진 처리 요청이 몰리면 `COMPLETION503`이고, 잠시 뒤 다시 시도하면 됩니다.\n" +
+			"- 응답의 `photoUrl`은 `/files/...` 상대 경로입니다. 서버 주소를 붙여 쓰고, 내려받을 때 Authorization 헤더가 필요합니다(`GET /files/{directory}/{name}`).\n\n" +
+			"**Notion과 다른 점**: HEIC는 받지 않습니다(앱이 JPEG로 바꿔 보냄). `photoUrl`은 절대 주소가 아니라 상대 경로입니다(`storage.public-base-url`을 정하면 그 값이 앞에 붙음). `COMPLETION503`은 Notion에 없는 코드입니다.",
+	)
+	@ApiCreated
+	@ApiErrorCodes("COMMON400", "FILE4001", "COMPLETION404", "COMPLETION403", "COMPLETION4091", "COMPLETION4004", "FILE413", "COMPLETION503")
 	@PostMapping("/completions/{completionId}/photo", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
 	fun uploadPhoto(
 		@AuthenticationPrincipal userId: Long,
@@ -46,6 +76,15 @@ class CompletionController(private val completionService: CompletionService) {
 	): ResponseEntity<ApiResponse<PhotoUploadResponse>> =
 		ApiResponse.createdResponse(completionService.uploadPhoto(userId, completionId, photo), "사진이 등록되었습니다.")
 
+	@Operation(
+		summary = "활동 일지",
+		description = "내 도착 인증 기록을 최신순으로 돌려줍니다. 방문 하나가 한 줄입니다.\n\n" +
+			"- `from`, `to`: 날짜(`2026-11-19`). 한국 시간 기준이고 `to`는 그날 끝까지 포함합니다. `from`이 `to`보다 늦으면 `COMMON400`입니다.\n" +
+			"- `category`: 카테고리 코드 하나로 거릅니다.\n" +
+			"- `cursor`: 이전 응답의 `nextCursor`(1 이상). `size`: 기본 20, 1~50\n" +
+			"- 줄마다 `earnedPoint`는 그 방문으로 받은 점수 합계(기본 점수 + 사진 보너스)이고, `photoUrl`은 사진이 없으면 null, 있으면 `/files/...` 상대 경로입니다.",
+	)
+	@ApiErrorCodes("COMMON400")
 	@GetMapping("/users/me/completions")
 	fun log(
 		@AuthenticationPrincipal userId: Long,
