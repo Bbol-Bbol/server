@@ -8,12 +8,14 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.HttpMethod
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-/** 실제로 만들어진 Swagger 문서(/v3/api-docs)를 읽어 공통 장치가 적용됐는지 확인한다. */
+/** 실제로 만들어진 Swagger 문서(/v3/api-docs)를 읽어 공통 장치가 적용됐고 모든 API가 문서화됐는지 확인한다. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -27,6 +29,20 @@ class OpenApiDocsTest {
 	}
 
 	private fun <T> read(path: String): T = JsonPath.read(docs, path)
+
+	private data class Op(val method: String, val path: String, val node: Map<String, Any?>) {
+		val name get() = "${method.uppercase()} $path"
+	}
+
+	/** 테스트 코드에만 있는 예시 컨트롤러(TestSupportController, SecurityAndErrorResponseTest)의 경로는 뺀다. */
+	@Suppress("UNCHECKED_CAST")
+	private fun operations(): List<Op> {
+		val paths: Map<String, Map<String, Any?>> = read("$.paths")
+		return paths.filterKeys { path -> TEST_ONLY_PREFIXES.none { path.startsWith(it) } }
+			.flatMap { (path, methods) ->
+				methods.filterKeys { it in HTTP_METHODS }.map { (method, node) -> Op(method, path, node as Map<String, Any?>) }
+			}
+	}
 
 	@Test
 	@DisplayName("API 묶음은 정한 순서로 나오고 설명이 있다")
@@ -67,9 +83,62 @@ class OpenApiDocsTest {
 	}
 
 	@Test
-	@DisplayName("응답의 Content-Type은 application/json으로 적힌다")
+	@DisplayName("응답의 Content-Type은 application/json으로 적히고, 사진 내려받기만 image/jpeg다")
 	fun contentType() {
 		assertThat(read<Map<String, Any>>("$.paths['/users/me'].get.responses['200'].content").keys)
 			.containsExactly("application/json")
+		assertThat(read<Map<String, Any>>("$.paths['/files/{directory}/{name}'].get.responses['200'].content").keys)
+			.containsExactly("image/jpeg")
+	}
+
+	@Test
+	@DisplayName("모든 API에 정한 묶음 하나와 요약, 설명이 있다")
+	fun everyOperationDocumented() {
+		val ops = operations()
+		assertThat(ops).isNotEmpty()
+		ops.forEach { op ->
+			@Suppress("UNCHECKED_CAST")
+			val tags = op.node["tags"] as List<String>
+			assertThat(tags).describedAs(op.name).hasSize(1)
+			assertThat(tags.single()).describedAs(op.name).isIn(ALL_TAGS)
+			assertThat(op.node["summary"] as String?).describedAs(op.name).isNotBlank()
+			assertThat(op.node["description"] as String?).describedAs(op.name).isNotBlank()
+		}
+	}
+
+	@Test
+	@DisplayName("문서의 자물쇠는 실제 보안 설정과 같다: 토큰 없이 부르면 자물쇠가 있는 API만 AUTH401이다")
+	fun securityMatchesSecurityConfig() {
+		operations().forEach { op ->
+			val documentedPublic = (op.node["security"] as List<*>?)?.isEmpty() == true
+			val url = op.path.replace(Regex("\\{[^}]+}"), "1")
+			val response = mvc.perform(request(HttpMethod.valueOf(op.method.uppercase()), url)).andReturn().response
+			if (documentedPublic) {
+				assertThat(response.status).describedAs("${op.name}는 공개 API로 문서화됐다").isNotEqualTo(401)
+			} else {
+				assertThat(response.status).describedAs("${op.name}는 로그인이 필요한 API로 문서화됐다").isEqualTo(401)
+				assertThat(response.getContentAsString(Charsets.UTF_8)).describedAs(op.name).contains("\"AUTH401\"")
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("201은 가입, 도착 인증, 사진 업로드에만 있고 그 API에는 200이 없다")
+	fun createdResponses() {
+		val created = operations().filter { (it.node["responses"] as Map<*, *>).containsKey("201") }
+		assertThat(created.map { it.name }).containsExactlyInAnyOrder(
+			"POST /auth/signup",
+			"POST /places/{placeId}/completions",
+			"POST /completions/{completionId}/photo",
+		)
+		created.forEach { assertThat((it.node["responses"] as Map<*, *>).keys).describedAs(it.name).doesNotContain("200") }
+	}
+
+	private companion object {
+		val TEST_ONLY_PREFIXES = listOf("/test-support", "/sample")
+		val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete")
+		val ALL_TAGS = listOf(
+			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
+		)
 	}
 }
