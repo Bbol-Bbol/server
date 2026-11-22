@@ -9,6 +9,10 @@ import com.bbolbbol.server.domain.place.service.PlaceSearchCondition
 import com.bbolbbol.server.domain.place.service.RecommendationCondition
 import com.bbolbbol.server.domain.place.service.PlaceService
 import com.bbolbbol.server.global.common.ApiResponse
+import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
+import com.bbolbbol.server.global.config.swagger.ApiTags
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -16,15 +20,33 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /** 모든 엔드포인트는 인증이 필요하다(SecurityConfig의 anyRequest().authenticated()). */
+@Tag(name = ApiTags.PLACE)
 @RestController
 class PlaceController(
 	private val placeService: PlaceService,
 	private val recommendationService: PlaceRecommendationService,
 ) {
 
+	@Operation(
+		summary = "장소 카테고리 목록",
+		description = "장소 카테고리의 코드(`code`), 이름(`name`), 기본 점수(`rewardPoint`)를 돌려줍니다. " +
+			"다른 API의 `category` 값과 온보딩의 `interests`에 이 코드를 씁니다.",
+	)
 	@GetMapping("/place-categories")
 	fun categories(): ApiResponse<CategoryListResponse> = ApiResponse.ok(placeService.listCategories())
 
+	@Operation(
+		summary = "주변 장소 목록",
+		description = "내 위치(`lat`, `lng`) 반경 안의 장소를 가까운 순(같으면 id 순)으로 돌려줍니다.\n\n" +
+			"- `lat`, `lng`: 필수. 위도 -90~90, 경도 -180~180\n" +
+			"- `radius`: 검색 반경(m). 기본 1000, 1~5000\n" +
+			"- `category`: 카테고리 코드. 쉼표로 여러 개를 줄 수 있고(`HERITAGE,LIBRARY`), 없으면 전체입니다.\n" +
+			"- `excludeCompletedToday`: true면 오늘 이미 인증한 장소를 뺍니다. 기본 false\n" +
+			"- `size`: 최대 개수. 기본 100, 1~200\n" +
+			"- 응답의 `distance`는 m 단위이고, `radius`는 그 장소의 인증 반경(m), `expectedPoint`는 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반), `isCompleted`는 오늘 이미 인증했는지입니다.\n\n" +
+			"**Notion과 다른 점**: `hotType`은 `CURATED`(뽈뽈 추천)이거나 null입니다. `POPULAR`(요즘 핫플)는 만들지 않아서 `isHot`도 `CURATED`일 때만 true입니다.",
+	)
+	@ApiErrorCodes("COMMON400")
 	@GetMapping("/places")
 	fun places(
 		@AuthenticationPrincipal userId: Long,
@@ -42,6 +64,15 @@ class PlaceController(
 	}
 
 	/** /places/{placeId}보다 구체적인 경로라 "recommendations"가 placeId로 해석되지 않는다. */
+	@Operation(
+		summary = "추천 장소",
+		description = "뽈뽈이 고른 추천 장소(`CURATED`)를 반경 제한 없이 이 순서로 돌려줍니다: 오늘 인증하지 않은 곳 → 아직 안 가본 곳 → 가까운 순(같으면 id 순).\n\n" +
+			"- `lat`, `lng`: 필수(거리 계산용). 위도 -90~90, 경도 -180~180\n" +
+			"- `size`: 기본 5, 1~10\n" +
+			"- 응답은 주변 장소 목록과 같은 필드에 추천 이유 문장(`reason`)이 더해집니다.\n\n" +
+			"**Notion과 다른 점**: 온보딩 정보(관심 카테고리, 연령대, 성별)와 점수는 추천에 쓰지 않습니다. 후보가 `CURATED` 장소뿐이라 `isHot`은 항상 true입니다.",
+	)
+	@ApiErrorCodes("COMMON400")
 	@GetMapping("/places/recommendations")
 	fun recommendations(
 		@AuthenticationPrincipal userId: Long,
@@ -51,6 +82,15 @@ class PlaceController(
 	): ApiResponse<RecommendationListResponse> =
 		ApiResponse.ok(recommendationService.recommend(userId, RecommendationCondition.validated(lat, lng, size)))
 
+	@Operation(
+		summary = "장소 상세",
+		description = "장소 하나의 상세 정보와 내 방문 상태를 돌려줍니다. 없거나 운영하지 않는(비활성) 장소면 `PLACE404`입니다.\n\n" +
+			"- `expectedPoint`: 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반)\n" +
+			"- `photoBonusAvailable`: 첫 방문이고 오늘 아직 인증하지 않았으면 true(사진 보너스 50점을 받을 수 있음)\n" +
+			"- `completedCount`, `myLastCompletedAt`: 내가 이 장소를 인증한 횟수와 마지막 인증 시각\n\n" +
+			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음).",
+	)
+	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}")
 	fun detail(@AuthenticationPrincipal userId: Long, @PathVariable placeId: Long): ApiResponse<PlaceDetail> =
 		ApiResponse.ok(placeService.detail(userId, placeId))

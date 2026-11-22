@@ -1,5 +1,11 @@
 package com.bbolbbol.server.global.infra.storage
 
+import com.bbolbbol.server.global.config.swagger.ApiTags
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.core.io.FileSystemResource
 import org.springframework.core.io.Resource
@@ -18,10 +24,27 @@ import org.springframework.web.bind.annotation.RestController
  * 붙여야 한다. 헤더 없이 쓰려면 files 경로 전체를 공개로 풀어야 하는데, 그러면 URL 유출 = 사진 공개가 된다.
  * 이미지는 항상 JPEG로 다시 인코딩해 저장하므로 Content-Type은 image/jpeg로 고정하고 nosniff를 붙인다.
  */
+@Tag(name = ApiTags.COMPLETION)
 @RestController
 @ConditionalOnProperty(name = ["storage.type"], havingValue = "local", matchIfMissing = true)
 class LocalFileController(private val storage: LocalFileStorage) {
 
+	@Operation(
+		summary = "인증 사진 내려받기",
+		description = "올린 인증 사진(JPEG)을 내려받습니다. 응답의 `photoUrl`(`/files/...`)에 서버 주소를 붙여 부르면 됩니다.\n\n" +
+			"- 로그인이 필요합니다. 앱의 이미지 로더가 Authorization 헤더를 붙여야 합니다.\n" +
+			"- 파일이 없거나 경로 형식이 다르면 본문 없이 HTTP 404입니다.\n" +
+			"- 사진 저장소가 local(`storage.type=local`, 개발용)일 때만 있는 경로입니다.\n\n" +
+			"**Notion과 다른 점**: Notion에 없는 추가 API입니다.",
+		responses = [
+			ApiResponse(
+				responseCode = "200",
+				description = "JPEG 이미지",
+				content = [Content(mediaType = MediaType.IMAGE_JPEG_VALUE, schema = Schema(type = "string", format = "binary"))],
+			),
+			ApiResponse(responseCode = "404", description = "파일이 없음(본문 없음)", content = [Content()]),
+		],
+	)
 	@GetMapping("/files/{directory}/{name}")
 	fun download(@PathVariable directory: String, @PathVariable name: String): ResponseEntity<Resource> {
 		if (!KEY_PATTERN.matches("$directory/$name")) return ResponseEntity.notFound().build()
