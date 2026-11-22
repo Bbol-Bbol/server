@@ -40,6 +40,7 @@ IntelliJ에서 `ServerApplication.kt`의 ▶ 버튼을 누르거나 터미널에
 ### 5. 확인
 - 서버 상태: http://localhost:8080/health
 - Swagger UI: http://localhost:8080/swagger-ui.html
+- Swagger 사용법(로그인해서 호출하기, 에러 코드 읽기, API 문서 표시 붙이기): [docs/swagger-guide.md](docs/swagger-guide.md)
 
 ### 환경 변수
 docker compose와 Spring 서버 모두 프로젝트 루트의 `.env`를 자동으로 읽습니다. 설정할 수 있는 값은 `.env.example`을 참고하세요.
