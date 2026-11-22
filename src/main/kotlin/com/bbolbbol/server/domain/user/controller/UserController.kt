@@ -10,6 +10,11 @@ import com.bbolbbol.server.domain.user.dto.OnboardingResult
 import com.bbolbbol.server.domain.user.service.OnboardingService
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.common.ApiResponse
+import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
+import com.bbolbbol.server.global.config.swagger.ApiTags
+import com.bbolbbol.server.global.config.swagger.ErrorData
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -19,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
+@Tag(name = ApiTags.USER)
 @RestController
 @RequestMapping("/users")
 class UserController(
@@ -27,10 +33,30 @@ class UserController(
 	private val withdrawalService: WithdrawalService,
 ) {
 
+	@Operation(
+		summary = "내 정보",
+		description = "로그인한 사용자의 기본 정보입니다.\n\n" +
+			"- `loginType`: `EMAIL` 또는 `KAKAO`. 카카오 가입자는 이메일 제공에 동의하지 않았으면 `email`이 null입니다.\n" +
+			"- `nickname`: 온보딩 전인 카카오 가입자는 null입니다.\n" +
+			"- `onboardingCompleted`가 false면 온보딩(`PATCH /users/me/onboarding`)을 아직 마치지 않은 사용자입니다.\n\n" +
+			"**Notion과 다른 점**: 탈퇴한 사용자의 토큰은 `USER404`가 아니라 `AUTH401`입니다(`USER404`는 탈퇴와 동시에 요청한 경우에만 나옵니다).",
+	)
+	@ApiErrorCodes("USER404")
 	@GetMapping("/me")
 	fun me(@AuthenticationPrincipal userId: Long): ApiResponse<MeResponse> =
 		ApiResponse.ok(MeResponse.from(userService.getActiveUser(userId)))
 
+	@Operation(
+		summary = "닉네임 변경",
+		description = "닉네임을 바꿉니다. 바꾼 뒤 30일 동안은 다시 바꿀 수 없고, 응답의 `nextChangeableAt`이 다음에 바꿀 수 있는 시각입니다.\n\n" +
+			"- `nickname`: 2~10자 한글·영문·숫자\n" +
+			"- 금칙어가 들어 있으면 `USER4001`, 이미 쓰는 닉네임(대소문자 무시, 지금 닉네임과 같은 값 포함)이면 `USER4092`입니다.\n" +
+			"- 30일이 지나지 않았으면 `USER4002`이고 `data.nextChangeableAt`에 바꿀 수 있는 시각이 옵니다.",
+	)
+	@ApiErrorCodes(
+		"COMMON400", "USER4001", "USER4002", "USER404", "USER4092",
+		data = [ErrorData("USER4002", """{"nextChangeableAt": "2026-12-19T15:20:00"}""")],
+	)
 	@PatchMapping("/me")
 	fun changeNickname(
 		@AuthenticationPrincipal userId: Long,
@@ -44,16 +70,42 @@ class UserController(
 	}
 
 	/** 탈퇴: 개인정보 즉시 삭제, 모든 기기 로그아웃, 카카오 연결 끊기. 인증 기록과 포인트는 통계용으로 남는다. */
+	@Operation(
+		summary = "회원 탈퇴",
+		description = "회원 탈퇴합니다. 되돌릴 수 없습니다.\n\n" +
+			"- 이메일, 닉네임, 비밀번호, 카카오 연결 정보, 연령대, 성별, 관심 카테고리를 바로 지우고 모든 기기에서 로그아웃시킵니다.\n" +
+			"- 카카오 가입자는 카카오 연결도 끊습니다. 연결 끊기에 실패해도 탈퇴는 완료됩니다.\n" +
+			"- 도착 인증 기록과 포인트는 통계용으로 남습니다. 올린 인증 사진과 인증 때 보낸 좌표는 지웁니다.\n" +
+			"- 탈퇴한 뒤에는 이 사용자의 토큰이 모두 `AUTH401`입니다.\n\n" +
+			"**Notion과 다른 점**: 탈퇴한 사용자의 토큰은 `USER404`가 아니라 `AUTH401`입니다.",
+	)
+	@ApiErrorCodes("USER404")
 	@DeleteMapping("/me")
 	fun withdraw(@AuthenticationPrincipal userId: Long): ApiResponse<Unit> {
 		withdrawalService.withdraw(userId)
 		return ApiResponse(true, "COMMON200", "회원 탈퇴가 완료되었습니다.", null)
 	}
 
+	@Operation(
+		summary = "온보딩 정보 조회",
+		description = "연령대(`ageGroup`), 성별(`gender`), 관심 카테고리(`interests`, 장소 카테고리 코드)와 온보딩 완료 여부를 돌려줍니다. " +
+			"온보딩 전이면 `ageGroup`과 `gender`는 null이고, 관심 카테고리가 없으면 `interests`는 빈 배열입니다.",
+	)
+	@ApiErrorCodes("USER404")
 	@GetMapping("/me/onboarding")
 	fun getOnboarding(@AuthenticationPrincipal userId: Long): ApiResponse<OnboardingInfo> =
 		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", onboardingService.get(userId))
 
+	@Operation(
+		summary = "온보딩 저장",
+		description = "온보딩 정보를 저장합니다. 보낸 필드만 바꿉니다.\n\n" +
+			"- 첫 온보딩에서는 `ageGroup`과 `gender`가 필수이고, 카카오 가입자는 `nickname`도 필수입니다. 다 저장되면 `onboardingCompleted`가 true가 됩니다.\n" +
+			"- `ageGroup`: `TEENS`, `TWENTIES`, `THIRTIES`, `FORTIES`, `FIFTIES_PLUS`, `UNDISCLOSED`\n" +
+			"- `gender`: `MALE`, `FEMALE`, `UNDISCLOSED`\n" +
+			"- `nickname`은 카카오 가입자의 첫 온보딩에서만 받고 그 밖에는 무시합니다(변경은 `PATCH /users/me`). 이때 정한 닉네임은 30일 변경 제한에 들어가지 않습니다.\n" +
+			"- `interests`를 보내면 목록을 통째로 바꿉니다(빈 배열이면 모두 지움). 최대 3개이고 `GET /place-categories`의 코드만 쓸 수 있습니다.",
+	)
+	@ApiErrorCodes("COMMON400", "USER4001", "USER404", "USER4092")
 	@PatchMapping("/me/onboarding")
 	fun saveOnboarding(
 		@AuthenticationPrincipal userId: Long,
