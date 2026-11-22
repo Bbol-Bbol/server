@@ -64,8 +64,12 @@ logging:
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: 'OFF'
 
 springdoc:
+  # 응답 Content-Type을 */* 대신 실제 값(application/json)으로 적는다(문서 표시만 바뀜).
+  default-produces-media-type: application/json
   swagger-ui:
     path: /swagger-ui.html
+    # 새로고침해도 Authorize에 넣은 토큰을 유지한다(브라우저 저장소에 저장).
+    persist-authorization: true
 
 management:
   endpoints:
