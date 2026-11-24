@@ -27,13 +27,6 @@ class ApiResponseTest {
 	}
 
 	@Test
-	fun `created는 COMMON201`() {
-		val node = json(ApiResponse.created("x"))
-		assertEquals("COMMON201", node["code"].asString())
-		assertEquals("x", node["data"].asString())
-	}
-
-	@Test
 	fun `fail은 에러 코드의 코드와 메시지를 쓰고 data를 전달한다`() {
 		val node = json(ApiResponse.fail(CommonErrorCode.INVALID_INPUT, mapOf("a" to "b")))
 		assertEquals(false, node["success"].asBoolean())
@@ -47,7 +40,7 @@ class ApiResponseTest {
 		listOf(
 			json(ApiResponse.fail<Any>(CommonErrorCode.UNAUTHORIZED)),
 			json(ApiResponse.ok<Any>()),
-			json(ApiResponse.created<Any>()),
+			json(ApiResponse.created<Any>().body!!),
 		).forEach {
 			assertTrue(it.has("data"))
 			assertTrue(it["data"].isNull)
@@ -56,16 +49,16 @@ class ApiResponseTest {
 	}
 
 	@Test
-	fun `createdResponse는 HTTP 201과 COMMON201 기본 메시지`() {
-		val response = ApiResponse.createdResponse(mapOf("id" to 1))
+	fun `created는 HTTP 201과 COMMON201 기본 메시지`() {
+		val response = ApiResponse.created(mapOf("id" to 1))
 		assertEquals(HttpStatus.CREATED, response.statusCode)
 		assertEquals("COMMON201", response.body!!.code)
 		assertEquals("생성 성공", response.body!!.message)
 	}
 
 	@Test
-	fun `createdResponse는 메시지를 바꿀 수 있고 data는 없어도 된다`() {
-		val response = ApiResponse.createdResponse<Unit>(message = "회원가입에 성공했습니다.")
+	fun `created는 메시지를 바꿀 수 있고 data는 없어도 된다`() {
+		val response = ApiResponse.created<Unit>(message = "회원가입에 성공했습니다.")
 		assertEquals(HttpStatus.CREATED, response.statusCode)
 		assertEquals("회원가입에 성공했습니다.", response.body!!.message)
 		assertNull(response.body!!.data)

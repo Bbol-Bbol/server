@@ -32,14 +32,7 @@ data class ApiResponse<T>(
 		fun <T> ok(data: T? = null): ApiResponse<T> =
 			ApiResponse(true, "COMMON200", "요청 성공", data)
 
-		fun <T> created(data: T? = null): ApiResponse<T> =
-			ApiResponse(true, "COMMON201", "생성 성공", data)
-
-		/**
-		 * 실제 HTTP 201로 응답해야 하는 생성 API(가입, 도착 인증, 사진 업로드)용
-		 * created()는 body만 만들어서 HTTP 상태가 200이 되니, 컨트롤러에서는 이쪽을 반환할 것
-		 */
-		fun <T> createdResponse(data: T? = null, message: String = "생성 성공"): ResponseEntity<ApiResponse<T>> =
+		fun <T> created(data: T? = null, message: String = "생성 성공"): ResponseEntity<ApiResponse<T>> =
 			ResponseEntity.status(HttpStatus.CREATED)
 				.body(ApiResponse(true, "COMMON201", message, data))
 

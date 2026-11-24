@@ -25,7 +25,7 @@ annotation class ApiErrorCodes(
 annotation class ErrorData(val code: String, val json: String)
 
 /**
- * 실제로 HTTP 201을 돌려주는 API(ApiResponse.createdResponse)에 붙인다.
+ * 실제로 HTTP 201을 돌려주는 API(ApiResponse.created)에 붙인다.
  * Swagger는 반환 타입만 보고 성공을 200으로 적기 때문에, 문서의 성공 응답을 201로 옮긴다.
  */
 @Target(AnnotationTarget.FUNCTION)
