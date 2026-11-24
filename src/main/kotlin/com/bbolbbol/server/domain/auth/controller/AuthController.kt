@@ -63,7 +63,7 @@ class AuthController(
 	@ApiErrorCodes("COMMON400", "EMAIL4003", "USER4001", "USER409", "USER4092")
 	@PostMapping("/signup")
 	fun signup(@Valid @RequestBody request: SignupRequest): ResponseEntity<ApiResponse<TokenResponse>> =
-		ApiResponse.createdResponse(authService.signup(request), "회원가입에 성공했습니다.")
+		ApiResponse.created(authService.signup(request), "회원가입에 성공했습니다.")
 
 	/** 로그인 시도 제한은 remoteAddr만 쓴다. X-Forwarded-For 같은 헤더는 클라이언트가 위조할 수 있어서 읽지 않는다. */
 	@Operation(

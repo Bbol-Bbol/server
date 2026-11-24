@@ -52,7 +52,7 @@ class CompletionController(private val completionService: CompletionService) {
 		val result = completionService.complete(
 			userId, placeId, request.lat!!, request.lng!!, request.accuracy!!, request.isMockLocation!!,
 		)
-		return ApiResponse.createdResponse(result, "퀘스트를 완료했습니다.")
+		return ApiResponse.created(result, "퀘스트를 완료했습니다.")
 	}
 
 	/** multipart 파트 이름은 명세대로 photo. 파트가 없으면 GlobalExceptionHandler가 FILE4001로 응답한다. */
@@ -74,7 +74,7 @@ class CompletionController(private val completionService: CompletionService) {
 		@PathVariable completionId: Long,
 		@RequestPart("photo") photo: MultipartFile,
 	): ResponseEntity<ApiResponse<PhotoUploadResponse>> =
-		ApiResponse.createdResponse(completionService.uploadPhoto(userId, completionId, photo), "사진이 등록되었습니다.")
+		ApiResponse.created(completionService.uploadPhoto(userId, completionId, photo), "사진이 등록되었습니다.")
 
 	@Operation(
 		summary = "활동 일지",

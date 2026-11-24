@@ -153,7 +153,7 @@ class GlobalExceptionHandlerTest {
 	}
 
 	@Test
-	fun `createdResponse는 실제 HTTP 201이고 메시지를 바꿀 수 있다`() {
+	fun `created는 실제 HTTP 201이고 메시지를 바꿀 수 있다`() {
 		mvc.post("/test-support/created") { header("Authorization", bearer()) }.andExpect {
 			status { isCreated() }
 			jsonPath("$.code") { value("COMMON201") }

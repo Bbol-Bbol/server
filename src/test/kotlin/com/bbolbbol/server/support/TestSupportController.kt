@@ -73,9 +73,9 @@ class TestSupportController {
 		throw ResponseStatusException(HttpStatus.valueOf(code), "reason-should-not-leak")
 
 	@PostMapping("/created")
-	fun created(): ResponseEntity<ApiResponse<Map<String, Int>>> = ApiResponse.createdResponse(mapOf("id" to 1))
+	fun created(): ResponseEntity<ApiResponse<Map<String, Int>>> = ApiResponse.created(mapOf("id" to 1))
 
 	@PostMapping("/created-message")
 	fun createdWithMessage(): ResponseEntity<ApiResponse<Unit>> =
-		ApiResponse.createdResponse(message = "회원가입에 성공했습니다.")
+		ApiResponse.created(message = "회원가입에 성공했습니다.")
 }
