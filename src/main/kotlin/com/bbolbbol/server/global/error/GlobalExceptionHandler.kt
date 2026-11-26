@@ -24,10 +24,6 @@ class GlobalExceptionHandler {
 
 	private val log = LoggerFactory.getLogger(javaClass)
 
-	/** COMMON400의 data.errors 항목 */
-	data class FieldError(val field: String, val reason: String)
-	data class ValidationErrors(val errors: List<FieldError>)
-
 	@ExceptionHandler(BusinessException::class)
 	fun handleBusiness(e: BusinessException): ResponseEntity<ApiResponse<Any>> =
 		respond(e.errorCode, e.data)

@@ -9,8 +9,8 @@ import com.bbolbbol.server.domain.point.entity.PointType
 import com.bbolbbol.server.domain.point.repository.PointEntryRow
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.FieldError
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.ValidationErrors
+import com.bbolbbol.server.global.error.FieldError
+import com.bbolbbol.server.global.error.ValidationErrors
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
