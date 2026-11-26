@@ -93,7 +93,7 @@ class EmailVerificationService(
 			store.releaseSend(email)
 			store.deleteCode(purpose, email)
 			log.warn("인증 메일 발송 실패: {}", e.javaClass.simpleName)
-			throw BusinessException(EmailErrorCode.SEND_FAILED)
+			throw BusinessException(EmailErrorCode.SEND_FAILED, cause = e)
 		}
 	}
 

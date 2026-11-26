@@ -53,17 +53,17 @@ class RestKakaoClient(
 			// 400(형식 오류)과 401(만료, 무효)은 토큰 문제로 본다. 429 등 나머지는 카카오 쪽 문제다.
 			if (e.statusCode.value() == 400 || e.statusCode.value() == 401) throw BusinessException(KakaoErrorCode.INVALID_KAKAO_TOKEN)
 			log.warn("카카오 사용자 조회 실패: HTTP {}", e.statusCode.value())
-			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR, cause = e)
 		} catch (e: RestClientException) {
 			log.warn("카카오 사용자 조회 실패: {}", e.javaClass.simpleName)
-			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR, cause = e)
 		} ?: run {
 			log.warn("카카오 사용자 조회 실패: 응답 본문 없음")
 			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
 		}
 
 		val id = body.get("id")?.takeIf { it.isNumber || it.isString }?.asString()
-			?: run{
+			?: run {
 				log.warn("카카오 사용자 조회 실패: 응답에 id가 없음")
 				throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
 			}
@@ -95,7 +95,7 @@ class RestKakaoClient(
 				.toBodilessEntity()
 		} catch (e: RestClientException) {
 			log.warn("카카오 연결 끊기 실패: {}", e.javaClass.simpleName)
-			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR, cause = e)
 		}
 	}
 }
