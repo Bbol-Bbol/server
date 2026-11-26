@@ -40,7 +40,7 @@ class RankingController(private val rankingService: RankingService) {
 		@RequestParam period: RankingPeriod,
 		@RequestParam(required = false) size: Int?,
 	): ApiResponse<UserRankingResponse> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", rankingService.userRanking(userId, period, size))
+		ApiResponse.ok(rankingService.userRanking(userId, period, size))
 
 	@Operation(
 		operationId = "placeRankings",
@@ -59,7 +59,7 @@ class RankingController(private val rankingService: RankingService) {
 		@RequestParam(required = false) category: String?,
 		@RequestParam(required = false) size: Int?,
 	): ApiResponse<PlaceRankingResponse> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", rankingService.placeRanking(period, category, size))
+		ApiResponse.ok(rankingService.placeRanking(period, category, size))
 
 	@Operation(
 		operationId = "streakRankings",
@@ -77,5 +77,5 @@ class RankingController(private val rankingService: RankingService) {
 		@AuthenticationPrincipal userId: Long,
 		@RequestParam(required = false) size: Int?,
 	): ApiResponse<StreakRankingResponse> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", rankingService.streakRanking(userId, size))
+		ApiResponse.ok(rankingService.streakRanking(userId, size))
 }

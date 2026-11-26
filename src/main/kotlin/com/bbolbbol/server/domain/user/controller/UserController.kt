@@ -63,9 +63,9 @@ class UserController(
 		@Valid @RequestBody request: NicknameChangeRequest,
 	): ApiResponse<NicknameChangeResponse> {
 		val user = userService.changeNickname(userId, request.nickname!!)
-		return ApiResponse(
-			true, "COMMON200", "닉네임이 변경되었습니다.",
+		return ApiResponse.ok(
 			NicknameChangeResponse(user.nickname, user.nextNicknameChangeableAt()),
+			"닉네임이 변경되었습니다.",
 		)
 	}
 
@@ -83,7 +83,7 @@ class UserController(
 	@DeleteMapping("/me")
 	fun withdraw(@AuthenticationPrincipal userId: Long): ApiResponse<Unit> {
 		withdrawalService.withdraw(userId)
-		return ApiResponse(true, "COMMON200", "회원 탈퇴가 완료되었습니다.", null)
+		return ApiResponse.ok(message = "회원 탈퇴가 완료되었습니다.")
 	}
 
 	@Operation(
@@ -94,7 +94,7 @@ class UserController(
 	@ApiErrorCodes("USER404")
 	@GetMapping("/me/onboarding")
 	fun getOnboarding(@AuthenticationPrincipal userId: Long): ApiResponse<OnboardingInfo> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", onboardingService.get(userId))
+		ApiResponse.ok(onboardingService.get(userId))
 
 	@Operation(
 		summary = "온보딩 저장",
@@ -111,5 +111,5 @@ class UserController(
 		@AuthenticationPrincipal userId: Long,
 		@Valid @RequestBody request: OnboardingRequest,
 	): ApiResponse<OnboardingResult> =
-		ApiResponse(true, "COMMON200", "온보딩 정보가 저장되었습니다.", onboardingService.save(userId, request))
+		ApiResponse.ok(onboardingService.save(userId, request), "온보딩 정보가 저장되었습니다.")
 }

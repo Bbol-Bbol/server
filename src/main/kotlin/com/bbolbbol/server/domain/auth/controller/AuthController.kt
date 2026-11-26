@@ -77,7 +77,7 @@ class AuthController(
 	@ApiErrorCodes("COMMON400", "AUTH429", "AUTH4011")
 	@PostMapping("/login")
 	fun login(@Valid @RequestBody request: LoginRequest, http: HttpServletRequest): ApiResponse<TokenResponse> =
-		ApiResponse(true, "COMMON200", "로그인에 성공했습니다.", authService.login(request, http.remoteAddr))
+		ApiResponse.ok(authService.login(request, http.remoteAddr), "로그인에 성공했습니다.")
 
 	@Operation(
 		summary = "카카오 로그인(자동 가입)",
@@ -91,7 +91,7 @@ class AuthController(
 	@ApiErrorCodes("COMMON400", "KAKAO401", "KAKAO502", "USER4093")
 	@PostMapping("/kakao")
 	fun kakao(@Valid @RequestBody request: KakaoLoginRequest): ApiResponse<KakaoLoginResponse> =
-		ApiResponse(true, "COMMON200", "로그인에 성공했습니다.", kakaoAuthService.login(request.kakaoAccessToken!!))
+		ApiResponse.ok(kakaoAuthService.login(request.kakaoAccessToken!!), "로그인에 성공했습니다.")
 
 	@Operation(
 		summary = "이메일 인증 코드 발송",
@@ -106,9 +106,9 @@ class AuthController(
 	@ApiErrorCodes("COMMON400", "USER409", "EMAIL429", "EMAIL502")
 	@PostMapping("/email-verifications")
 	fun sendEmailCode(@Valid @RequestBody request: EmailSendRequest): ApiResponse<EmailSendResponse> =
-		ApiResponse(
-			true, "COMMON200", "인증 코드를 보냈습니다.",
+		ApiResponse.ok(
 			emailVerificationService.send(request.email!!, VerificationPurpose.valueOf(request.purpose!!)),
+			"인증 코드를 보냈습니다.",
 		)
 
 	@Operation(
@@ -127,9 +127,9 @@ class AuthController(
 	)
 	@PostMapping("/email-verifications/confirm")
 	fun confirmEmailCode(@Valid @RequestBody request: EmailConfirmRequest, http: HttpServletRequest): ApiResponse<EmailConfirmResponse> =
-		ApiResponse(
-			true, "COMMON200", "이메일 인증이 완료되었습니다.",
+		ApiResponse.ok(
 			emailVerificationService.confirm(request.email!!, VerificationPurpose.valueOf(request.purpose!!), request.code!!, http.remoteAddr),
+			"이메일 인증이 완료되었습니다.",
 		)
 
 	@Operation(
@@ -144,7 +144,7 @@ class AuthController(
 	@PostMapping("/password-reset")
 	fun resetPassword(@Valid @RequestBody request: PasswordResetRequest): ApiResponse<Unit> {
 		authService.resetPassword(request)
-		return ApiResponse(true, "COMMON200", "비밀번호가 변경되었습니다.", null)
+		return ApiResponse.ok(message = "비밀번호가 변경되었습니다.")
 	}
 
 	@Operation(
@@ -157,7 +157,7 @@ class AuthController(
 	@ApiErrorCodes("COMMON400", "AUTH4012")
 	@PostMapping("/reissue")
 	fun reissue(@Valid @RequestBody request: ReissueRequest): ApiResponse<ReissueResponse> =
-		ApiResponse(true, "COMMON200", "토큰이 재발급되었습니다.", authService.reissue(request.refreshToken!!))
+		ApiResponse.ok(authService.reissue(request.refreshToken!!), "토큰이 재발급되었습니다.")
 
 	/** 인증이 필요한 유일한 auth 경로다(SecurityConfig에서 예외 처리). */
 	@Operation(
@@ -168,7 +168,7 @@ class AuthController(
 	@PostMapping("/logout")
 	fun logout(@AuthenticationPrincipal userId: Long): ApiResponse<Unit> {
 		authService.logout(userId)
-		return ApiResponse(true, "COMMON200", "로그아웃되었습니다.", null)
+		return ApiResponse.ok(message = "로그아웃되었습니다.")
 	}
 
 	@Operation(

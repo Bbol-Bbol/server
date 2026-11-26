@@ -94,5 +94,5 @@ class CompletionController(private val completionService: CompletionService) {
 		@RequestParam(required = false) cursor: Long?,
 		@RequestParam(required = false) size: Int?,
 	): ApiResponse<CompletionLogPage> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", completionService.log(userId, from, to, category, cursor, size))
+		ApiResponse.ok(completionService.log(userId, from, to, category, cursor, size))
 }

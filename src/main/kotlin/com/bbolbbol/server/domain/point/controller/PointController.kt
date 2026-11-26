@@ -51,7 +51,7 @@ class PointController(
 		@RequestParam period: StatsPeriod,
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
 	): ApiResponse<StatsResponse> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", statsService.stats(userId, period, date))
+		ApiResponse.ok(statsService.stats(userId, period, date))
 
 
 	@Operation(
@@ -61,7 +61,7 @@ class PointController(
 	)
 	@GetMapping("/points")
 	fun points(@AuthenticationPrincipal userId: Long): ApiResponse<PointSummary> =
-		ApiResponse(true, "COMMON200", "요청에 성공했습니다.", pointSummaryService.summary(userId))
+		ApiResponse.ok(pointSummaryService.summary(userId))
 
 	/** type이 QUEST_COMPLETE, PHOTO_BONUS가 아니면 타입 변환 실패로 COMMON400이 된다. */
 	@Operation(
@@ -84,7 +84,7 @@ class PointController(
 		if (s < 1 || s > MAX_SIZE) errors += FieldError("size", "size는 1 이상 $MAX_SIZE 이하여야 합니다.")
 		if (cursor != null && cursor < 1) errors += FieldError("cursor", "cursor는 1 이상이어야 합니다.")
 		if (errors.isNotEmpty()) throw BusinessException(CommonErrorCode.INVALID_INPUT, ValidationErrors(errors))
-		return ApiResponse(true, "COMMON200", "요청에 성공했습니다.", pointService.page(userId, cursor, s, type))
+		return ApiResponse.ok(pointService.page(userId, cursor, s, type))
 	}
 
 	private companion object {
