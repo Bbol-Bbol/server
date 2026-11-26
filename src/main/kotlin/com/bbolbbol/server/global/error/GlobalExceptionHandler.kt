@@ -25,8 +25,12 @@ class GlobalExceptionHandler {
 	private val log = LoggerFactory.getLogger(javaClass)
 
 	@ExceptionHandler(BusinessException::class)
-	fun handleBusiness(e: BusinessException): ResponseEntity<ApiResponse<Any>> =
-		respond(e.errorCode, e.data)
+	fun handleBusiness(e: BusinessException, request: HttpServletRequest): ResponseEntity<ApiResponse<Any>> {
+		if(e.errorCode.status.is5xxServerError) {
+			log.warn("서버 오류: code={} path={}", e.errorCode.code, request.requestURI)
+		}
+		return respond(e.errorCode, e.data)
+	}
 
 	// @Valid 요청 바디 검증 실패
 	@ExceptionHandler(MethodArgumentNotValidException::class)
