@@ -483,7 +483,7 @@ class CompletionApiIntegrationTest {
 	fun pointsSummary() {
 		val empty = getAuthed("/users/me/points").andExpect(status().isOk)
 			.andExpect(jsonPath("$.code").value("COMMON200"))
-			.andExpect(jsonPath("$.message").value("요청에 성공했습니다."))
+			.andExpect(jsonPath("$.message").value("요청 성공"))
 			.andExpect(jsonPath("$.data.totalPoint").value(0))
 			.andExpect(jsonPath("$.data.todayPoint").value(0))
 			.andExpect(jsonPath("$.data.completionCount").value(0))

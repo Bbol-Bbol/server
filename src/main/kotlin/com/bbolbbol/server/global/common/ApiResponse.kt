@@ -29,8 +29,8 @@ data class ApiResponse<T>(
 	val data: T?,
 ) {
 	companion object {
-		fun <T> ok(data: T? = null): ApiResponse<T> =
-			ApiResponse(true, "COMMON200", "요청 성공", data)
+		fun <T> ok(data: T? = null, message: String = "요청 성공"): ApiResponse<T> =
+			ApiResponse(true, "COMMON200", message, data)
 
 		fun <T> created(data: T? = null, message: String = "생성 성공"): ResponseEntity<ApiResponse<T>> =
 			ResponseEntity.status(HttpStatus.CREATED)
