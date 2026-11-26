@@ -24,13 +24,14 @@ class GlobalExceptionHandler {
 
 	private val log = LoggerFactory.getLogger(javaClass)
 
-	/** COMMON400의 data.errors 항목 */
-	data class FieldError(val field: String, val reason: String)
-	data class ValidationErrors(val errors: List<FieldError>)
-
 	@ExceptionHandler(BusinessException::class)
-	fun handleBusiness(e: BusinessException): ResponseEntity<ApiResponse<Any>> =
-		respond(e.errorCode, e.data)
+	fun handleBusiness(e: BusinessException, request: HttpServletRequest): ResponseEntity<ApiResponse<Any>> {
+		// 5xx(외부 연동 실패, 과부하)만 남김
+		if (e.errorCode.status.is5xxServerError) {
+			log.warn("서버 오류: code={} path={} cause={}", e.errorCode.code, request.requestURI, describe(e))
+		}
+		return respond(e.errorCode, e.data)
+	}
 
 	// @Valid 요청 바디 검증 실패
 	@ExceptionHandler(MethodArgumentNotValidException::class)

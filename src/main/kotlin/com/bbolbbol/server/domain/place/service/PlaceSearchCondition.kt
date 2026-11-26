@@ -2,8 +2,8 @@ package com.bbolbbol.server.domain.place.service
 
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.FieldError
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.ValidationErrors
+import com.bbolbbol.server.global.error.FieldError
+import com.bbolbbol.server.global.error.ValidationErrors
 
 /** GET /places 쿼리 파라미터를 검증해 만든 검색 조건. 검증 실패는 COMMON400 + data.errors. */
 data class PlaceSearchCondition(

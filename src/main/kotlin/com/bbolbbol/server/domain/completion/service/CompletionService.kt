@@ -20,8 +20,8 @@ import com.bbolbbol.server.domain.point.service.PointService
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.FieldError
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.ValidationErrors
+import com.bbolbbol.server.global.error.FieldError
+import com.bbolbbol.server.global.error.ValidationErrors
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException

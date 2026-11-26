@@ -15,8 +15,8 @@ import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
 import com.bbolbbol.server.global.config.swagger.ApiTags
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.FieldError
-import com.bbolbbol.server.global.error.GlobalExceptionHandler.ValidationErrors
+import com.bbolbbol.server.global.error.FieldError
+import com.bbolbbol.server.global.error.ValidationErrors
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.core.annotation.AuthenticationPrincipal
