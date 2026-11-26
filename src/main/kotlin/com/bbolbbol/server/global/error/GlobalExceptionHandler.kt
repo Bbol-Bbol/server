@@ -26,7 +26,7 @@ class GlobalExceptionHandler {
 
 	@ExceptionHandler(BusinessException::class)
 	fun handleBusiness(e: BusinessException, request: HttpServletRequest): ResponseEntity<ApiResponse<Any>> {
-		// 4xx는 정상 사용 중에도 자주 생기는 클라이언트 잘못이라 남기지 않는다. 5xx(외부 연동 실패, 과부하)만 남긴다.
+		// 5xx(외부 연동 실패, 과부하)만 남김
 		if (e.errorCode.status.is5xxServerError) {
 			log.warn("서버 오류: code={} path={} cause={}", e.errorCode.code, request.requestURI, describe(e))
 		}
