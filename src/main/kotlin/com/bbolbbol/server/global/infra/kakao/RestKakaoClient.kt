@@ -57,10 +57,16 @@ class RestKakaoClient(
 		} catch (e: RestClientException) {
 			log.warn("카카오 사용자 조회 실패: {}", e.javaClass.simpleName)
 			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
-		} ?: throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+		} ?: run {
+			log.warn("카카오 사용자 조회 실패: 응답 본문 없음")
+			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+		}
 
 		val id = body.get("id")?.takeIf { it.isNumber || it.isString }?.asString()
-			?: throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+			?: run{
+				log.warn("카카오 사용자 조회 실패: 응답에 id가 없음")
+				throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
+			}
 		val account = body.get("kakao_account")
 		val usableEmail = account?.takeIf {
 			it.get("is_email_valid")?.asBoolean(false) == true && it.get("is_email_verified")?.asBoolean(false) == true
@@ -88,6 +94,7 @@ class RestKakaoClient(
 				.retrieve()
 				.toBodilessEntity()
 		} catch (e: RestClientException) {
+			log.warn("카카오 연결 끊기 실패: {}", e.javaClass.simpleName)
 			throw BusinessException(KakaoErrorCode.KAKAO_SERVER_ERROR)
 		}
 	}
