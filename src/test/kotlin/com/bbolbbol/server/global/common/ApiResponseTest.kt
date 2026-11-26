@@ -53,7 +53,7 @@ class ApiResponseTest {
 		val response = ApiResponse.created(mapOf("id" to 1))
 		assertEquals(HttpStatus.CREATED, response.statusCode)
 		assertEquals("COMMON201", response.body!!.code)
-		assertEquals("생성 성공", response.body!!.message)
+		assertEquals("생성에 성공했습니다.", response.body!!.message)
 	}
 
 	@Test

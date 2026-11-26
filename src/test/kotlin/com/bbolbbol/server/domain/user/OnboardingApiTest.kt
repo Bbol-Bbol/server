@@ -23,7 +23,7 @@ class OnboardingApiTest : AuthFlowTest() {
 		val res = getAuth("/users/me/onboarding", s.bearer)
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.code").value("COMMON200"))
-			.andExpect(jsonPath("$.message").value("요청 성공"))
+			.andExpect(jsonPath("$.message").value("요청에 성공했습니다."))
 			.andExpect(jsonPath("$.data.ageGroup").value(nullValue()))
 			.andExpect(jsonPath("$.data.gender").value(nullValue()))
 			.andExpect(jsonPath("$.data.interests").isEmpty)
