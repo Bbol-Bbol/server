@@ -17,12 +17,12 @@ test('buildGrid는 경계를 빈틈없이 덮는다', () => {
   assert.ok(cells.every((c) => c.maxY === 0.01));
 });
 
-test('지역 표: 기본은 종로구이고 종로구 값은 지역 옵션을 넣기 전과 같다', () => {
+test('지역 표: 기본은 종로구이고 종로구의 접두어와 사각형은 정해 둔 값이다', () => {
   assert.equal(DEFAULT_REGION, 'jongno');
   assert.deepEqual(REGIONS.jongno, {
     label: '서울 종로구',
     prefix: '서울 종로구',
-    bounds: { minX: 126.955, minY: 37.565, maxX: 127.02, maxY: 37.635 },
+    bounds: { minX: 126.944, minY: 37.56, maxX: 127.03, maxY: 37.64 },
   });
 });
 
@@ -50,9 +50,22 @@ test('지역마다 셀 수는 양수이고 모든 셀이 경계 안에 있다', 
     assert.equal(Math.min(...cells.map((c) => c.minY)), bounds.minY, name);
     assert.equal(Math.max(...cells.map((c) => c.maxY)), bounds.maxY, name);
   }
-  // 초기 셀 수가 질의 하나의 최소 호출 수다. 종로구(7 x 7)는 지역 옵션을 넣기 전과 같아야 한다.
-  assert.equal(buildGrid(REGIONS.jongno.bounds, 0.01).length, 49);
+  // 초기 셀 수가 질의 하나의 최소 호출 수다(종로구 9 x 8, 동작구 10 x 6).
+  assert.equal(buildGrid(REGIONS.jongno.bounds, 0.01).length, 72);
   assert.equal(buildGrid(REGIONS.dongjak.bounds, 0.01).length, 60);
+});
+
+test('종로구 사각형은 종로구 전체를 덮는다', () => {
+  const { bounds } = REGIONS.jongno;
+  const inside = ([lng, lat]) => bounds.minX < lng && lng < bounds.maxX && bounds.minY < lat && lat < bounds.maxY;
+  // 종로구 행정경계의 남서쪽 끝과 북동쪽 끝(OpenStreetMap 행정경계, 소수 넷째 자리).
+  assert.ok(inside([126.9489, 37.5658]));
+  assert.ok(inside([127.0234, 37.6324]));
+  // 처음 사각형(경도 126.955~127.02)이 놓쳤던 종로구 서쪽 끝과 동쪽 끝(대략 좌표):
+  // 구기동 서쪽(진흥로), 홍지동 상명대 부근, 무악동 서쪽 끝(통일로), 숭인동 동쪽 끝(종로)
+  const missed = [[126.9535, 37.6075], [126.953, 37.602], [126.9545, 37.5785], [127.022, 37.575]];
+  assert.ok(missed.every(([lng]) => lng < 126.955 || lng > 127.02));
+  assert.ok(missed.every(inside));
 });
 
 test('동작구 사각형은 동작구 전체를 덮는다', () => {
