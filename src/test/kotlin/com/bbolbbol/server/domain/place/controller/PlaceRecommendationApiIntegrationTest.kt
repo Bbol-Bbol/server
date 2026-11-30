@@ -84,13 +84,13 @@ class PlaceRecommendationApiIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("JSON 키: 장소 요약 필드 + reason, isHot/isCompleted 키 고정")
+	@DisplayName("JSON 키: 장소 요약 필드 + reason, isHot/isCompleted/isAccepted 키 고정")
 	fun exactKeys() {
 		val first = authed("$url&size=10").body().at("/data/places").first { it.get("name").asString() == "가까운추천" }
 		assertEquals(
 			listOf(
 				"placeId", "name", "category", "lat", "lng", "distance", "radius", "notifyRadius", "rewardPoint",
-				"expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "reason",
+				"expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted", "reason",
 			),
 			first.propertyNames().toList(),
 		)
@@ -98,6 +98,7 @@ class PlaceRecommendationApiIntegrationTest {
 		assertEquals(300, first.get("expectedPoint").asInt())
 		assertEquals(true, first.get("isHot").asBoolean())
 		assertEquals(false, first.get("isCompleted").asBoolean())
+		assertEquals(false, first.get("isAccepted").asBoolean())
 		assertEquals(120, first.get("radius").asInt())
 		assertEquals(250, first.get("notifyRadius").asInt())
 		assertEquals(100L, first.get("distance").asLong())
