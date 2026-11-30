@@ -1,0 +1,13 @@
+{
+  "endpoint": "DELETE /places/{placeId}/quest",
+  "case": "error-QUEST404",
+  "httpStatus": 404,
+  "code": "QUEST404",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

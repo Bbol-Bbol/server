@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/users/me/quests",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

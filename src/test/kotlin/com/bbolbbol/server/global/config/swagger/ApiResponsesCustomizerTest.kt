@@ -5,6 +5,7 @@ import com.bbolbbol.server.domain.auth.exception.EmailErrorCode
 import com.bbolbbol.server.domain.auth.exception.KakaoErrorCode
 import com.bbolbbol.server.domain.completion.exception.CompletionErrorCode
 import com.bbolbbol.server.domain.place.exception.PlaceErrorCode
+import com.bbolbbol.server.domain.quest.exception.QuestErrorCode
 import com.bbolbbol.server.domain.user.exception.UserErrorCode
 import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
@@ -67,6 +68,7 @@ class ApiResponsesCustomizerTest {
 		val expected = listOf(
 			CommonErrorCode.entries, FileErrorCode.entries, AuthErrorCode.entries, EmailErrorCode.entries,
 			KakaoErrorCode.entries, UserErrorCode.entries, PlaceErrorCode.entries, CompletionErrorCode.entries,
+			QuestErrorCode.entries,
 		).flatten().map { it.code }
 		assertThat(catalog.codes.keys).containsAll(expected)
 	}

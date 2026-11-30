@@ -1,0 +1,24 @@
+{
+  "endpoint": "GET /users/me/quests",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.quests": "array",
+    "$.data.quests[]": "object",
+    "$.data.quests[].acceptedAt": "datetime",
+    "$.data.quests[].category": "string",
+    "$.data.quests[].expectedPoint": "integer",
+    "$.data.quests[].expiresAt": "datetime",
+    "$.data.quests[].lat": "decimal",
+    "$.data.quests[].lng": "decimal",
+    "$.data.quests[].name": "string",
+    "$.data.quests[].placeId": "integer",
+    "$.data.quests[].radius": "integer",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}
