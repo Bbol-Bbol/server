@@ -119,15 +119,13 @@ class QuestService(
 	}
 
 	/**
-	 * placeIds 가운데 진행 중인 퀘스트의 장소 id(장소 응답의 isAccepted용). 쿼리는 수락 기록 1번이고,
-	 * 그 안에 오늘 수락한 장소가 있을 때만 인증 상태 2번이 더 든다(장소 수와 무관하게 고정, N+1 없음).
+	 * placeIds 가운데 진행 중인 퀘스트(오늘 수락했고 아직 인증하지 않음)의 장소 id(장소 응답의 isAccepted용).
+	 * 오늘의 수락 기록을 전부 읽어 거르지 않고 `placeId in` 조건으로 요청한 장소만 읽는다. 쿼리는 수락 기록 1번이고,
+	 * 그 안에 수락한 장소가 있을 때만 인증 상태 2번이 더 든다(장소 수와 무관하게 고정, N+1 없음).
 	 */
 	fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> {
 		if (placeIds.isEmpty()) return emptySet()
-		val wanted = placeIds.toSet()
-		val accepted = acceptances.findByUserIdAndAcceptDateOrderByAcceptedAtAscIdAsc(userId, today())
-			.map { it.placeId }
-			.filter { it in wanted }
+		val accepted = acceptances.findAcceptedPlaceIds(userId, today(), placeIds.toSet())
 		if (accepted.isEmpty()) return emptySet()
 		val states = placeUserStateProvider.statesFor(userId, accepted)
 		return accepted.filterNot { states.getValue(it).completedToday }.toSet()

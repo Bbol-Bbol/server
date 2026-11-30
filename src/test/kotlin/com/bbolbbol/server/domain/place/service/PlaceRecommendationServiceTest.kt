@@ -45,7 +45,7 @@ class PlaceRecommendationServiceTest {
 				placeIds.associateWith { states[it] ?: state() }
 		},
 		object : PlaceAcceptanceProvider {
-			override fun acceptedPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> {
+			override fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> {
 				acceptanceCalls += placeIds.toList()
 				return accepted intersect placeIds.toSet()
 			}

@@ -7,6 +7,6 @@ package com.bbolbbol.server.domain.place.service
  */
 interface PlaceAcceptanceProvider {
 
-	/** placeIds 가운데 진행 중인 퀘스트의 장소 id. */
-	fun acceptedPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long>
+	/** placeIds 가운데 진행 중인 퀘스트(오늘 수락했고 아직 인증하지 않음)의 장소 id. */
+	fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long>
 }

@@ -49,7 +49,7 @@ class PlaceService(
 			.filter { !(c.excludeCompletedToday && states.getValue(it.place.id!!).completedToday) }
 			.take(c.size)
 		// 수락 여부는 응답에 담을 장소만 한 번에 묻는다
-		val accepted = acceptanceProvider.acceptedPlaceIds(userId, page.map { it.place.id!! })
+		val accepted = acceptanceProvider.inProgressPlaceIds(userId, page.map { it.place.id!! })
 		val places = page.map {
 			val state = states.getValue(it.place.id!!)
 			PlaceSummary.of(it.place, it.distance, state, hotTypeOf(it.place, state), it.place.id!! in accepted)
@@ -61,7 +61,7 @@ class PlaceService(
 		val place = placeRepository.findActiveById(placeId)
 			.orElseThrow { BusinessException(PlaceErrorCode.PLACE_NOT_FOUND) }
 		val state = userStateProvider.statesFor(userId, listOf(placeId)).getValue(placeId)
-		val accepted = placeId in acceptanceProvider.acceptedPlaceIds(userId, listOf(placeId))
+		val accepted = placeId in acceptanceProvider.inProgressPlaceIds(userId, listOf(placeId))
 		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted)
 	}
 

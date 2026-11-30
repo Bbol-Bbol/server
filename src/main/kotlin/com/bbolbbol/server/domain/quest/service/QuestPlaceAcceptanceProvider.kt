@@ -10,6 +10,6 @@ import org.springframework.stereotype.Component
 @Component
 class QuestPlaceAcceptanceProvider(private val questService: QuestService) : PlaceAcceptanceProvider {
 
-	override fun acceptedPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> =
+	override fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> =
 		questService.inProgressPlaceIds(userId, placeIds)
 }

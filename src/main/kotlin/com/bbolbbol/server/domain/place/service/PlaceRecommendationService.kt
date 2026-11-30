@@ -35,7 +35,7 @@ class PlaceRecommendationService(
 			)
 			.take(c.size)
 		// 수락 여부는 응답에 담을 장소만 한 번에 묻는다(추천 순서에는 쓰지 않는다)
-		val accepted = acceptanceProvider.acceptedPlaceIds(userId, top.map { it.place.id!! })
+		val accepted = acceptanceProvider.inProgressPlaceIds(userId, top.map { it.place.id!! })
 		val places = top.map {
 			val summary = PlaceSummary.of(
 				it.place, it.distance, it.state, PlaceService.hotTypeOf(it.place, it.state), it.place.id!! in accepted,
