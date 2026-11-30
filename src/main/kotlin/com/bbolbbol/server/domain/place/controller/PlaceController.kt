@@ -43,8 +43,9 @@ class PlaceController(
 			"- `category`: 카테고리 코드. 쉼표로 여러 개를 줄 수 있고(`HERITAGE,LIBRARY`), 없으면 전체입니다.\n" +
 			"- `excludeCompletedToday`: true면 오늘 이미 인증한 장소를 뺍니다. 기본 false\n" +
 			"- `size`: 최대 개수. 기본 100, 1~200\n" +
-			"- 응답의 `distance`는 m 단위이고, `radius`는 그 장소의 인증 반경(m), `expectedPoint`는 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반), `isCompleted`는 오늘 이미 인증했는지입니다.\n\n" +
-			"**Notion과 다른 점**: `hotType`은 `CURATED`(뽈뽈 추천)이거나 null입니다. `POPULAR`(요즘 핫플)는 만들지 않아서 `isHot`도 `CURATED`일 때만 true입니다.",
+			"- 응답의 `distance`는 m 단위이고, `radius`는 그 장소의 인증 반경(m), `expectedPoint`는 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반), `isCompleted`는 오늘 이미 인증했는지입니다.\n" +
+			"- 응답의 `isAccepted`는 진행 중인 퀘스트인지(오늘 수락했고 아직 인증하지 않음)입니다. 수락은 `POST /places/{placeId}/quest`로 합니다.\n\n" +
+			"**Notion과 다른 점**: `hotType`은 `CURATED`(뽈뽈 추천)이거나 null입니다. `POPULAR`(요즘 핫플)는 만들지 않아서 `isHot`도 `CURATED`일 때만 true입니다. `isAccepted`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400")
 	@GetMapping("/places")
@@ -69,7 +70,7 @@ class PlaceController(
 		description = "뽈뽈이 고른 추천 장소(`CURATED`)를 반경 제한 없이 이 순서로 돌려줍니다: 오늘 인증하지 않은 곳 → 아직 안 가본 곳 → 가까운 순(같으면 id 순).\n\n" +
 			"- `lat`, `lng`: 필수(거리 계산용). 위도 -90~90, 경도 -180~180\n" +
 			"- `size`: 기본 5, 1~10\n" +
-			"- 응답은 주변 장소 목록과 같은 필드에 추천 이유 문장(`reason`)이 더해집니다.\n\n" +
+			"- 응답은 주변 장소 목록과 같은 필드(`isAccepted` 포함)에 추천 이유 문장(`reason`)이 더해집니다. 수락 여부는 추천 순서에 쓰지 않습니다.\n\n" +
 			"**Notion과 다른 점**: 온보딩 정보(관심 카테고리, 연령대, 성별)와 점수는 추천에 쓰지 않습니다. 후보가 `CURATED` 장소뿐이라 `isHot`은 항상 true입니다.",
 	)
 	@ApiErrorCodes("COMMON400")
@@ -87,8 +88,9 @@ class PlaceController(
 		description = "장소 하나의 상세 정보와 내 방문 상태를 돌려줍니다. 없거나 운영하지 않는(비활성) 장소면 `PLACE404`입니다.\n\n" +
 			"- `expectedPoint`: 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반)\n" +
 			"- `photoBonusAvailable`: 첫 방문이고 오늘 아직 인증하지 않았으면 true(사진 보너스 50점을 받을 수 있음)\n" +
-			"- `completedCount`, `myLastCompletedAt`: 내가 이 장소를 인증한 횟수와 마지막 인증 시각\n\n" +
-			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음).",
+			"- `completedCount`, `myLastCompletedAt`: 내가 이 장소를 인증한 횟수와 마지막 인증 시각\n" +
+			"- `isAccepted`: 진행 중인 퀘스트면 true(오늘 수락했고 아직 인증하지 않음). 수락은 `POST /places/{placeId}/quest`로 합니다.\n\n" +
+			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}")
