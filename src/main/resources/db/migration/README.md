@@ -12,6 +12,7 @@ Flyway는 이 폴더의 `V<번호>__<설명>.sql`만 읽는다(README.md 같은 
 | V300~V399 | completion |
 | V400~V499 | point |
 | V500~V599 | ranking |
+| V600~V699 | quest |
 | V900+ | 공용/기준 데이터(seed) |
 
 - 개발용 시드는 `db/seed-local`에 두고 `local` 프로파일에서만 `spring.flyway.locations`로 함께 읽는다.
