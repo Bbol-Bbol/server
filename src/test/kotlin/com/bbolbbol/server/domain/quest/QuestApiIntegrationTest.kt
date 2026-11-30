@@ -249,6 +249,25 @@ class QuestApiIntegrationTest {
 		assertThat(count("SELECT COUNT(*) FROM quest_acceptances WHERE user_id = ? AND place_id = ?", userId, heritageId)).isEqualTo(1)
 	}
 
+	@Test
+	@DisplayName("포기는 장소를 검사하지 않는다: 수락한 뒤 장소가 비활성이 되어도 포기는 200이고 수락 기록이 지워진다")
+	fun abandonWorksWhilePlaceIsInactive() {
+		accept(specialId).andExpect(status().isCreated)
+		jdbc.update("UPDATE places SET active = FALSE WHERE id = ?", specialId)
+		assertThat(questPlaceIds()).isEmpty() // 목록에는 나오지 않지만 수락 기록은 남아 있다
+		assertThat(count("SELECT COUNT(*) FROM quest_acceptances WHERE user_id = ? AND place_id = ?", userId, specialId)).isEqualTo(1)
+
+		abandon(specialId)
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.code").value("COMMON200"))
+			.andExpect(jsonPath("$.data").value(nullValue()))
+		assertThat(count("SELECT COUNT(*) FROM quest_acceptances WHERE user_id = ? AND place_id = ?", userId, specialId)).isZero()
+		// 다시 운영하는 장소에는 지운 수락이 돌아오지 않는다
+		jdbc.update("UPDATE places SET active = TRUE WHERE id = ?", specialId)
+		assertThat(questPlaceIds()).isEmpty()
+	}
+
 	// ---- GET /users/me/quests
 
 	@Test
@@ -463,6 +482,38 @@ class QuestApiIntegrationTest {
 		assertThat(statuses).doesNotContain(500)
 		assertThat(codes.filter { it != "COMMON201" }).allMatch { it == "QUEST409" }
 		assertThat(rows()).isEqualTo(1)
+	}
+
+	@Test
+	@DisplayName("같은 포기 요청 8개를 동시에 보내면 200은 정확히 1개, 나머지는 QUEST404(500 없음)이고 수락 기록은 0건이다")
+	fun concurrentAbandons() {
+		accept(cafeId).andExpect(status().isCreated)
+		val threads = 8
+		val pool = Executors.newFixedThreadPool(threads)
+		val ready = CountDownLatch(threads)
+		val go = CountDownLatch(1)
+		val token = auth()
+		val statuses = java.util.Collections.synchronizedList(mutableListOf<Int>())
+		val codes = java.util.Collections.synchronizedList(mutableListOf<String>())
+		repeat(threads) {
+			pool.submit {
+				ready.countDown()
+				go.await()
+				val res = abandon(cafeId, token).andReturn().response
+				statuses += res.status
+				codes += mapper.readTree(res.getContentAsString(Charsets.UTF_8)).at("/code").asString()
+			}
+		}
+		ready.await()
+		go.countDown()
+		pool.shutdown()
+		assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue()
+		assertThat(statuses).hasSize(threads)
+		assertThat(statuses.count { it == 200 }).isEqualTo(1)
+		assertThat(statuses.count { it == 404 }).isEqualTo(threads - 1)
+		assertThat(statuses).doesNotContain(500)
+		assertThat(codes.filter { it != "COMMON200" }).allMatch { it == "QUEST404" }
+		assertThat(rows()).isZero()
 	}
 
 	@Test
