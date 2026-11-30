@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  JONGNO_BOUNDS, accepts, buildGrid, collectPlaces, isJongno, normalizeDoc, rectParam, splitCell, toHttps, toSql,
+  REGIONS, accepts, buildGrid, collectPlaces, isInRegion, normalizeDoc, rectParam, splitCell, toHttps, toSql,
 } from '../lib/collect-lib.mjs';
 
 const pairs = JSON.parse(readFileSync(new URL('../fixtures/kakao-sample.json', import.meta.url), 'utf8'));
@@ -17,9 +17,10 @@ test('buildGrid는 경계를 빈틈없이 덮는다', () => {
 });
 
 test('종로구 경계의 셀 수는 양수이고 모든 셀이 경계 안에 있다', () => {
-  const cells = buildGrid(JONGNO_BOUNDS, 0.01);
+  const { bounds } = REGIONS.jongno;
+  const cells = buildGrid(bounds, 0.01);
   assert.ok(cells.length > 10);
-  assert.ok(cells.every((c) => c.minX >= JONGNO_BOUNDS.minX && c.maxX <= JONGNO_BOUNDS.maxX));
+  assert.ok(cells.every((c) => c.minX >= bounds.minX && c.maxX <= bounds.maxX));
 });
 
 test('splitCell은 4등분하고 합집합이 원래 셀이다', () => {
@@ -33,12 +34,12 @@ test('rectParam은 경도,위도 순서', () => {
   assert.equal(rectParam({ minX: 126.9, minY: 37.5, maxX: 127, maxY: 37.6 }), '126.9,37.5,127,37.6');
 });
 
-test('toHttps와 isJongno', () => {
+test('toHttps와 isInRegion', () => {
   assert.equal(toHttps('http://place.map.kakao.com/1'), 'https://place.map.kakao.com/1');
   assert.equal(toHttps('https://x'), 'https://x');
-  assert.equal(isJongno({ address_name: '서울 종로구 사직동 1' }), true);
-  assert.equal(isJongno({ address_name: '서울 중구 명동', road_address_name: '서울 종로구 어딘가' }), true);
-  assert.equal(isJongno({ address_name: '서울 중구 명동' }), false);
+  assert.equal(isInRegion({ address_name: '서울 종로구 사직동 1' }, 'jongno'), true);
+  assert.equal(isInRegion({ address_name: '서울 중구 명동', road_address_name: '서울 종로구 어딘가' }, 'jongno'), true);
+  assert.equal(isInRegion({ address_name: '서울 중구 명동' }, 'jongno'), false);
 });
 
 test('accepts는 category_name 힌트로 잡음을 거른다', () => {
@@ -60,14 +61,14 @@ test('normalizeDoc은 좌표 숫자 변환, https, 빈 값 null', () => {
 });
 
 test('collectPlaces: 종로구만, 잡음 제외, id 중복 제거(먼저 나온 것 우선)', () => {
-  const places = collectPlaces(pairs);
+  const places = collectPlaces(pairs, 'jongno');
   assert.deepEqual(places.map((p) => p.kakaoPlaceId), ['1001', '1002', '1005']);
   assert.equal(places[0].name, '테스트카페');
   assert.equal(places[0].category, 'CAFE');
 });
 
 test('toSql: 따옴표 이스케이프, NULL, 카테고리 서브쿼리', () => {
-  const sql = toSql(collectPlaces(pairs));
+  const sql = toSql(collectPlaces(pairs, 'jongno'));
   assert.match(sql, /작은 ''박물관''/);
   assert.match(sql, /SELECT id FROM place_categories WHERE code = 'MUSEUM'/);
   assert.match(sql, /'1002'.*NULL, TRUE\);/);

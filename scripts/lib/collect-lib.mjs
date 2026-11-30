@@ -1,9 +1,35 @@
 // 카카오 로컬 API 수집용 순수 함수 모음(네트워크 없음). collect-places.mjs와 테스트가 함께 쓴다.
 
-export const JONGNO_PREFIX = '서울 종로구';
+/**
+ * 수집 지역 표. 지역을 더하려면 여기에 한 줄을 더한다.
+ * 이름(키)은 --region 값과 출력 파일 이름(places-<이름>.json)에 쓰이므로 영문 소문자로 짓는다.
+ *  - label: 출력 JSON의 district와 안내 문구에 쓰는 이름
+ *  - prefix: 지번 주소나 도로명 주소가 이 글자로 시작하는 장소만 그 지역 장소로 본다
+ *  - bounds: 지역을 넉넉히 덮는 사각형(경도 x, 위도 y). 이웃 구도 걸리므로 실제 지역 여부는 주소로 다시 거른다
+ */
+export const REGIONS = {
+  // 서비스 지역(기본).
+  jongno: { label: '서울 종로구', prefix: '서울 종로구', bounds: { minX: 126.955, minY: 37.565, maxX: 127.02, maxY: 37.635 } },
+  // 리허설용 테스트 지역(서비스 지역 아님). 동작구 전체(노량진동, 상도동, 흑석동, 사당동, 대방동, 신대방동 등).
+  dongjak: { label: '서울 동작구', prefix: '서울 동작구', bounds: { minX: 126.895, minY: 37.47, maxX: 126.99, maxY: 37.525 } },
+};
 
-// 종로구를 넉넉히 덮는 사각형(경도 x, 위도 y). 실제 종로구 여부는 주소로 다시 거른다.
-export const JONGNO_BOUNDS = { minX: 126.955, minY: 37.565, maxX: 127.02, maxY: 37.635 };
+/** --region을 주지 않았을 때 쓰는 지역. */
+export const DEFAULT_REGION = 'jongno';
+
+/** 지역 이름으로 지역 표의 항목을 찾는다. 모르는 이름이면 지원 지역 목록을 담은 오류를 던진다. */
+export function getRegion(name) {
+  if (!Object.hasOwn(REGIONS, name)) {
+    throw new Error(`알 수 없는 지역: ${name} (지원 지역: ${Object.keys(REGIONS).join(', ')})`);
+  }
+  return REGIONS[name];
+}
+
+/** 지역별 기본 출력 파일 이름(scripts/out 아래). 지역마다 파일을 나눠 서로 덮어쓰지 않게 한다. */
+export function defaultFileNames(regionName) {
+  getRegion(regionName);
+  return { json: `places-${regionName}.json`, sql: `places-${regionName}.sql` };
+}
 
 /**
  * 수집 질의 정의. type=category는 카카오 카테고리 그룹 코드, type=keyword는 키워드 검색.
@@ -62,10 +88,12 @@ export function toHttps(url) {
   return typeof url === 'string' ? url.replace(/^http:\/\//i, 'https://') : url;
 }
 
-export function isJongno(doc) {
+/** 문서의 지번 주소나 도로명 주소가 그 지역의 주소 접두어로 시작하는가. regionName은 지역 이름(REGIONS의 키). */
+export function isInRegion(doc, regionName) {
+  const { prefix } = getRegion(regionName);
   const addr = doc.address_name || '';
   const road = doc.road_address_name || '';
-  return addr.startsWith(JONGNO_PREFIX) || road.startsWith(JONGNO_PREFIX);
+  return addr.startsWith(prefix) || road.startsWith(prefix);
 }
 
 /** 이 질의에서 이 문서를 채택하는가. */
@@ -94,13 +122,15 @@ export function normalizeDoc(doc, category) {
 }
 
 /**
- * (문서, 질의) 쌍들에서 종로구 장소만 골라 카카오 id로 중복 제거한다. 먼저 나온 항목이 이긴다.
+ * (문서, 질의) 쌍들에서 그 지역 장소만 골라 카카오 id로 중복 제거한다. 먼저 나온 항목이 이긴다.
  * @param pairs [{doc, query}]
+ * @param regionName 지역 이름(REGIONS의 키). 모르는 이름이면 오류를 던진다.
  */
-export function collectPlaces(pairs) {
+export function collectPlaces(pairs, regionName) {
+  getRegion(regionName); // 쌍이 하나도 없어도 모르는 지역은 바로 알린다
   const byId = new Map();
   for (const { doc, query } of pairs) {
-    if (!isJongno(doc) || !accepts(query, doc)) continue;
+    if (!isInRegion(doc, regionName) || !accepts(query, doc)) continue;
     const place = normalizeDoc(doc, query.category);
     if (place && !byId.has(place.kakaoPlaceId)) byId.set(place.kakaoPlaceId, place);
   }
