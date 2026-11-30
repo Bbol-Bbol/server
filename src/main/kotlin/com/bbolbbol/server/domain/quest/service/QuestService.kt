@@ -10,6 +10,7 @@ import com.bbolbbol.server.domain.quest.dto.QuestListResponse
 import com.bbolbbol.server.domain.quest.entity.QuestAcceptance
 import com.bbolbbol.server.domain.quest.exception.QuestErrorCode
 import com.bbolbbol.server.domain.quest.repository.QuestAcceptanceRepository
+import com.bbolbbol.server.domain.user.service.UserQueryService
 import com.bbolbbol.server.global.error.BusinessException
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
@@ -26,7 +27,8 @@ import java.time.temporal.ChronoUnit
  *
  * 규칙: 수락은 하루 단위(한국 시간)이고 날짜가 바뀌면 만료된다. "진행 중"은 오늘 수락했고 오늘 아직 그 장소를 인증하지 않은 것이다.
  * 수락 개수 제한, 수락할 때의 위치 검사와 온보딩 검사는 두지 않는다.
- * 장소 정보는 place 도메인의 [PlaceQueryService]로, 오늘 인증 여부와 예상 점수는 [PlaceUserStateProvider]로 얻는다(다른 도메인의 테이블을 직접 읽지 않는다).
+ * 장소 정보는 place 도메인의 [PlaceQueryService]로, 오늘 인증 여부와 예상 점수는 [PlaceUserStateProvider]로, 탈퇴 여부는 user 도메인의 [UserQueryService]로 얻는다
+ * (다른 도메인의 테이블을 직접 읽지 않는다).
  */
 @Service
 @Transactional(readOnly = true)
@@ -34,6 +36,7 @@ class QuestService(
 	private val acceptances: QuestAcceptanceRepository,
 	private val placeQueryService: PlaceQueryService,
 	private val placeUserStateProvider: PlaceUserStateProvider,
+	private val userQueryService: UserQueryService,
 	private val clock: Clock,
 ) {
 
@@ -115,9 +118,31 @@ class QuestService(
 		return QuestListResponse(quests)
 	}
 
-	/** 탈퇴 정리용: 그 사용자의 수락 기록을 모두 지운다. 반환값은 지운 행 수. 여러 번 불러도 결과가 같다. */
+	/**
+	 * 탈퇴 정리용: 탈퇴한 사용자의 수락 기록을 날짜와 상관없이 모두 지운다. 반환값은 지운 행 수이고, 여러 번 불러도 결과가 같다(두 번째부터 0).
+	 * 안전장치: 탈퇴하지 않은 사용자(없는 사용자 포함)면 아무것도 지우지 않고 0을 돌려준다(실수로 활성 사용자의 수락 기록을 지우지 않게).
+	 */
 	@Transactional
-	fun deleteAllByUser(userId: Long): Int = acceptances.deleteAllByUser(userId)
+	fun deleteAllByUser(userId: Long): Int {
+		if (!userQueryService.isWithdrawn(userId)) {
+			log.warn("탈퇴하지 않은 사용자의 퀘스트 수락 기록 정리 요청을 무시한다: userId={}", userId)
+			return 0
+		}
+		return acceptances.deleteAllByUser(userId)
+	}
+
+	/**
+	 * 재정리(수동 실행용, 예약 실행은 하지 않는다): 탈퇴한 모든 사용자의 수락 기록을 지우고 지운 행 수의 합계를 돌려준다.
+	 * 리스너가 놓친 경우(이벤트 미발행, 커밋과 발행 사이 서버 재시작, 리스너 실패, 탈퇴와 동시에 들어온 수락)를 복구한다.
+	 * 탈퇴한 사용자 id를 [CLEANUP_CHUNK]개씩 나눠 조건부 벌크 삭제로 지운다. 여러 번 불러도 결과가 같다(지울 것이 없으면 0).
+	 * 주기 실행이 필요하면 `@EnableScheduling`을 켜고 `@Scheduled` 메서드에서 호출한다(기본으로는 꺼 둔다).
+	 */
+	@Transactional
+	fun cleanupWithdrawnUsers(): Int {
+		val deleted = userQueryService.withdrawnUserIds().chunked(CLEANUP_CHUNK).sumOf { acceptances.deleteAllByUserIds(it) }
+		log.info("탈퇴 사용자 퀘스트 수락 기록 재정리: 삭제={}", deleted)
+		return deleted
+	}
 
 	private fun today(): LocalDate = QuestPolicy.acceptDate(LocalDateTime.now(clock))
 
@@ -129,6 +154,9 @@ class QuestService(
 
 		/** quest_acceptances의 하루 1회 유니크 제약 이름(V600). H2와 PostgreSQL 모두 예외 메시지나 constraintName에 담긴다. */
 		const val UNIQUE_CONSTRAINT = "uk_quest_acceptances_user_place_date"
+
+		/** 재정리에서 한 번에 지우는 사용자 수(IN 목록이 너무 길어지지 않게 나눈다). */
+		private const val CLEANUP_CHUNK = 500
 
 		private fun causes(e: Throwable): Sequence<Throwable> = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }
 
