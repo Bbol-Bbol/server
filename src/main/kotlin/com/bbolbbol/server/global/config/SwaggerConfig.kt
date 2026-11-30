@@ -60,6 +60,7 @@ class SwaggerConfig {
 			ApiTags.AUTH to "가입, 로그인(이메일·카카오), 토큰 재발급, 로그아웃, 이메일 인증, 비밀번호 재설정, 중복 확인",
 			ApiTags.USER to "내 정보, 닉네임 변경, 온보딩, 회원 탈퇴",
 			ApiTags.PLACE to "장소 카테고리, 주변 장소, 장소 상세, 추천 장소",
+			ApiTags.QUEST to "퀘스트 수락, 포기, 진행 중인 퀘스트 목록",
 			ApiTags.COMPLETION to "도착 인증과 포인트 적립, 인증 사진, 활동 일지",
 			ApiTags.POINT to "내 포인트 요약, 포인트 내역, 기간별 활동 통계",
 			ApiTags.RANKING to "사용자 포인트 랭킹, 인기 장소 랭킹, 연속 참여 랭킹",
@@ -71,7 +72,7 @@ class SwaggerConfig {
 
 			### 공통 응답 형식
 			모든 응답은 `{ "success", "code", "message", "data" }` 모양입니다.
-			- 성공: `success`가 true이고 `code`는 `COMMON200`입니다. 가입, 도착 인증, 사진 업로드는 HTTP 201과 `COMMON201`입니다.
+			- 성공: `success`가 true이고 `code`는 `COMMON200`입니다. 가입, 퀘스트 수락, 도착 인증, 사진 업로드는 HTTP 201과 `COMMON201`입니다.
 			- 실패: `success`가 false이고 `code`가 에러 코드입니다. 같은 HTTP 상태라도 코드로 원인을 구분합니다. 각 API의 응답 목록에서 코드별 예시를 볼 수 있습니다.
 			- 입력값 오류(`COMMON400`)는 `data.errors`에 `{ field, reason }` 목록이 옵니다.
 			- 예상하지 못한 서버 오류는 HTTP 500과 `COMMON500`입니다.
