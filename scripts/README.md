@@ -42,11 +42,23 @@ node scripts/collect-places.mjs --region dongjak --sql
 cd scripts && node --test
 ```
 
-PowerShell에서는 키를 이렇게 넣는다.
+키는 카카오 디벨로퍼스 [내 애플리케이션] > [앱 키]의 **REST API 키**다(네이티브 앱 키, JavaScript 키가 아니다).
+셸마다 환경변수를 넣는 문법이 다르다. 위 예시는 bash(Git Bash) 문법이다.
+
+PowerShell:
 
 ```powershell
 $env:KAKAO_REST_API_KEY = "<REST API 키>"; node scripts/collect-places.mjs --region dongjak
 ```
+
+cmd(명령 프롬프트, 프롬프트가 `C:\...>`):
+
+```bat
+set "KAKAO_REST_API_KEY=<REST API 키>" && node scripts/collect-places.mjs --region dongjak
+```
+
+- cmd에서는 `set "이름=값"`처럼 따옴표로 전체를 감싼다. `$env:`(PowerShell 문법)는 cmd에서 동작하지 않는다.
+- 같은 창에서 다시 실행할 때는 `set`을 생략해도 된다. 창을 닫으면 키가 사라진다.
 
 옵션: `--region <지역>`, `--out <json>`, `--in <json>`, `--sql-out <sql>`. 경로 옵션을 직접 주면 지역별 기본 파일 대신 그 값을 쓴다.
 키가 없으면 한국어 안내와 함께 종료 코드 1로 끝난다(`--dry-run`, `--sql` 제외). 모르는 지역이나 옵션은 안내와 함께 종료 코드 2로 끝난다.
@@ -69,4 +81,5 @@ $env:KAKAO_REST_API_KEY = "<REST API 키>"; node scripts/collect-places.mjs --re
 
 ## 검증 상태
 - 순수 함수(그리드, 분할, 중복 제거, 지역 표와 지역 필터, 지역별 파일 이름, SQL 변환)는 `node --test`로 검증했다.
-- **실제 카카오 API 호출은 검증하지 못했다(UNVERIFIED)**: 이 환경에 키가 없다. 첫 실행 때 응답 필드(`total_count`, `is_end`, `category_name`)와 키워드 힌트의 잡음/누락을 확인한다.
+- 실제 카카오 API 호출: 2026-11-30 동작구(`--region dongjak`)를 처음 실제로 수집했다. 호출 938회, 셀 분할 53회, 45개 상한을 못 벗어난 셀 5개, 결과 955건(카페 674, 스터디카페 110, 공원 87, 도서관 80, 영화관 3, 박물관 1. 고궁/유적지와 백화점/쇼핑센터는 0건).
+- 종로구 실제 수집은 아직 하지 않았다(UNVERIFIED). 수집하면 키워드 힌트의 잡음/누락과 상한 셀 경고를 확인한다.

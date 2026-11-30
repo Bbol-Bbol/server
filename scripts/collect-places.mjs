@@ -199,8 +199,10 @@ async function main() {
   const key = process.env.KAKAO_REST_API_KEY;
   if (!key) {
     console.error('환경변수 KAKAO_REST_API_KEY가 없습니다. 카카오 디벨로퍼스의 REST API 키를 환경변수로 설정한 뒤 다시 실행하세요.');
-    console.error(`예: KAKAO_REST_API_KEY=... ${commandFor(args.region)}   (키를 파일이나 코드에 적지 마세요)`);
+    console.error('네이티브 앱 키나 JavaScript 키가 아니라 REST API 키입니다. 키를 파일이나 코드에 적지 마세요.');
+    console.error(`bash, Git Bash: KAKAO_REST_API_KEY=... ${commandFor(args.region)}`);
     console.error(`PowerShell: $env:KAKAO_REST_API_KEY = "..."; ${commandFor(args.region)}`);
+    console.error(`cmd(명령 프롬프트): set "KAKAO_REST_API_KEY=..." && ${commandFor(args.region)}`);
     process.exit(1);
   }
 
