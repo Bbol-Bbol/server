@@ -71,7 +71,7 @@ class PlaceController(
 			"- `lat`, `lng`: 필수(거리 계산용). 위도 -90~90, 경도 -180~180\n" +
 			"- `size`: 기본 5, 1~10\n" +
 			"- 응답은 주변 장소 목록과 같은 필드(`isAccepted` 포함)에 추천 이유 문장(`reason`)이 더해집니다. 수락 여부는 추천 순서에 쓰지 않습니다.\n\n" +
-			"**Notion과 다른 점**: 온보딩 정보(관심 카테고리, 연령대, 성별)와 점수는 추천에 쓰지 않습니다. 후보가 `CURATED` 장소뿐이라 `isHot`은 항상 true입니다.",
+			"**Notion과 다른 점**: 온보딩 정보(관심 카테고리, 연령대, 성별)와 점수는 추천에 쓰지 않습니다. 후보가 `CURATED` 장소뿐이라 `isHot`은 항상 true입니다. `isAccepted`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400")
 	@GetMapping("/places/recommendations")
