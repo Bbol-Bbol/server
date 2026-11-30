@@ -25,6 +25,7 @@ class QuestController(private val questService: QuestService) {
 	@Operation(
 		summary = "퀘스트 수락",
 		description = "장소의 퀘스트를 수락합니다. 요청 본문은 없고, 성공하면 HTTP 201입니다. 수락한 퀘스트는 진행 중인 퀘스트 목록(`GET /users/me/quests`)에 나옵니다.\n\n" +
+			"- 지금은 수락하지 않아도 도착 인증(`POST /places/{placeId}/completions`)을 할 수 있습니다.\n" +
 			"- 수락은 하루 단위(한국 시간)입니다. `expiresAt`(수락한 날의 다음 날 00:00:00)이 되면 만료되고, 그 뒤에는 다시 수락할 수 있습니다.\n" +
 			"- 검사 순서: 장소(`PLACE404`, 없거나 운영하지 않는 장소) → 오늘 이미 인증한 장소(`COMPLETION409`) → 이미 수락해서 진행 중(`QUEST409`)\n" +
 			"- 수락 개수에는 제한이 없고, 수락할 때 위치와 온보딩 여부는 검사하지 않습니다.\n\n" +
