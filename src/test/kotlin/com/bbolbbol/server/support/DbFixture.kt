@@ -9,7 +9,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 통계/랭킹/사진 테스트용 데이터 도우미. 완료 기록과 포인트 내역을 시각을 지정해서 DB에 직접 넣는다
+ * 통계/랭킹/사진/퀘스트 테스트용 데이터 도우미. 완료 기록과 포인트 내역, 퀘스트 수락 기록을 시각을 지정해서 DB에 직접 넣는다
  * (API 흐름은 Clock 한 개만 쓰므로 과거 시각 데이터를 만들기 어렵다). [cleanUp]이 만든 것만 지운다.
  */
 class DbFixture(
@@ -79,11 +79,30 @@ class DbFixture(
 		return id
 	}
 
+	/**
+	 * [at](한국 시간)에 한 퀘스트 수락을 넣는다. 수락 날짜는 [at]의 날짜다. 반환값은 수락 기록 id.
+	 * (user, place, 날짜)가 겹치면 DB 유니크에 걸리니 날짜나 장소를 다르게 줘야 한다.
+	 */
+	fun acceptance(userId: Long, placeId: Long, at: LocalDateTime): Long {
+		jdbc.update(
+			"INSERT INTO quest_acceptances (user_id, place_id, accept_date, accepted_at) VALUES (?, ?, ?, ?)",
+			userId, placeId, at.toLocalDate(), at,
+		)
+		return jdbc.queryForObject(
+			"SELECT id FROM quest_acceptances WHERE user_id = ? AND place_id = ? AND accept_date = ?",
+			Long::class.java, userId, placeId, at.toLocalDate(),
+		)!!
+	}
+
+	/** FK 순서대로 지운다: 수락 기록(quest_acceptances)과 포인트 내역, 완료 기록을 먼저 지워야 장소와 사용자를 지울 수 있다. */
 	fun cleanUp() {
 		for (id in users) {
+			jdbc.update("DELETE FROM quest_acceptances WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM point_histories WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM completions WHERE user_id = ?", id)
 		}
+		// 이 도우미가 만들지 않은 사용자(API로 가입한 사용자)가 이 도우미의 장소를 수락했을 수도 있다
+		for (id in placeIds) jdbc.update("DELETE FROM quest_acceptances WHERE place_id = ?", id)
 		for (id in placeIds) jdbc.update("DELETE FROM places WHERE id = ?", id)
 		for (id in users) jdbc.update("DELETE FROM users WHERE id = ?", id)
 		users.clear()
