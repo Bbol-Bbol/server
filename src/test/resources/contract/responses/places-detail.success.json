@@ -13,6 +13,7 @@
     "$.data.completedCount": "integer",
     "$.data.expectedPoint": "integer",
     "$.data.hotType": "string|null",
+    "$.data.isAccepted": "boolean",
     "$.data.isCompleted": "boolean",
     "$.data.isHot": "boolean",
     "$.data.kakaoPlaceUrl": "string",

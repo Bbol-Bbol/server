@@ -46,6 +46,7 @@ adb emu geo fix 126.9780 37.5796
 - 지금은 수락하지 않아도 도착 인증(`POST /places/1/completions`)을 할 수 있다.
 - 이미 수락한 장소를 다시 수락하면 409 `QUEST409`, 오늘 이미 인증한 장소를 수락하면 409 `COMPLETION409`, 진행 중이 아닌 퀘스트를 포기하면 404 `QUEST404`다.
 - 도착 인증(`POST /places/1/completions`)을 마친 퀘스트와 날짜가 바뀐 퀘스트는 목록에서 빠진다.
+- 진행 중인 퀘스트의 장소는 `GET /places`, `GET /places/{placeId}`, `GET /places/recommendations` 응답에서 `isAccepted`가 true다.
 - 시드에는 수락 기록이 없다. 수락 기록도 메모리에만 있어서 서버를 다시 켜면 사라진다.
 
 ## 서버 종료

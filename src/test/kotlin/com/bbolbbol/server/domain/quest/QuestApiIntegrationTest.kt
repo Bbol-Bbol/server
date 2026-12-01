@@ -400,6 +400,64 @@ class QuestApiIntegrationTest {
 		assertThat(questPlaceIds()).containsExactly(cafeId)
 	}
 
+	// ---- 장소 응답의 isAccepted (GET /places, /places/{placeId}, /places/recommendations)
+
+	private fun getJson(url: String, id: Long = userId): JsonNode = json(call(get(url), auth(id)).andExpect(status().isOk))
+
+	private fun acceptedFlags(url: String, id: Long): Map<Long, Boolean> =
+		getJson(url, id).at("/data/places").toList().associate { it.at("/placeId").asLong() to it.at("/isAccepted").asBoolean() }
+
+	private fun acceptedInList(id: Long = userId) = acceptedFlags("/places?lat=37.58&lng=126.98&radius=500", id)
+
+	private fun acceptedInRecommendations(id: Long = userId) = acceptedFlags("/places/recommendations?lat=37.58&lng=126.98&size=10", id)
+
+	private fun acceptedInDetail(placeId: Long, id: Long = userId): Boolean = getJson("/places/$placeId", id).at("/data/isAccepted").asBoolean()
+
+	@Test
+	@DisplayName("장소 목록·상세·추천의 isAccepted: 진행 중인 퀘스트의 장소만 true이고 다른 사용자에게는 false다")
+	fun placesShowAccepted() {
+		jdbc.update("UPDATE places SET hot_type = 'CURATED' WHERE id IN (?, ?)", cafeId, heritageId) // 추천 후보로 만든다
+		assertThat(acceptedInList()).containsEntry(cafeId, false).containsEntry(heritageId, false).containsEntry(specialId, false)
+		assertThat(acceptedInDetail(cafeId)).isFalse()
+		assertThat(acceptedInRecommendations()).containsEntry(cafeId, false).containsEntry(heritageId, false)
+
+		accept(cafeId).andExpect(status().isCreated)
+
+		assertThat(acceptedInList()).containsEntry(cafeId, true).containsEntry(heritageId, false).containsEntry(specialId, false)
+		assertThat(acceptedInDetail(cafeId)).isTrue()
+		assertThat(acceptedInDetail(heritageId)).isFalse()
+		assertThat(acceptedInRecommendations()).containsEntry(cafeId, true).containsEntry(heritageId, false)
+
+		val other = fx.user()
+		assertThat(acceptedInList(other)).containsEntry(cafeId, false)
+		assertThat(acceptedInDetail(cafeId, other)).isFalse()
+		assertThat(acceptedInRecommendations(other)).containsEntry(cafeId, false)
+	}
+
+	@Test
+	@DisplayName("isAccepted는 진행 중일 때만 true다: 포기하거나 오늘 인증을 마치거나 날짜가 바뀌면 false로 돌아간다")
+	fun acceptedFlagFollowsProgress() {
+		for (placeId in listOf(cafeId, heritageId, specialId)) accept(placeId).andExpect(status().isCreated)
+		assertThat(acceptedInList()).containsEntry(cafeId, true).containsEntry(heritageId, true).containsEntry(specialId, true)
+
+		abandon(cafeId).andExpect(status().isOk)
+		assertThat(acceptedInList()).containsEntry(cafeId, false).containsEntry(heritageId, true).containsEntry(specialId, true)
+		assertThat(acceptedInDetail(cafeId)).isFalse()
+
+		arrive(heritageId).andExpect(status().isCreated)
+		assertThat(acceptedInList()).containsEntry(heritageId, false).containsEntry(specialId, true)
+		val done = getJson("/places/$heritageId").at("/data")
+		assertThat(done.at("/isAccepted").asBoolean()).isFalse()
+		assertThat(done.at("/isCompleted").asBoolean()).isTrue()
+
+		clock.setKst("2026-11-11T00:00:00")
+		assertThat(acceptedInList()).containsEntry(specialId, false)
+		assertThat(acceptedInDetail(specialId)).isFalse()
+		// 새 날에 다시 수락하면 다시 true다
+		accept(specialId).andExpect(status().isCreated)
+		assertThat(acceptedInDetail(specialId)).isTrue()
+	}
+
 	// ---- 사용자 분리와 인증
 
 	@Test

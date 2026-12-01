@@ -116,6 +116,25 @@ class QuestAcceptanceRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("요청한 장소 중 그날 수락한 장소 id만 돌려준다: 요청하지 않은 장소, 다른 날짜, 다른 사용자의 기록은 빠진다")
+	fun findAcceptedPlaceIdsOfDay() {
+		val second = fx.place("CAFE", "둘째")
+		val expired = fx.place("PARK", "만료")
+		val notAsked = fx.place("CAFE", "묻지않음")
+		val strangers = fx.place("CAFE", "남의수락")
+		acceptances.saveAndFlush(row())
+		acceptances.saveAndFlush(row(place = second))
+		acceptances.saveAndFlush(row(place = notAsked)) // 오늘 수락했지만 요청하지 않은 장소
+		acceptances.saveAndFlush(row(place = expired, at = noon.minusDays(1))) // 어제 수락(만료)
+		acceptances.saveAndFlush(row(user = fx.user(), place = strangers)) // 다른 사용자의 수락
+
+		assertThat(acceptances.findAcceptedPlaceIds(userId, day, setOf(placeId, second, expired, strangers)))
+			.containsExactlyInAnyOrder(placeId, second)
+		assertThat(acceptances.findAcceptedPlaceIds(userId, day, listOf(expired, strangers))).isEmpty()
+		assertThat(acceptances.findAcceptedPlaceIds(userId, day.minusDays(1), listOf(placeId, expired))).containsExactly(expired)
+	}
+
+	@Test
 	@DisplayName("포기 삭제는 그날 그 장소의 한 건만 지우고 지운 행 수를 돌려준다. 지울 기록이 없으면 0이다")
 	fun deleteAcceptance() {
 		val other = fx.place("CAFE", "남는카페")

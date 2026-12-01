@@ -9,7 +9,8 @@ import java.time.LocalDateTime
 
 /*
  * 응답 DTO 모음(명세 필드명 그대로).
- * isHot, isCompleted는 @get:JsonProperty로 키를 명시해 고정한다(Jackson 3 + kotlin module은 없어도 isHot으로 나오는 것을 확인했지만, 계약이라 방어한다).
+ * isHot, isCompleted, isAccepted는 @get:JsonProperty로 키를 명시해 고정한다(Jackson 3 + kotlin module은 없어도 isHot으로 나오는 것을 확인했지만, 계약이라 방어한다).
+ * isAccepted(진행 중인 퀘스트인지: 오늘 수락했고 아직 인증하지 않음)는 명세에 없는 필드이고 값은 PlaceAcceptanceProvider(quest 도메인)가 준다.
  */
 
 data class CategoryItem(val code: String, val name: String, val rewardPoint: Int) {
@@ -35,9 +36,10 @@ data class PlaceSummary(
 	val hotType: HotType?,
 	val visitedBefore: Boolean,
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
+	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
 ) {
 	companion object {
-		fun of(p: Place, distanceM: Double, s: PlaceUserState, hotType: HotType?): PlaceSummary {
+		fun of(p: Place, distanceM: Double, s: PlaceUserState, hotType: HotType?, accepted: Boolean): PlaceSummary {
 			val reward = p.effectiveRewardPoint()
 			return PlaceSummary(
 				placeId = p.id!!,
@@ -54,6 +56,7 @@ data class PlaceSummary(
 				hotType = hotType,
 				visitedBefore = s.visitedBefore,
 				isCompleted = s.completedToday,
+				isAccepted = accepted,
 			)
 		}
 	}
@@ -75,12 +78,13 @@ data class RecommendedPlace(
 	val hotType: HotType?,
 	val visitedBefore: Boolean,
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
+	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
 	val reason: String,
 ) {
 	companion object {
 		fun of(s: PlaceSummary, reason: String) = RecommendedPlace(
 			s.placeId, s.name, s.category, s.lat, s.lng, s.distance, s.radius, s.notifyRadius, s.rewardPoint,
-			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, reason,
+			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, s.isAccepted, reason,
 		)
 	}
 }
@@ -110,10 +114,11 @@ data class PlaceDetail(
 	val completedCount: Long,
 	val visitedBefore: Boolean,
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
+	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
 	val myLastCompletedAt: LocalDateTime?,
 ) {
 	companion object {
-		fun of(p: Place, s: PlaceUserState, hotType: HotType?): PlaceDetail {
+		fun of(p: Place, s: PlaceUserState, hotType: HotType?, accepted: Boolean): PlaceDetail {
 			val reward = p.effectiveRewardPoint()
 			return PlaceDetail(
 				placeId = p.id!!,
@@ -136,6 +141,7 @@ data class PlaceDetail(
 				completedCount = s.completedCount,
 				visitedBefore = s.visitedBefore,
 				isCompleted = s.completedToday,
+				isAccepted = accepted,
 				myLastCompletedAt = s.myLastCompletedAt,
 			)
 		}

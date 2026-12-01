@@ -119,6 +119,19 @@ class QuestService(
 	}
 
 	/**
+	 * placeIds 가운데 진행 중인 퀘스트(오늘 수락했고 아직 인증하지 않음)의 장소 id(장소 응답의 isAccepted용).
+	 * 오늘의 수락 기록을 전부 읽어 거르지 않고 `placeId in` 조건으로 요청한 장소만 읽는다. 쿼리는 수락 기록 1번이고,
+	 * 그 안에 수락한 장소가 있을 때만 인증 상태 2번이 더 든다(장소 수와 무관하게 고정, N+1 없음).
+	 */
+	fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> {
+		if (placeIds.isEmpty()) return emptySet()
+		val accepted = acceptances.findAcceptedPlaceIds(userId, today(), placeIds.toSet())
+		if (accepted.isEmpty()) return emptySet()
+		val states = placeUserStateProvider.statesFor(userId, accepted)
+		return accepted.filterNot { states.getValue(it).completedToday }.toSet()
+	}
+
+	/**
 	 * 탈퇴 정리용: 탈퇴한 사용자의 수락 기록을 날짜와 상관없이 모두 지운다. 반환값은 지운 행 수이고, 여러 번 불러도 결과가 같다(두 번째부터 0).
 	 * 안전장치: 탈퇴하지 않은 사용자(없는 사용자 포함)면 아무것도 지우지 않고 0을 돌려준다(실수로 활성 사용자의 수락 기록을 지우지 않게).
 	 */

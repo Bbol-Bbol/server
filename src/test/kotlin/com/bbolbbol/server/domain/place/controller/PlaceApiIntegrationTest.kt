@@ -128,6 +128,7 @@ class PlaceApiIntegrationTest {
 			jsonPath("$.data.places[0].hotType") { value("CURATED") }
 			jsonPath("$.data.places[0].visitedBefore") { value(false) }
 			jsonPath("$.data.places[0].isCompleted") { value(false) }
+			jsonPath("$.data.places[0].isAccepted") { value(false) }
 			jsonPath("$.data.places[1].placeId") { value(midId) }
 			jsonPath("$.data.places[1].isHot") { value(false) }
 			jsonPath("$.data.places[1].hotType") { value(null) }
@@ -138,27 +139,27 @@ class PlaceApiIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("JSON 키: 목록 항목은 명세 필드명과 정확히 같다(isHot, isCompleted가 hot, completed로 바뀌지 않는다)")
+	@DisplayName("JSON 키: 목록 항목은 명세 필드명에 isAccepted를 더한 것과 정확히 같다(isHot, isCompleted, isAccepted가 hot, completed, accepted로 바뀌지 않는다)")
 	fun summaryExactJsonKeys() {
 		val keys = authed("/places?lat=$lat&lng=$lng&radius=2000").jsonKeys("/data/places/0")
 		assertEquals(
 			listOf(
 				"placeId", "name", "category", "lat", "lng", "distance", "radius", "notifyRadius",
-				"rewardPoint", "expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted",
+				"rewardPoint", "expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted",
 			),
 			keys,
 		)
 	}
 
 	@Test
-	@DisplayName("JSON 키: 상세는 명세 필드명과 정확히 같다")
+	@DisplayName("JSON 키: 상세는 명세 필드명에 isAccepted를 더한 것과 정확히 같다")
 	fun detailExactJsonKeys() {
 		val keys = authed("/places/$farId").jsonKeys("/data")
 		assertEquals(
 			listOf(
 				"placeId", "name", "category", "categoryName", "address", "roadAddress", "phone", "lat", "lng",
 				"radius", "notifyRadius", "kakaoPlaceUrl", "rewardPoint", "expectedPoint", "photoBonusAvailable",
-				"isHot", "hotType", "completedCount", "visitedBefore", "isCompleted", "myLastCompletedAt",
+				"isHot", "hotType", "completedCount", "visitedBefore", "isCompleted", "isAccepted", "myLastCompletedAt",
 			),
 			keys,
 		)
@@ -290,6 +291,7 @@ class PlaceApiIntegrationTest {
 			jsonPath("$.data.completedCount") { value(0) }
 			jsonPath("$.data.visitedBefore") { value(false) }
 			jsonPath("$.data.isCompleted") { value(false) }
+			jsonPath("$.data.isAccepted") { value(false) }
 			jsonPath("$.data.myLastCompletedAt") { value(null) }
 		}
 	}

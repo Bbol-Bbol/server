@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * 장소 추천. 후보는 [RecommendationSource]들이 공급하고, 거리/보상/사용자 상태 매핑은 [PlaceSummary]와
- * [PlaceUserStateProvider]를 그대로 쓴다.
+ * [PlaceUserStateProvider], [PlaceAcceptanceProvider]를 그대로 쓴다.
  * 순서(명세 "안 가본 곳 우선 + 거리순"): 오늘 이미 인증한 곳은 뒤로, 그다음 안 가본 곳 먼저, 거리 가까운 순, id순.
  */
 @Service
@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional
 class PlaceRecommendationService(
 	private val sources: List<RecommendationSource>,
 	private val userStateProvider: PlaceUserStateProvider,
+	private val acceptanceProvider: PlaceAcceptanceProvider,
 ) {
 
 	private data class Candidate(val place: Place, val distance: Double, val state: PlaceUserState)
@@ -24,7 +25,7 @@ class PlaceRecommendationService(
 	fun recommend(userId: Long, c: RecommendationCondition): RecommendationListResponse {
 		val candidates = sources.flatMap { it.candidates() }.distinctBy { it.id }
 		val states = userStateProvider.statesFor(userId, candidates.map { it.id!! })
-		val places = candidates
+		val top = candidates
 			.map { Candidate(it, GeoDistance.haversineMeters(c.lat, c.lng, it.lat, it.lng), states.getValue(it.id!!)) }
 			.sortedWith(
 				compareBy<Candidate> { it.state.completedToday }
@@ -33,10 +34,14 @@ class PlaceRecommendationService(
 					.thenBy { it.place.id },
 			)
 			.take(c.size)
-			.map {
-				val summary = PlaceSummary.of(it.place, it.distance, it.state, PlaceService.hotTypeOf(it.place, it.state))
-				RecommendedPlace.of(summary, reasonOf(it.state))
-			}
+		// 수락 여부는 응답에 담을 장소만 한 번에 묻는다(추천 순서에는 쓰지 않는다)
+		val accepted = acceptanceProvider.inProgressPlaceIds(userId, top.map { it.place.id!! })
+		val places = top.map {
+			val summary = PlaceSummary.of(
+				it.place, it.distance, it.state, PlaceService.hotTypeOf(it.place, it.state), it.place.id!! in accepted,
+			)
+			RecommendedPlace.of(summary, reasonOf(it.state))
+		}
 		return RecommendationListResponse(places)
 	}
 

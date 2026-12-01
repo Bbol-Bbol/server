@@ -20,6 +20,7 @@ class PlaceService(
 	private val placeRepository: PlaceRepository,
 	private val categoryRepository: PlaceCategoryRepository,
 	private val userStateProvider: PlaceUserStateProvider,
+	private val acceptanceProvider: PlaceAcceptanceProvider,
 ) {
 
 	private data class Hit(val place: Place, val distance: Double)
@@ -30,7 +31,7 @@ class PlaceService(
 	/** 검증된 카테고리 코드 집합(요청 검증용). */
 	fun categoryCodes(): Set<String> = categoryRepository.findAll().map { it.code }.toSet()
 
-	/** 반경 안의 장소를 거리순(같으면 id순)으로 최대 size개. DB 조회 1회 + 상태 일괄 조회 1회. */
+	/** 반경 안의 장소를 거리순(같으면 id순)으로 최대 size개. DB 조회 1회 + 상태 일괄 조회 1회 + 수락 일괄 조회 1회. */
 	fun search(userId: Long, c: PlaceSearchCondition): PlaceListResponse {
 		val box = GeoDistance.boundingBox(c.lat, c.lng, c.radius.toDouble())
 		val all = c.categories.isEmpty()
@@ -44,13 +45,15 @@ class PlaceService(
 			.sortedWith(compareBy<Hit> { it.distance }.thenBy { it.place.id })
 
 		val states = userStateProvider.statesFor(userId, hits.map { it.place.id!! })
-		val places = hits
+		val page = hits
 			.filter { !(c.excludeCompletedToday && states.getValue(it.place.id!!).completedToday) }
 			.take(c.size)
-			.map {
-				val state = states.getValue(it.place.id!!)
-				PlaceSummary.of(it.place, it.distance, state, hotTypeOf(it.place, state))
-			}
+		// 수락 여부는 응답에 담을 장소만 한 번에 묻는다
+		val accepted = acceptanceProvider.inProgressPlaceIds(userId, page.map { it.place.id!! })
+		val places = page.map {
+			val state = states.getValue(it.place.id!!)
+			PlaceSummary.of(it.place, it.distance, state, hotTypeOf(it.place, state), it.place.id!! in accepted)
+		}
 		return PlaceListResponse(places)
 	}
 
@@ -58,7 +61,8 @@ class PlaceService(
 		val place = placeRepository.findActiveById(placeId)
 			.orElseThrow { BusinessException(PlaceErrorCode.PLACE_NOT_FOUND) }
 		val state = userStateProvider.statesFor(userId, listOf(placeId)).getValue(placeId)
-		return PlaceDetail.of(place, state, hotTypeOf(place, state))
+		val accepted = placeId in acceptanceProvider.inProgressPlaceIds(userId, listOf(placeId))
+		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted)
 	}
 
 	companion object {

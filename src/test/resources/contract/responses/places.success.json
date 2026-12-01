@@ -13,6 +13,7 @@
     "$.data.places[].distance": "integer",
     "$.data.places[].expectedPoint": "integer",
     "$.data.places[].hotType": "string|null",
+    "$.data.places[].isAccepted": "boolean",
     "$.data.places[].isCompleted": "boolean",
     "$.data.places[].isHot": "boolean",
     "$.data.places[].lat": "decimal",
