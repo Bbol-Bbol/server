@@ -49,9 +49,9 @@ class OpenApiDocsTest {
 	fun tags() {
 		val names: List<String> = read("$.tags[*].name")
 		assertThat(names).startsWith(
-			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
+			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.QUEST, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
 		)
-		assertThat(read<List<String>>("$.tags[0:7].description")).hasSize(7).allMatch { it.isNotBlank() }
+		assertThat(read<List<String>>("$.tags[0:8].description")).hasSize(8).allMatch { it.isNotBlank() }
 	}
 
 	@Test
@@ -123,22 +123,38 @@ class OpenApiDocsTest {
 	}
 
 	@Test
-	@DisplayName("201은 가입, 도착 인증, 사진 업로드에만 있고 그 API에는 200이 없다")
+	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드에만 있고 그 API에는 200이 없다")
 	fun createdResponses() {
 		val created = operations().filter { (it.node["responses"] as Map<*, *>).containsKey("201") }
 		assertThat(created.map { it.name }).containsExactlyInAnyOrder(
 			"POST /auth/signup",
+			"POST /places/{placeId}/quest",
 			"POST /places/{placeId}/completions",
 			"POST /completions/{completionId}/photo",
 		)
 		created.forEach { assertThat((it.node["responses"] as Map<*, *>).keys).describedAs(it.name).doesNotContain("200") }
 	}
 
+	@Test
+	@DisplayName("퀘스트 API는 퀘스트 묶음에 있고 수락은 PLACE404·COMPLETION409·QUEST409, 포기는 QUEST404 예시가 붙는다")
+	fun questErrorCodes() {
+		fun examples(method: String, status: String): Set<String> =
+			read<Map<String, Any>>("$.paths['/places/{placeId}/quest'].$method.responses['$status'].content['application/json'].examples").keys
+
+		assertThat(read<List<String>>("$.paths['/places/{placeId}/quest'].post.tags")).containsExactly(ApiTags.QUEST)
+		assertThat(read<List<String>>("$.paths['/places/{placeId}/quest'].delete.tags")).containsExactly(ApiTags.QUEST)
+		assertThat(read<List<String>>("$.paths['/users/me/quests'].get.tags")).containsExactly(ApiTags.QUEST)
+		assertThat(examples("post", "404")).containsExactly("PLACE404")
+		assertThat(examples("post", "409")).containsExactlyInAnyOrder("COMPLETION409", "QUEST409")
+		assertThat(examples("delete", "404")).containsExactly("QUEST404")
+		assertThat(read<Map<String, Any>>("$.paths['/users/me/quests'].get.responses").keys).containsExactly("200", "401")
+	}
+
 	private companion object {
 		val TEST_ONLY_PREFIXES = listOf("/test-support", "/sample")
 		val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete")
 		val ALL_TAGS = listOf(
-			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
+			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.QUEST, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
 		)
 	}
 }

@@ -1,5 +1,6 @@
 package com.bbolbbol.server.domain.place.service
 
+import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceLookupRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -34,7 +35,7 @@ data class PlaceRankingBrief(
 )
 
 /**
- * completion, point 도메인이 장소 정보를 읽는 공개 진입점. 다른 도메인은 PlaceRepository 대신 이 서비스를 쓴다.
+ * completion, point, ranking, quest 도메인이 장소 정보를 읽는 공개 진입점. 다른 도메인은 PlaceRepository 대신 이 서비스를 쓴다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -42,17 +43,13 @@ class PlaceQueryService(private val lookup: PlaceLookupRepository) {
 
 	/** 활성 장소만. 없거나 비활성이면 null. */
 	fun findCompletionTarget(placeId: Long): PlaceCompletionTarget? =
-		lookup.findActiveWithCategory(placeId).orElse(null)?.let {
-			PlaceCompletionTarget(
-				placeId = it.id!!,
-				name = it.name,
-				lat = it.lat,
-				lng = it.lng,
-				radiusM = it.radiusM,
-				rewardPoint = it.effectiveRewardPoint(),
-				categoryCode = it.category.code,
-			)
-		}
+		lookup.findActiveWithCategory(placeId).orElse(null)?.let(::completionTargetOf)
+
+	/** (quest 추가) 여러 장소의 인증 대상 값을 한 번에. [findCompletionTarget]처럼 활성 장소만 돌려준다(없는 id와 비활성 장소는 결과에 없다). */
+	fun completionTargets(placeIds: Collection<Long>): Map<Long, PlaceCompletionTarget> {
+		if (placeIds.isEmpty()) return emptyMap()
+		return lookup.findAllWithCategory(placeIds.toSet()).filter { it.active }.associate { it.id!! to completionTargetOf(it) }
+	}
 
 	/** 여러 장소의 표시 정보를 한 번에(비활성 포함). 없는 id는 결과에 없다. */
 	fun briefs(placeIds: Collection<Long>): Map<Long, PlaceBrief> {
@@ -73,4 +70,14 @@ class PlaceQueryService(private val lookup: PlaceLookupRepository) {
 	fun isKnownCategory(code: String): Boolean = lookup.existsCategoryCode(code)
 
 	fun placeIdsByCategory(code: String): List<Long> = lookup.findIdsByCategoryCode(code)
+
+	private fun completionTargetOf(place: Place) = PlaceCompletionTarget(
+		placeId = place.id!!,
+		name = place.name,
+		lat = place.lat,
+		lng = place.lng,
+		radiusM = place.radiusM,
+		rewardPoint = place.effectiveRewardPoint(),
+		categoryCode = place.category.code,
+	)
 }

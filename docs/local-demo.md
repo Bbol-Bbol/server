@@ -37,6 +37,17 @@ signup의 `verificationToken`에 `<고정값>:<가입할 이메일>`을 넣는�
 adb emu geo fix 126.9780 37.5796
 ```
 
+## 퀘스트 수락
+장소 하나가 퀘스트 하나다. 수락하면 그날(한국 시간)이 끝날 때까지 "진행 중인 퀘스트"가 된다. 경복궁(`placeId` 1)으로 해 보면:
+1. `POST /places/1/quest`(본문 없음) -> 201. `expiresAt`은 다음 날 00:00:00이다.
+2. `GET /users/me/quests` -> 진행 중인 퀘스트 목록에 경복궁이 나온다.
+3. `DELETE /places/1/quest` -> 포기. 같은 날 다시 수락할 수 있다.
+
+- 지금은 수락하지 않아도 도착 인증(`POST /places/1/completions`)을 할 수 있다.
+- 이미 수락한 장소를 다시 수락하면 409 `QUEST409`, 오늘 이미 인증한 장소를 수락하면 409 `COMPLETION409`, 진행 중이 아닌 퀘스트를 포기하면 404 `QUEST404`다.
+- 도착 인증(`POST /places/1/completions`)을 마친 퀘스트와 날짜가 바뀐 퀘스트는 목록에서 빠진다.
+- 시드에는 수락 기록이 없다. 수락 기록도 메모리에만 있어서 서버를 다시 켜면 사라진다.
+
 ## 서버 종료
 bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당 프로세스만 종료한다. `netstat -ano | grep :8080`으로 PID를 보고 그 PID만 `taskkill //PID <pid> //F` 한다. 다른 java 프로세스를 일괄 종료하지 않는다.
 

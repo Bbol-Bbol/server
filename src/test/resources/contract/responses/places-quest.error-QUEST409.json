@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /places/{placeId}/quest",
+  "case": "error-QUEST409",
+  "httpStatus": 409,
+  "code": "QUEST409",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "method": "POST",
+  "path": "/places/{placeId}/quest",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

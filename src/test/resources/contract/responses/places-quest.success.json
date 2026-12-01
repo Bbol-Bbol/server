@@ -1,0 +1,17 @@
+{
+  "endpoint": "POST /places/{placeId}/quest",
+  "case": "success",
+  "httpStatus": 201,
+  "code": "COMMON201",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.acceptedAt": "datetime",
+    "$.data.expiresAt": "datetime",
+    "$.data.placeId": "integer",
+    "$.data.placeName": "string",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

@@ -1,6 +1,7 @@
 package com.bbolbbol.server.infra.pg
 
 import com.bbolbbol.server.domain.completion.service.CompletionService
+import com.bbolbbol.server.domain.quest.service.QuestService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -47,6 +48,31 @@ class PostgresSpecificIT {
 			val translated = SQLErrorCodeSQLExceptionTranslator().translate("insert", "insert into t", ex)!!
 			assertThat(translated).isInstanceOf(org.springframework.dao.DataIntegrityViolationException::class.java)
 			assertThat(CompletionService.isDuplicateCompletion(translated)).isTrue()
+		}
+	}
+
+	@Test
+	@DisplayName("실제 PostgreSQL의 퀘스트 수락 유니크 위반도 Spring이 변환한 뒤에 제약 이름으로 중복을 식별한다")
+	fun realQuestAcceptanceUniqueViolationIsDetectedByConstraintName() {
+		withConn { c ->
+			c.createStatement().use {
+				it.execute(
+					"create temp table t_quest_acceptances (user_id bigint, place_id bigint, accept_date date, " +
+						"constraint uk_quest_acceptances_user_place_date unique (user_id, place_id, accept_date))",
+				)
+				it.execute("insert into t_quest_acceptances values (1, 1, date '2026-11-30')")
+			}
+			val ex = try {
+				c.createStatement().use { it.execute("insert into t_quest_acceptances values (1, 1, date '2026-11-30')") }
+				error("유니크 위반이 나야 한다")
+			} catch (e: SQLException) {
+				e
+			}
+			assertThat(ex.sqlState).describedAs("PostgreSQL의 unique_violation SQLSTATE").isEqualTo("23505")
+			assertThat(ex.message).contains("duplicate key value violates unique constraint \"uk_quest_acceptances_user_place_date\"")
+			val translated = SQLErrorCodeSQLExceptionTranslator().translate("insert", "insert into t", ex)!!
+			assertThat(translated).isInstanceOf(org.springframework.dao.DataIntegrityViolationException::class.java)
+			assertThat(QuestService.isDuplicateAcceptance(translated)).isTrue()
 		}
 	}
 

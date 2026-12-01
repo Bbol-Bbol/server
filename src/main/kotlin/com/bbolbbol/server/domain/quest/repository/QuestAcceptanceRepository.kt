@@ -27,4 +27,9 @@ interface QuestAcceptanceRepository : JpaRepository<QuestAcceptance, Long> {
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("delete from QuestAcceptance q where q.userId = :userId")
 	fun deleteAllByUser(@Param("userId") userId: Long): Int
+
+	/** 탈퇴 재정리용: 여러 사용자의 수락 기록을 날짜와 상관없이 모두 지운다. 반환값은 지운 행 수. userIds는 비어 있으면 안 된다(호출하는 쪽이 나눠서 넘긴다). */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("delete from QuestAcceptance q where q.userId in :userIds")
+	fun deleteAllByUserIds(@Param("userIds") userIds: Collection<Long>): Int
 }

@@ -100,6 +100,7 @@ class ContractGoldenTest {
 	@AfterEach
 	fun cleanUp() {
 		val ids = "SELECT id FROM users WHERE email LIKE 'contract-%' OR nickname LIKE '계약%' OR nickname LIKE '새이름%'"
+		jdbc.update("DELETE FROM quest_acceptances WHERE user_id IN ($ids)")
 		jdbc.update("DELETE FROM point_histories WHERE user_id IN ($ids)")
 		jdbc.update("DELETE FROM completions WHERE user_id IN ($ids)")
 		for (id in createdPlaces) jdbc.update("DELETE FROM places WHERE id = ?", id)
@@ -186,6 +187,9 @@ class ContractGoldenTest {
 		val detail = ContractSupport.request("places-detail")
 		val recs = ContractSupport.request("places-recommendations")
 		val complete = ContractSupport.request("places-completions")
+		val questAccept = ContractSupport.request("places-quest")
+		val questAbandon = ContractSupport.request("places-quest-delete")
+		val questList = ContractSupport.request("users-me-quests")
 		val points = ContractSupport.request("users-me-points")
 		val histories = ContractSupport.request("users-me-point-histories")
 		val log = ContractSupport.request("users-me-completions")
@@ -298,6 +302,19 @@ class ContractGoldenTest {
 			firstCompletionId = first.data("completionId").asLong()
 			revisitCompletionId = revisit.data("completionId").asLong()
 			cafeCompletionId = cafe.data("completionId").asLong()
+		}
+
+		// 이 시점(11/11): 계약궁과 계약카페는 오늘 인증했고, 계약휴게소는 이 사용자가 인증한 적이 없다.
+		step("places-quest") {
+			val dormant = mapOf("placeId" to dormantId)
+			golden(questAccept, "error-PLACE404", 404, "PLACE404", send(questAccept, token, vars = mapOf("placeId" to 999_999_999L)))
+			golden(questAccept, "error-COMPLETION409", 409, "COMPLETION409", send(questAccept, token, vars = mapOf("placeId" to heritageId)))
+			golden(questAccept, "success", 201, "COMMON201", send(questAccept, token, vars = dormant))
+			golden(questAccept, "error-QUEST409", 409, "QUEST409", send(questAccept, token, vars = dormant))
+			// 원소 모양이 비지 않게 진행 중인 퀘스트가 있는 상태에서 목록을 부른다
+			golden(questList, "success", 200, "COMMON200", send(questList, token))
+			golden(questAbandon, "success", 200, "COMMON200", send(questAbandon, token, vars = dormant))
+			golden(questAbandon, "error-QUEST404", 404, "QUEST404", send(questAbandon, token, vars = dormant))
 		}
 
 		step("completions-photo") {
