@@ -7,7 +7,10 @@ import com.bbolbbol.server.domain.user.dto.NicknameChangeResponse
 import com.bbolbbol.server.domain.user.dto.OnboardingInfo
 import com.bbolbbol.server.domain.user.dto.OnboardingRequest
 import com.bbolbbol.server.domain.user.dto.OnboardingResult
+import com.bbolbbol.server.domain.user.dto.ProfileUpdateRequest
+import com.bbolbbol.server.domain.user.dto.ProfileUpdateResponse
 import com.bbolbbol.server.domain.user.service.OnboardingService
+import com.bbolbbol.server.domain.user.service.UserProfileService
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.common.ApiResponse
 import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
@@ -31,6 +34,7 @@ class UserController(
 	private val userService: UserService,
 	private val onboardingService: OnboardingService,
 	private val withdrawalService: WithdrawalService,
+	private val userProfileService: UserProfileService,
 ) {
 
 	@Operation(
@@ -114,4 +118,25 @@ class UserController(
 		@Valid @RequestBody request: OnboardingRequest,
 	): ApiResponse<OnboardingResult> =
 		ApiResponse.ok(onboardingService.save(userId, request), "온보딩 정보가 저장되었습니다.")
+
+	@Operation(
+		summary = "프로필 색 변경",
+		description = "프로필(발바닥 아이콘)의 바탕색을 바꿉니다. 아이콘 그림과 고를 수 있는 색 목록은 앱에 있고, " +
+			"서버는 고른 색 값만 저장했다가 `GET /users/me`의 `profileColor`로 돌려줍니다.\n\n" +
+			"- `profileColor`: `#RRGGBB` 형식(16진수 6자리)이고 필수입니다. 대소문자는 가리지 않고 대문자로 저장합니다. 형식이 다르면 `COMMON400`입니다.\n" +
+			"- 다시 바꾸는 데 제한이 없습니다. 색을 지우는(null로 되돌리는) 기능은 없으니, 기본색으로 돌리려면 기본색 값을 보냅니다.\n" +
+			"- 응답의 `profileColor`는 저장된 값(대문자)입니다.\n" +
+			"- `USER404`는 탈퇴와 동시에 요청한 경우에만 나옵니다. 탈퇴한 뒤의 토큰은 `AUTH401`입니다.\n\n" +
+			"**Notion과 다른 점**: Notion에 없는 추가 API입니다.",
+	)
+	@ApiErrorCodes("COMMON400", "USER404")
+	@PatchMapping("/me/profile")
+	fun changeProfile(
+		@AuthenticationPrincipal userId: Long,
+		@Valid @RequestBody request: ProfileUpdateRequest,
+	): ApiResponse<ProfileUpdateResponse> =
+		ApiResponse.ok(
+			ProfileUpdateResponse(userProfileService.changeColor(userId, request.profileColor!!)),
+			"프로필 색이 변경되었습니다.",
+		)
 }
