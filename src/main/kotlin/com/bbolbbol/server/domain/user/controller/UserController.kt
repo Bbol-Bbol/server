@@ -42,8 +42,10 @@ class UserController(
 		description = "로그인한 사용자의 기본 정보입니다.\n\n" +
 			"- `loginType`: `EMAIL` 또는 `KAKAO`. 카카오 가입자는 이메일 제공에 동의하지 않았으면 `email`이 null입니다.\n" +
 			"- `nickname`: 온보딩 전인 카카오 가입자는 null입니다.\n" +
-			"- `onboardingCompleted`가 false면 온보딩(`PATCH /users/me/onboarding`)을 아직 마치지 않은 사용자입니다.\n\n" +
-			"**Notion과 다른 점**: 탈퇴한 사용자의 토큰은 `USER404`가 아니라 `AUTH401`입니다(`USER404`는 탈퇴와 동시에 요청한 경우에만 나옵니다).",
+			"- `onboardingCompleted`가 false면 온보딩(`PATCH /users/me/onboarding`)을 아직 마치지 않은 사용자입니다.\n" +
+			"- `profileColor`: 프로필(발바닥 아이콘) 바탕색(`#RRGGBB`, 대문자). 아직 고르지 않았으면 null이고 앱이 기본색으로 그립니다. `PATCH /users/me/profile`로 바꿉니다.\n\n" +
+			"**Notion과 다른 점**: 탈퇴한 사용자의 토큰은 `USER404`가 아니라 `AUTH401`입니다(`USER404`는 탈퇴와 동시에 요청한 경우에만 나옵니다). " +
+			"`profileColor`는 Notion에 없는 추가 필드입니다.",
 	)
 	@ApiErrorCodes("USER404")
 	@GetMapping("/me")
@@ -77,7 +79,7 @@ class UserController(
 	@Operation(
 		summary = "회원 탈퇴",
 		description = "회원 탈퇴합니다. 되돌릴 수 없습니다.\n\n" +
-			"- 이메일, 닉네임, 비밀번호, 카카오 연결 정보, 연령대, 성별, 관심 카테고리를 바로 지우고 모든 기기에서 로그아웃시킵니다.\n" +
+			"- 이메일, 닉네임, 비밀번호, 카카오 연결 정보, 연령대, 성별, 관심 카테고리를 바로 지우고 모든 기기에서 로그아웃시킵니다. 프로필 색도 지웁니다.\n" +
 			"- 카카오 가입자는 카카오 연결도 끊습니다. 연결 끊기에 실패해도 탈퇴는 완료됩니다.\n" +
 			"- 도착 인증 기록과 포인트는 통계용으로 남습니다. 올린 인증 사진과 인증 때 보낸 좌표는 지웁니다.\n" +
 			"- 퀘스트 수락 기록(진행 중인 퀘스트 포함)도 모두 지웁니다.\n" +

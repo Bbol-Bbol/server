@@ -70,3 +70,14 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
   예: `DEV-KAKAO|1001|kakao1@example.com|뽈뽈 탐험가!`. `DEV-KAKAO-EXPIRED`는 KAKAO401, `DEV-KAKAO-DOWN`은 KAKAO502.
 - 주의: local에서는 유효한 토큰이 없으면 고정 사용자(id 1, demo1)로 인증된다. 토큰 없이(또는 잘못된 토큰으로) `DELETE /users/me`를 부르면 demo1이 탈퇴 처리된다.
 - 로그인은 같은 IP에서 1분에 10번 실패하면 429 `AUTH429`다. 재발급은 옛 refresh token을 20초 동안 한 번 더 받아 준다.
+
+## 프로필 색
+프로필(발바닥 아이콘)의 바탕색이다. 아이콘 그림과 고를 수 있는 색 목록은 앱에 있고, 서버는 고른 색 값 하나만 저장한다.
+1. `GET /users/me` -> 처음에는 `profileColor`가 null이다(앱이 기본색으로 그린다).
+2. `PATCH /users/me/profile` `{"profileColor":"#dceaff"}` -> 200. 응답과 저장된 값은 대문자(`#DCEAFF`)다.
+3. `GET /users/me` -> `profileColor`가 `#DCEAFF`다.
+
+- 형식은 `#RRGGBB`(16진수 6자리)다. `#FFF`, `DCEAFF`, `red` 같은 값은 400 `COMMON400`이다.
+- 다시 바꾸는 데 제한이 없다. 색을 지우는 기능은 없으니 기본색으로 돌리려면 기본색 값을 보낸다.
+- 닉네임을 바꾸거나 온보딩을 저장해도 색은 그대로다. 탈퇴하면 지워진다.
+- 시드 계정은 모두 색이 없다(null). 색도 메모리에만 있어서 서버를 다시 켜면 사라진다.
