@@ -262,11 +262,97 @@ class PhotoSanitizerTest {
 		assertThat(PhotoSanitizer.decodePermits.availablePermits()).isEqualTo(permits)
 	}
 
+	// ---- 호출하는 쪽이 넘기는 값: 긴 변 한도와 혼잡 에러
+
+	@Test
+	@DisplayName("긴 변 한도는 넘긴 값을 따른다: 512를 넘기면 2000x1000은 512x256, 세로 사진 1000x2000은 256x512가 된다")
+	fun maxSideIsCallerDefined() {
+		val wide = decode(PhotoSanitizer.sanitize(ImageTestSupport.png(2000, 1000), "image/png", 512, Busy))
+		assertThat(wide.width).isEqualTo(512)
+		assertThat(wide.height).isEqualTo(256)
+		val tall = decode(PhotoSanitizer.sanitize(ImageTestSupport.jpeg(1000, 2000), "image/jpeg", 512, Busy))
+		assertThat(tall.width).isEqualTo(256)
+		assertThat(tall.height).isEqualTo(512)
+		// 같은 사진도 한도를 긴 변과 같은 2000으로 넘기면 줄이지 않는다
+		val untouched = decode(PhotoSanitizer.sanitize(ImageTestSupport.png(2000, 1000), "image/png", 2000, Busy))
+		assertThat(untouched.width).isEqualTo(2000)
+		assertThat(untouched.height).isEqualTo(1000)
+	}
+
+	@Test
+	@DisplayName("한도보다 작거나 같은 사진은 키우지 않는다(512 한도에서 512x512, 300x200은 그대로)")
+	fun smallerThanMaxSideIsNotEnlarged() {
+		val exact = decode(PhotoSanitizer.sanitize(ImageTestSupport.png(512, 512), "image/png", 512, Busy))
+		assertThat(exact.width).isEqualTo(512)
+		assertThat(exact.height).isEqualTo(512)
+		val small = decode(PhotoSanitizer.sanitize(ImageTestSupport.jpeg(300, 200), "image/jpeg", 512, Busy))
+		assertThat(small.width).isEqualTo(300)
+		assertThat(small.height).isEqualTo(200)
+	}
+
+	@Test
+	@DisplayName("한도의 몇 배가 되는 큰 사진도(읽을 때 건너뛰며 읽는다) 긴 변이 한도에 맞고 색 배치가 유지된다")
+	fun largeImageFitsSmallMaxSide() {
+		// 4000x3000: 512 한도에서는 7칸씩 건너뛰며 읽은 뒤 줄인다
+		val img = decode(PhotoSanitizer.sanitize(ImageTestSupport.jpeg(4000, 3000), "image/jpeg", 512, Busy))
+		assertThat(img.width).isEqualTo(512)
+		assertThat(img.height).isEqualTo(384)
+		// 왼쪽 위 1/4은 빨강, 나머지는 파랑(ImageTestSupport.image)
+		assertThat(isRedish(img.getRGB(60, 40))).isTrue()
+		assertThat(isBluish(img.getRGB(450, 40))).isTrue()
+		assertThat(isBluish(img.getRGB(60, 340))).isTrue()
+	}
+
+	@Test
+	@DisplayName("EXIF 회전은 한도와 상관없이 반영된다: 2000x1000에 회전 6이면 512 한도에서 256x512가 된다")
+	fun orientationWithSmallMaxSide() {
+		val img = decode(PhotoSanitizer.sanitize(ImageTestSupport.jpegWithExif(2000, 1000, orientation = 6), "image/jpeg", 512, Busy))
+		assertThat(img.width).isEqualTo(256)
+		assertThat(img.height).isEqualTo(512)
+	}
+
+	@Test
+	@DisplayName("긴 변 한도가 0 이하이면 호출 실수이므로 IllegalArgumentException이다")
+	fun maxSideMustBePositive() {
+		assertThrows<IllegalArgumentException> { PhotoSanitizer.sanitize(ImageTestSupport.jpeg(), "image/jpeg", 0, Busy) }
+		assertThrows<IllegalArgumentException> { PhotoSanitizer.sanitize(ImageTestSupport.jpeg(), "image/jpeg", -1, Busy) }
+	}
+
+	@Test
+	@DisplayName("혼잡 에러는 넘긴 것이 그대로 나온다: 다른 에러를 넘기면 그 에러이고, 형식·크기 오류는 넘긴 에러와 상관없이 FILE4001·FILE413이다")
+	fun busyErrorIsCallerDefined() {
+		val permits = PhotoSanitizer.MAX_CONCURRENT_DECODES
+		assertThat(PhotoSanitizer.decodePermits.tryAcquire(permits)).isTrue()
+		val old = PhotoSanitizer.acquireTimeoutMillis
+		PhotoSanitizer.acquireTimeoutMillis = 20
+		try {
+			val first = assertThrows<BusinessException> { PhotoSanitizer.sanitize(ImageTestSupport.jpeg(), "image/jpeg", 512, Busy) }
+			assertThat(first.errorCode).isSameAs(Busy)
+			val second = assertThrows<BusinessException> { PhotoSanitizer.sanitize(ImageTestSupport.jpeg(), "image/jpeg", 512, OtherBusy) }
+			assertThat(second.errorCode).isSameAs(OtherBusy)
+			assertThat(second.errorCode.code).isEqualTo("OTHER503")
+			// 디코딩까지 가지 않는 오류는 혼잡 에러와 무관하다
+			assertThat(code { PhotoSanitizer.sanitize("not an image".toByteArray(), "image/jpeg", 512, OtherBusy) }).isEqualTo("FILE4001")
+			assertThat(code { PhotoSanitizer.sanitize(ByteArray((PhotoSanitizer.MAX_BYTES + 1).toInt()), "image/jpeg", 512, OtherBusy) })
+				.isEqualTo("FILE413")
+		} finally {
+			PhotoSanitizer.acquireTimeoutMillis = old
+			PhotoSanitizer.decodePermits.release(permits)
+		}
+		assertThat(PhotoSanitizer.decodePermits.availablePermits()).isEqualTo(permits)
+	}
+
 	/** 테스트용 혼잡 에러. 실제 코드는 API마다 달라서 호출하는 쪽이 정해 넘긴다. */
 	private object Busy : ErrorCode {
 		override val status = HttpStatus.SERVICE_UNAVAILABLE
 		override val code = "TEST503"
 		override val message = "테스트용 혼잡 에러"
+	}
+
+	private object OtherBusy : ErrorCode {
+		override val status = HttpStatus.SERVICE_UNAVAILABLE
+		override val code = "OTHER503"
+		override val message = "다른 테스트용 혼잡 에러"
 	}
 
 	private companion object {
