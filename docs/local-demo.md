@@ -24,6 +24,12 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun --args='--server.port=8099'
 
 로그인: `POST /auth/login` `{"email":"demo1@example.com","password":"demo1234!"}`
 
+## 추천 시연 데이터 (V921)
+- demo1: 20대 남성, 관심 카테고리 카페·유적지. demo4: 30대 여성, 관심 카테고리 공원.
+- 집계용 계정 `crowd01@example.com` ~ `crowd12@example.com`(비밀번호는 위와 같음): 20대 남성 4명, 20대 여성 3명, 30대 남성 3명, 30대 여성 2명. 서버를 띄운 날 기준 최근 20일 안의 인증 27건이 있다.
+- 그래서 `GET /places/recommendations`에서 demo1에게는 `AGE_GENDER`(20대 남성에게 인기: 차마시는뜰, 광장시장, 통인시장), `INTEREST`(카페, 유적지), `AGE`, `GENDER`, `CURATED` 구역이 모두 나온다.
+- 인기는 최근 30일 동안 서로 다른 사용자 3명 이상이 인증한 곳만 친다. 집계용 계정은 랭킹에도 나온다.
+
 ## 회원가입 확인용 개발 토큰
 signup의 `verificationToken`에 `<고정값>:<가입할 이메일>`을 넣는다. 고정값은 `application-local.yml`의 `bbolbbol.local.verification-token`(개발용 가짜 값 `DEV-ONLY-FAKE-verification-token`)이다.
 예: `DEV-ONLY-FAKE-verification-token:new1@example.com`
