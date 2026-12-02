@@ -21,6 +21,7 @@ class PlaceService(
 	private val categoryRepository: PlaceCategoryRepository,
 	private val userStateProvider: PlaceUserStateProvider,
 	private val acceptanceProvider: PlaceAcceptanceProvider,
+	private val recommendationContextFactory: RecommendationContextFactory,
 ) {
 
 	private data class Hit(val place: Place, val distance: Double)
@@ -62,7 +63,9 @@ class PlaceService(
 			.orElseThrow { BusinessException(PlaceErrorCode.PLACE_NOT_FOUND) }
 		val state = userStateProvider.statesFor(userId, listOf(placeId)).getValue(placeId)
 		val accepted = placeId in acceptanceProvider.inProgressPlaceIds(userId, listOf(placeId))
-		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted)
+		// 추천 목록과 같은 근거 배지(인기 집계 쿼리가 최대 3번 더 나간다)
+		val badges = recommendationContextFactory.create(userId).badgesOf(place)
+		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted, badges)
 	}
 
 	companion object {

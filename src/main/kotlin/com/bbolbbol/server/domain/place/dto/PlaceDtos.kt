@@ -62,7 +62,24 @@ data class PlaceSummary(
 	}
 }
 
-/** 추천 카드. 명세 예시에 없는 radius/expectedPoint/hotType 등 "나머지 필드는 주변 장소 조회와 같다"를 따라 PlaceSummary 필드 + reason. */
+/** 추천 근거 배지의 종류. 앱은 type으로 색·아이콘을 고르고 label을 그대로 보여준다. */
+enum class BadgeType { AGE_GENDER_POPULAR, AGE_POPULAR, GENDER_POPULAR, INTEREST, CURATED }
+
+/** 추천 근거 배지. label 예: "20대 남성 인기", "카페", "뽈뽈 추천" */
+data class Badge(val type: BadgeType, val label: String)
+
+/** 추천 구역의 종류. 응답에는 이 순서로, 장소가 있는 구역만 담는다. */
+enum class SectionType { AGE_GENDER, INTEREST, AGE, GENDER, CURATED }
+
+/** 추천 구역 하나. category는 INTEREST 구역의 카테고리 코드이고 다른 구역은 null. */
+data class RecommendationSection(
+	val type: SectionType,
+	val title: String,
+	val category: String?,
+	val places: List<RecommendedPlace>,
+)
+
+/** 추천 카드. 명세 예시에 없는 radius/expectedPoint/hotType 등 "나머지 필드는 주변 장소 조회와 같다"를 따라 PlaceSummary 필드 + reason + badges. */
 data class RecommendedPlace(
 	val placeId: Long,
 	val name: String,
@@ -80,16 +97,17 @@ data class RecommendedPlace(
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
 	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
 	val reason: String,
+	val badges: List<Badge>,
 ) {
 	companion object {
-		fun of(s: PlaceSummary, reason: String) = RecommendedPlace(
+		fun of(s: PlaceSummary, reason: String, badges: List<Badge>) = RecommendedPlace(
 			s.placeId, s.name, s.category, s.lat, s.lng, s.distance, s.radius, s.notifyRadius, s.rewardPoint,
-			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, s.isAccepted, reason,
+			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, s.isAccepted, reason, badges,
 		)
 	}
 }
 
-data class RecommendationListResponse(val places: List<RecommendedPlace>)
+data class RecommendationListResponse(val sections: List<RecommendationSection>)
 
 data class PlaceListResponse(val places: List<PlaceSummary>)
 
@@ -116,9 +134,10 @@ data class PlaceDetail(
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
 	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
 	val myLastCompletedAt: LocalDateTime?,
+	val badges: List<Badge>,
 ) {
 	companion object {
-		fun of(p: Place, s: PlaceUserState, hotType: HotType?, accepted: Boolean): PlaceDetail {
+		fun of(p: Place, s: PlaceUserState, hotType: HotType?, accepted: Boolean, badges: List<Badge>): PlaceDetail {
 			val reward = p.effectiveRewardPoint()
 			return PlaceDetail(
 				placeId = p.id!!,
@@ -143,6 +162,7 @@ data class PlaceDetail(
 				isCompleted = s.completedToday,
 				isAccepted = accepted,
 				myLastCompletedAt = s.myLastCompletedAt,
+				badges = badges,
 			)
 		}
 	}
