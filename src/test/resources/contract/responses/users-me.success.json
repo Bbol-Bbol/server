@@ -12,6 +12,7 @@
     "$.data.loginType": "string",
     "$.data.nickname": "string|null",
     "$.data.onboardingCompleted": "boolean",
+    "$.data.profileColor": "string|null",
     "$.data.userId": "integer",
     "$.message": "string",
     "$.success": "boolean"
