@@ -1,21 +1,33 @@
 package com.bbolbbol.server.domain.place.service
 
+import com.bbolbbol.server.domain.place.dto.BadgeType
+import com.bbolbbol.server.domain.place.dto.RecommendationListResponse
+import com.bbolbbol.server.domain.place.dto.SectionType
 import com.bbolbbol.server.domain.place.entity.HotType
 import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.entity.PlaceCategory
+import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.test.util.ReflectionTestUtils
+import java.lang.reflect.Proxy
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlaceRecommendationServiceTest {
 
-	private fun place(id: Long, dLat: Double, hot: HotType? = HotType.CURATED, reward: Int? = null) = Place(
-		category = PlaceCategory("CAFE", "카페", 100), name = "p$id", address = "a", roadAddress = null, phone = null,
+	private val cafe = PlaceCategory("CAFE", "카페", 100)
+	private val park = PlaceCategory("PARK", "공원", 100)
+
+	private fun place(id: Long, dLat: Double, hot: HotType? = HotType.CURATED, reward: Int? = null, category: PlaceCategory = cafe) = Place(
+		category = category, name = "p$id", address = "a", roadAddress = null, phone = null,
 		lat = 37.5 + dLat, lng = 127.0, radiusM = 100, notifyRadiusM = 200, rewardPoint = reward,
 		kakaoPlaceId = "k$id", kakaoPlaceUrl = "https://place.map.kakao.com/$id", hotType = hot, active = true,
 	).also { ReflectionTestUtils.setField(it, "id", id) }
@@ -23,22 +35,39 @@ class PlaceRecommendationServiceTest {
 	private fun state(visited: Boolean = false, today: Boolean = false, popular: Boolean = false) =
 		PlaceUserState(visited, today, 0, null, popular)
 
+	private val noProfile = RecommendationProfile(null, null, emptyList())
+	private val now = LocalDateTime.of(2026, 12, 1, 12, 0)
+	private val clock = Clock.fixed(now.atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"))
+
 	/** 수락 공급원이 불릴 때마다 받은 장소 id 묶음을 기록한다(장소마다가 아니라 한 번에 묻는지 확인용). */
-	private val acceptanceCalls = mutableListOf<List<Long>>()
+	private val acceptanceCalls = mutableListOf<Set<Long>>()
+
+	/** 인기 공급원 호출 기록: (ageGroup, gender, since, minUsers) */
+	private val popularityCalls = mutableListOf<List<Any?>>()
+
+	private fun repo(places: List<Place>) = Proxy.newProxyInstance(
+		PlaceRepository::class.java.classLoader, arrayOf(PlaceRepository::class.java),
+	) { _, m, _ -> if (m.name == "findAllActive") places else throw UnsupportedOperationException(m.name) } as PlaceRepository
 
 	private fun service(
 		places: List<Place>,
 		states: Map<Long, PlaceUserState> = emptyMap(),
-		extra: List<Place> = emptyList(),
 		accepted: Set<Long> = emptySet(),
+		profile: RecommendationProfile = noProfile,
+		popular: Map<Pair<String?, String?>, Map<Long, Long>> = emptyMap(),
 	) = PlaceRecommendationService(
-		listOf(
-			object : RecommendationSource {
-				override fun candidates() = places
+		repo(places),
+		RecommendationContextFactory(
+			object : RecommendationProfileProvider {
+				override fun profileOf(userId: Long) = profile
 			},
-			object : RecommendationSource {
-				override fun candidates() = extra
+			object : PlacePopularityProvider {
+				override fun popularPlaces(ageGroup: String?, gender: String?, since: LocalDateTime, minUsers: Int): Map<Long, Long> {
+					popularityCalls += listOf(ageGroup, gender, since, minUsers)
+					return popular[ageGroup to gender] ?: emptyMap()
+				}
 			},
+			clock,
 		),
 		object : PlaceUserStateProvider {
 			override fun statesFor(userId: Long, placeIds: Collection<Long>) =
@@ -46,7 +75,7 @@ class PlaceRecommendationServiceTest {
 		},
 		object : PlaceAcceptanceProvider {
 			override fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> {
-				acceptanceCalls += placeIds.toList()
+				acceptanceCalls += placeIds.toSet()
 				return accepted intersect placeIds.toSet()
 			}
 		},
@@ -54,10 +83,13 @@ class PlaceRecommendationServiceTest {
 
 	private val cond = RecommendationCondition(37.5, 127.0, 5)
 
+	private fun RecommendationListResponse.section(type: SectionType) = sections.single { it.type == type }
+	private fun RecommendationListResponse.ids(type: SectionType) = section(type).places.map { it.placeId }
+
 	@Test
-	@DisplayName("조건 기본값 size 5, 경계 1과 10 허용")
+	@DisplayName("조건 기본값 size 3, 경계 1과 10 허용")
 	fun conditionDefaults() {
-		assertEquals(5, RecommendationCondition.validated(37.5, 127.0, null).size)
+		assertEquals(3, RecommendationCondition.validated(37.5, 127.0, null).size)
 		assertEquals(1, RecommendationCondition.validated(37.5, 127.0, 1).size)
 		assertEquals(10, RecommendationCondition.validated(37.5, 127.0, 10).size)
 	}
@@ -75,48 +107,135 @@ class PlaceRecommendationServiceTest {
 	}
 
 	@Test
-	@DisplayName("거리순, 같으면 id순")
-	fun byDistanceThenId() {
-		val r = service(listOf(place(3, 0.0045), place(1, 0.0009), place(2, 0.0009))).recommend(1, cond)
-		assertEquals(listOf(1L, 2L, 3L), r.places.map { it.placeId })
-		assertEquals(listOf(100L, 100L, 500L), r.places.map { it.distance })
+	@DisplayName("온보딩 정보가 없으면 뽈뽈 추천 구역만 나오고 인기 집계도 묻지 않는다")
+	fun noProfileOnlyCurated() {
+		val r = service(listOf(place(1, 0.001), place(2, 0.002, hot = null))).recommend(1, cond)
+		assertEquals(listOf(SectionType.CURATED), r.sections.map { it.type })
+		assertEquals("뽈뽈 추천", r.section(SectionType.CURATED).title)
+		assertNull(r.section(SectionType.CURATED).category)
+		assertEquals(listOf(1L), r.ids(SectionType.CURATED))
+		assertTrue(popularityCalls.isEmpty())
 	}
 
 	@Test
-	@DisplayName("안 가본 곳이 가까운 가본 곳보다 먼저, 오늘 인증한 곳은 맨 뒤")
+	@DisplayName("뽈뽈 추천: 거리순, 같으면 id순")
+	fun byDistanceThenId() {
+		val r = service(listOf(place(3, 0.0045), place(1, 0.0009), place(2, 0.0009))).recommend(1, cond)
+		assertEquals(listOf(1L, 2L, 3L), r.ids(SectionType.CURATED))
+		assertEquals(listOf(100L, 100L, 500L), r.section(SectionType.CURATED).places.map { it.distance })
+	}
+
+	@Test
+	@DisplayName("뽈뽈 추천: 안 가본 곳이 가까운 가본 곳보다 먼저, 오늘 인증한 곳은 맨 뒤")
 	fun unvisitedFirstCompletedLast() {
 		val ps = listOf(place(1, 0.0009), place(2, 0.0045), place(3, 0.0001))
 		val states = mapOf(1L to state(visited = true), 3L to state(visited = true, today = true))
-		val r = service(ps, states).recommend(1, cond)
-		assertEquals(listOf(2L, 1L, 3L), r.places.map { it.placeId })
-		assertTrue(r.places.last().isCompleted)
-		assertTrue(r.places.last().reason.contains("오늘"))
+		val places = service(ps, states).recommend(1, cond).section(SectionType.CURATED).places
+		assertEquals(listOf(2L, 1L, 3L), places.map { it.placeId })
+		assertTrue(places.last().isCompleted)
+		assertTrue(places.last().reason.contains("오늘"))
 	}
 
 	@Test
-	@DisplayName("size만큼 자르고, 빈 후보는 빈 목록")
+	@DisplayName("구역마다 size만큼 자르고, 장소가 없는 구역은 빠진다(후보가 없으면 빈 sections)")
 	fun sizeAndEmpty() {
 		val ps = (1L..4L).map { place(it, it * 0.001) }
-		assertEquals(2, service(ps).recommend(1, RecommendationCondition(37.5, 127.0, 2)).places.size)
-		assertTrue(service(emptyList()).recommend(1, cond).places.isEmpty())
+		assertEquals(2, service(ps).recommend(1, RecommendationCondition(37.5, 127.0, 2)).ids(SectionType.CURATED).size)
+		assertTrue(service(emptyList()).recommend(1, cond).sections.isEmpty())
 	}
 
 	@Test
-	@DisplayName("여러 공급원의 중복 후보는 한 번만 나온다")
-	fun dedupe() {
-		val p = place(1, 0.001)
-		assertEquals(1, service(listOf(p), extra = listOf(p)).recommend(1, cond).places.size)
+	@DisplayName("구역 순서: 연령대+성별 → 관심 카테고리(고른 순서) → 연령대 → 성별 → 뽈뽈 추천, 제목과 category")
+	fun sectionOrderAndTitles() {
+		val ps = listOf(place(1, 0.001), place(2, 0.002, hot = null, category = park), place(3, 0.003, hot = null))
+		val r = service(
+			ps,
+			profile = RecommendationProfile("TWENTIES", "MALE", listOf("PARK", "CAFE")),
+			popular = mapOf(("TWENTIES" to "MALE") to mapOf(3L to 3L), ("TWENTIES" to null) to mapOf(3L to 5L), (null to "MALE") to mapOf(2L to 4L)),
+		).recommend(1, cond)
+		assertEquals(
+			listOf(SectionType.AGE_GENDER, SectionType.INTEREST, SectionType.INTEREST, SectionType.AGE, SectionType.GENDER, SectionType.CURATED),
+			r.sections.map { it.type },
+		)
+		assertEquals(
+			listOf("20대 남성에게 인기", "공원 추천", "카페 추천", "20대에게 인기", "남성에게 인기", "뽈뽈 추천"),
+			r.sections.map { it.title },
+		)
+		assertEquals(listOf(null, "PARK", "CAFE", null, null, null), r.sections.map { it.category })
+		assertEquals(listOf(1L, 3L), r.sections[2].places.map { it.placeId }) // 카페 구역: 거리순
+		assertEquals("20대 남성이 많이 방문했어요", r.section(SectionType.AGE_GENDER).places.single().reason)
+		assertEquals("20대가 많이 방문했어요", r.section(SectionType.AGE).places.single().reason)
+		assertEquals("남성이 많이 방문했어요", r.section(SectionType.GENDER).places.single().reason)
+		assertEquals("관심 있는 공원 장소예요", r.sections[1].places.single().reason)
+	}
+
+	@Test
+	@DisplayName("인기 집계는 최근 30일, 최소 3명으로 아는 그룹만 묻는다")
+	fun popularityQuery() {
+		service(listOf(place(1, 0.001)), profile = RecommendationProfile("THIRTIES", "FEMALE", emptyList())).recommend(1, cond)
+		val since = now.minusDays(30)
+		assertEquals<List<List<Any?>>>(
+			listOf(listOf("THIRTIES", "FEMALE", since, 3), listOf("THIRTIES", null, since, 3), listOf(null, "FEMALE", since, 3)),
+			popularityCalls,
+		)
+	}
+
+	@Test
+	@DisplayName("인기 구역 순서: 오늘 인증한 곳은 뒤로 → 인증한 사용자가 많은 순 → 가까운 순")
+	fun popularOrder() {
+		val ps = listOf(place(1, 0.001), place(2, 0.002), place(3, 0.003), place(4, 0.004))
+		val r = service(
+			ps,
+			states = mapOf(1L to state(visited = true, today = true)),
+			profile = RecommendationProfile("TWENTIES", null, emptyList()),
+			popular = mapOf(("TWENTIES" to null) to mapOf(1L to 9L, 2L to 3L, 3L to 5L, 4L to 3L)),
+		).recommend(1, cond)
+		assertEquals(listOf(3L, 2L, 4L, 1L), r.ids(SectionType.AGE))
+		assertEquals("오늘 이미 다녀온 곳이에요", r.section(SectionType.AGE).places.last().reason)
+		// 성별을 모르면 성별 구역과 연령대+성별 구역이 없다
+		assertEquals(listOf(SectionType.AGE, SectionType.CURATED), r.sections.map { it.type })
+	}
+
+	@Test
+	@DisplayName("비공개(UNDISCLOSED)나 모르는 값은 인기 구역에서 뺀다")
+	fun undisclosedSkipsDemographics() {
+		val r = service(
+			listOf(place(1, 0.001)),
+			profile = RecommendationProfile("UNDISCLOSED", "UNDISCLOSED", listOf("CAFE")),
+		).recommend(1, cond)
+		assertEquals(listOf(SectionType.INTEREST, SectionType.CURATED), r.sections.map { it.type })
+		assertTrue(popularityCalls.isEmpty())
+	}
+
+	@Test
+	@DisplayName("배지: 해당하는 근거 전부, 정해진 순서, 어느 구역에서나 같다")
+	fun badges() {
+		val r = service(
+			listOf(place(1, 0.001)),
+			profile = RecommendationProfile("FIFTIES_PLUS", "FEMALE", listOf("CAFE")),
+			popular = mapOf(("FIFTIES_PLUS" to "FEMALE") to mapOf(1L to 3L), ("FIFTIES_PLUS" to null) to mapOf(1L to 3L), (null to "FEMALE") to mapOf(1L to 3L)),
+		).recommend(1, cond)
+		val expected = listOf(
+			BadgeType.AGE_GENDER_POPULAR to "50대 이상 여성 인기",
+			BadgeType.AGE_POPULAR to "50대 이상 인기",
+			BadgeType.GENDER_POPULAR to "여성 인기",
+			BadgeType.INTEREST to "카페",
+			BadgeType.CURATED to "뽈뽈 추천",
+		)
+		assertEquals(5, r.sections.size)
+		r.sections.forEach { s -> assertEquals(expected, s.places.single().badges.map { it.type to it.label }) }
+		assertEquals("50대 이상이 많이 방문했어요", r.section(SectionType.AGE).places.single().reason)
 	}
 
 	@Test
 	@DisplayName("점수와 hotType 매핑: 장소 점수 우선, POPULAR 우선, 재방문 50%")
 	fun mapping() {
-		val r = service(
+		val places = service(
 			listOf(place(1, 0.001, reward = 300), place(2, 0.002)),
 			mapOf(1L to state(visited = true), 2L to state(popular = true)),
-		).recommend(1, cond)
-		val popular = r.places[0] // 안 가본 곳이 먼저
-		val visited = r.places[1]
+		).recommend(1, cond).section(SectionType.CURATED).places
+		val popular = places[0] // 안 가본 곳이 먼저
+		val visited = places[1]
 		assertEquals(300, visited.rewardPoint)
 		assertEquals(150, visited.expectedPoint)
 		assertEquals(HotType.CURATED, visited.hotType)
@@ -128,16 +247,16 @@ class PlaceRecommendationServiceTest {
 	@DisplayName("isAccepted는 수락 공급원이 준 장소만 true이고 추천 순서를 바꾸지 않는다")
 	fun acceptedFlag() {
 		val ps = listOf(place(1, 0.001), place(2, 0.002), place(3, 0.003))
-		val r = service(ps, accepted = setOf(2L, 3L)).recommend(1, cond)
-		assertEquals(listOf(1L, 2L, 3L), r.places.map { it.placeId })
-		assertEquals(listOf(false, true, true), r.places.map { it.isAccepted })
+		val places = service(ps, accepted = setOf(2L, 3L)).recommend(1, cond).section(SectionType.CURATED).places
+		assertEquals(listOf(1L, 2L, 3L), places.map { it.placeId })
+		assertEquals(listOf(false, true, true), places.map { it.isAccepted })
 	}
 
 	@Test
-	@DisplayName("수락 여부는 응답에 담을 장소만 묶어 한 번에 묻는다(장소마다 묻지 않는다)")
+	@DisplayName("수락 여부는 응답에 담을 장소만 모든 구역을 묶어 한 번에 묻는다")
 	fun acceptanceAskedOnce() {
 		val ps = (1L..4L).map { place(it, it * 0.001) }
-		service(ps).recommend(1, RecommendationCondition(37.5, 127.0, 2))
-		assertEquals(listOf(listOf(1L, 2L)), acceptanceCalls)
+		service(ps, profile = RecommendationProfile(null, null, listOf("CAFE"))).recommend(1, RecommendationCondition(37.5, 127.0, 2))
+		assertEquals(listOf(setOf(1L, 2L)), acceptanceCalls)
 	}
 }

@@ -101,7 +101,9 @@ class RecommendationCompletionIntegrationTest {
 
 	private fun recommended(): List<JsonNode> =
 		json(mvc.perform(get("/places/recommendations?lat=$baseLat&lng=$baseLng&size=10").header("Authorization", auth)).andExpect(status().isOk))
-			.at("/data/places").toList().filter { it.at("/placeId").asLong() in createdPlaces }
+			// 온보딩 정보가 없는 사용자라 뽈뽈 추천(CURATED) 구역만 있다
+			.at("/data/sections").toList().single { it.at("/type").asString() == "CURATED" }
+			.at("/places").toList().filter { it.at("/placeId").asLong() in createdPlaces }
 
 	@Test
 	@DisplayName("추천: 안 가본 곳(거리순) -> 전에 간 곳 -> 오늘 인증한 곳 순서이고 /places 상태도 같이 바뀐다")

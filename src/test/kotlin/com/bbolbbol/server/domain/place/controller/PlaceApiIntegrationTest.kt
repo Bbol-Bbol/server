@@ -159,7 +159,7 @@ class PlaceApiIntegrationTest {
 			listOf(
 				"placeId", "name", "category", "categoryName", "address", "roadAddress", "phone", "lat", "lng",
 				"radius", "notifyRadius", "kakaoPlaceUrl", "rewardPoint", "expectedPoint", "photoBonusAvailable",
-				"isHot", "hotType", "completedCount", "visitedBefore", "isCompleted", "isAccepted", "myLastCompletedAt",
+				"isHot", "hotType", "completedCount", "visitedBefore", "isCompleted", "isAccepted", "myLastCompletedAt", "badges",
 			),
 			keys,
 		)
