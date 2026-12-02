@@ -12,10 +12,11 @@ import jakarta.validation.constraints.Pattern
 data class OnboardingRequest(
 	val nickname: String?,
 
-	@field:Pattern(regexp = "TEENS|TWENTIES|THIRTIES|FORTIES|FIFTIES_PLUS|UNDISCLOSED", message = "연령대 값이 올바르지 않습니다.")
+	// UNDISCLOSED는 받지 않는다(추천에 쓰려고 연령대·성별을 필수로 바꿈). 이전에 저장된 UNDISCLOSED는 그대로 둔다.
+	@field:Pattern(regexp = "TEENS|TWENTIES|THIRTIES|FORTIES|FIFTIES_PLUS", message = "연령대 값이 올바르지 않습니다.")
 	val ageGroup: String?,
 
-	@field:Pattern(regexp = "MALE|FEMALE|UNDISCLOSED", message = "성별 값이 올바르지 않습니다.")
+	@field:Pattern(regexp = "MALE|FEMALE", message = "성별 값이 올바르지 않습니다.")
 	val gender: String?,
 
 	val interests: List<String>?,
