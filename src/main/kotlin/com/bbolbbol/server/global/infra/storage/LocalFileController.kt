@@ -30,10 +30,10 @@ import org.springframework.web.bind.annotation.RestController
 class LocalFileController(private val storage: LocalFileStorage) {
 
 	@Operation(
-		summary = "인증 사진 내려받기",
-		description = "올린 인증 사진(JPEG)을 내려받습니다. 응답의 `photoUrl`(`/files/...`)에 서버 주소를 붙여 부르면 됩니다.\n\n" +
+		summary = "사진 내려받기(인증 사진, 프로필 사진)",
+		description = "올린 인증 사진이나 프로필 사진(JPEG)을 내려받습니다. 응답의 `photoUrl`이나 `profileImageUrl`(`/files/...`)에 서버 주소를 붙여 부르면 됩니다.\n\n" +
 			"- 로그인이 필요합니다. 앱의 이미지 로더가 Authorization 헤더를 붙여야 합니다.\n" +
-			"- 파일이 없거나 경로 형식이 다르면 본문 없이 HTTP 404입니다.\n" +
+			"- 파일이 없거나 경로 형식이 다르면 본문 없이 HTTP 404입니다. 프로필 사진을 바꾸거나 지우면 옛 주소는 404가 됩니다.\n" +
 			"- 사진 저장소가 local(`storage.type=local`, 개발용)일 때만 있는 경로입니다.\n\n" +
 			"**Notion과 다른 점**: Notion에 없는 추가 API입니다.",
 		responses = [

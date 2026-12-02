@@ -98,7 +98,8 @@ com.bbolbbol.server
 
 ## 배포 전 확인
 
-- [ ] **인증 사진 저장소**: `storage.type` 기본값이 `local`이라 `STORAGE_TYPE`을 정하지 않고 배포하면 사진이 서버(컨테이너) 디스크에 쌓이고 재시작·재배포 때 사라집니다. S3 같은 저장소 구현을 추가하고 `STORAGE_TYPE`을 명시하세요.
+- [ ] **사진 저장소(인증 사진, 프로필 사진)**: `storage.type` 기본값이 `local`이라 `STORAGE_TYPE`을 정하지 않고 배포하면 사진이 서버(컨테이너) 디스크에 쌓이고 재시작·재배포 때 사라집니다. S3 같은 저장소 구현을 추가하고 `STORAGE_TYPE`을 명시하세요.
+- [ ] **탈퇴한 사용자의 사진 재정리**: 탈퇴 직후의 사진 정리(인증 사진, 프로필 사진)가 실패하면(파일 삭제 실패, 정리 중 서버 종료) 파일과 key가 남습니다. 다시 정리하는 `cleanupWithdrawnUsers()`(`CompletionDataCleanupService`, `UserProfileService`)는 예약 실행이 없으니, 운영에서는 `@Scheduled`로 주기 실행하거나 수동으로 부르세요.
 - [ ] **Swagger UI 노출**: 기본으로 켜져 있어 운영에서 API 목록이 공개됩니다. 배포 프로파일에서 `springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`로 끄세요.
 - [ ] **H2와 local 설정**: `com.h2database:h2`가 `runtimeOnly`라 배포 산출물에도 들어가고, local 프로파일이 운영에서 켜지면 고정 JWT 키와 고정 사용자(`BBOLBBOL_LOCAL_FIXED_USER_ID`)로 인증이 무너집니다. local 프로파일이 운영에서 켜지지 않게 막으세요.
 - [ ] **Flyway**: 이미 `ddl-auto=update`로 만든 로컬 DB는 `validate`와 마이그레이션이 충돌합니다. DB를 초기화하거나 baseline 설정을 하세요.

@@ -42,7 +42,7 @@ spring:
 
   servlet:
     multipart:
-      # 인증 사진 최대 10MB
+      # 사진(인증 사진, 프로필 사진) 최대 10MB
       max-file-size: 10MB
       max-request-size: 10MB
 
@@ -52,7 +52,7 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:14d}
 
 storage:
-  # 인증 사진 저장 위치
+  # 사진(인증 사진, 프로필 사진) 저장 위치
   type: ${STORAGE_TYPE:local}
   local:
     base-dir: ${STORAGE_LOCAL_DIR:./uploads}

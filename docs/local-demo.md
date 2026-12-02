@@ -81,3 +81,19 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
 - 다시 바꾸는 데 제한이 없다. 색을 지우는 기능은 없으니 기본색으로 돌리려면 기본색 값을 보낸다.
 - 닉네임을 바꾸거나 온보딩을 저장해도 색은 그대로다. 탈퇴하면 지워진다.
 - 시드 계정은 모두 색이 없다(null). 색도 메모리에만 있어서 서버를 다시 켜면 사라진다.
+
+## 프로필 사진
+사진이 있으면 앱이 색 발바닥 대신 사진을 그린다. 올리는 방식과 주소 형식은 인증 사진과 같다(multipart 파트 이름 `photo`, `/files/...` 상대 경로).
+1. `POST /users/me/profile-image`(multipart, 파트 `photo`) -> 201. 응답의 `profileImageUrl`이 `/files/profiles/<난수>.jpg`다.
+   ```
+   curl -X POST http://localhost:8080/users/me/profile-image -H "Authorization: Bearer <accessToken>" -F "photo=@me.jpg;type=image/jpeg"
+   ```
+2. `GET /users/me` -> `profileImageUrl`에 같은 주소가 나온다(사진이 없으면 null).
+3. `GET /files/profiles/<난수>.jpg`(Authorization 헤더 필요) -> 저장된 JPEG. 서버가 위치 정보(EXIF)를 지우고 긴 변 512px 이하로 줄인 사진이다.
+4. 다시 올리면 사진이 바뀐다. 주소가 바뀌고 옛 파일은 지워진다(옛 주소는 404).
+5. `DELETE /users/me/profile-image` -> 200. 사진이 없어도 200이다.
+
+- JPEG·PNG만 받고 10MB 이하다. 그 밖의 형식이나 이미지가 아닌 파일은 400 `FILE4001`, 10MB 초과는 413 `FILE413`, 사진 처리 요청이 몰리면 503 `FILE503`이다. 실패하면 기존 사진은 그대로다.
+- 10MB 이하여도 화소 수가 1600만(약 4600x3450)을 넘는 사진은 400 `FILE4001`이다. 큰 사진은 줄여서 올린다.
+- 닉네임이나 색을 바꾸거나 온보딩을 저장해도 사진은 그대로다. 탈퇴하면 파일과 함께 지워진다.
+- 파일은 `storage.local.base-dir`(기본 `./uploads`)의 `profiles` 폴더에 생긴다. DB는 메모리라 서버를 다시 켜면 사진 정보가 사라지는데 파일은 남으니, 필요하면 `uploads` 폴더를 직접 지운다.
