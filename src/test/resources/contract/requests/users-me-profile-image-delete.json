@@ -1,0 +1,7 @@
+{
+  "method": "DELETE",
+  "path": "/users/me/profile-image",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

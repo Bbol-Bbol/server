@@ -148,6 +148,21 @@ class ContractGoldenTest {
 		return Res(r.status, r.getContentAsString(Charsets.UTF_8))
 	}
 
+	/** multipart 업로드(파트 하나, 경로 변수 없는 엔드포인트용). bytes가 null이면 파트 없이 보낸다. 파트 이름의 기본값은 요청 골든의 multipart.part다. */
+	private fun sendPart(
+		spec: RequestSpec,
+		token: String?,
+		bytes: ByteArray? = ImageTestSupport.jpeg(),
+		type: String = "image/jpeg",
+		part: String = spec.multipart!!.get("part").asString(),
+	): Res {
+		val b = multipart(spec.path)
+		if (bytes != null) b.file(MockMultipartFile(part, "profile.jpg", type, bytes))
+		if (token != null) b.header("Authorization", "Bearer $token")
+		val r = mvc.perform(b).andReturn().response
+		return Res(r.status, r.getContentAsString(Charsets.UTF_8))
+	}
+
 	private fun setBody(body: String, key: String, value: Any?): String {
 		val n = mapper.readTree(body) as ObjectNode
 		n.set(key, mapper.valueToTree<JsonNode>(value))
@@ -181,6 +196,8 @@ class ContractGoldenTest {
 		val me = ContractSupport.request("users-me")
 		val patch = ContractSupport.request("users-me-patch")
 		val profile = ContractSupport.request("users-me-profile-patch")
+		val profileImage = ContractSupport.request("users-me-profile-image")
+		val profileImageDelete = ContractSupport.request("users-me-profile-image-delete")
 		val email = ContractSupport.request("auth-email-availability")
 		val nick = ContractSupport.request("auth-nickname-availability")
 		val cats = ContractSupport.request("place-categories")
@@ -239,9 +256,11 @@ class ContractGoldenTest {
 			nullUserId = u.id!!
 			nullToken = jwt.createAccessToken(nullUserId)
 			val b = send(me, nullToken)
-			// 프로필 색을 고른 뒤: profileColor에 값이 있는 표본(a는 고르기 전이라 null)
+			// 프로필 색을 고르고 사진을 올린 뒤: profileColor와 profileImageUrl에 값이 있는 표본(a는 그 전이라 둘 다 null)
 			val colored = send(profile, token)
 			check(colored.status == 200) { "프로필 색 준비 실패: ${colored.status} ${colored.body}" }
+			val pictured = sendPart(profileImage, token)
+			check(pictured.status == 201) { "프로필 사진 준비 실패: ${pictured.status} ${pictured.body}" }
 			val c = send(me, token)
 			golden(me, "success", 200, "COMMON200", a, b, c)
 		}
@@ -252,6 +271,19 @@ class ContractGoldenTest {
 				profile, "error-COMMON400", 400, "COMMON400",
 				send(profile, token, "{}"), send(profile, token, setBody(profile.bodyJson()!!, "profileColor", "red")),
 			)
+		}
+
+		step("users-me-profile-image") {
+			// users-me 단계에서 올린 사진을 바꾸는 호출이다(이미 있으면 바꾼다)
+			golden(profileImage, "success", 201, "COMMON201", sendPart(profileImage, token))
+			golden(
+				profileImage, "error-FILE4001", 400, "FILE4001",
+				sendPart(profileImage, token, bytes = null), sendPart(profileImage, token, part = "file"),
+				sendPart(profileImage, token, "plain text".toByteArray()), sendPart(profileImage, token, type = "image/gif"),
+			)
+			golden(profileImage, "error-FILE413", 413, "FILE413", sendPart(profileImage, token, ByteArray(10 * 1024 * 1024 + 1)))
+			// 지우기는 사진이 있을 때와 없을 때 모두 200이다(이 호출로 계약 테스트가 올린 파일도 지워진다)
+			golden(profileImageDelete, "success", 200, "COMMON200", send(profileImageDelete, token), send(profileImageDelete, token))
 		}
 
 		step("users-me-onboarding") {
