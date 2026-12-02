@@ -1,6 +1,5 @@
-package com.bbolbbol.server.domain.completion
+package com.bbolbbol.server.global.infra.storage
 
-import com.bbolbbol.server.domain.completion.service.PhotoSanitizer
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.ErrorCode
 import com.bbolbbol.server.support.ImageTestSupport

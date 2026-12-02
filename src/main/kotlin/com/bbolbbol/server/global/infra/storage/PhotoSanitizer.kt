@@ -1,4 +1,4 @@
-package com.bbolbbol.server.domain.completion.service
+package com.bbolbbol.server.global.infra.storage
 
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.ErrorCode
@@ -18,6 +18,9 @@ import javax.imageio.ImageWriteParam
  *
  * 지원 형식은 JPEG, PNG뿐이다. 명세는 heic도 받는다고 했지만 JDK ImageIO에는 HEIC/WebP 디코더가 없어서
  * (라이브러리를 추가해야 한다) 이 구현은 FILE4001로 거절한다. 출력은 항상 JPEG(투명 PNG는 흰 배경에 합친다).
+ *
+ * 사진을 받는 도메인이 같이 쓰도록 global에 둔다. 동시 디코딩 한도([MAX_CONCURRENT_DECODES])는 힙을 지키는 값이라
+ * 도메인마다 따로가 아니라 서버 전체에서 하나여야 한다. 긴 변 한도와 혼잡 에러 코드는 도메인마다 달라서 인자로 받는다.
  */
 object PhotoSanitizer {
 

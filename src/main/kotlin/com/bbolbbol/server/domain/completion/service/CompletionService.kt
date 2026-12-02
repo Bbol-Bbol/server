@@ -22,6 +22,8 @@ import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
 import com.bbolbbol.server.global.error.FieldError
 import com.bbolbbol.server.global.error.ValidationErrors
+import com.bbolbbol.server.global.infra.storage.BytesMultipartFile
+import com.bbolbbol.server.global.infra.storage.PhotoSanitizer
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
