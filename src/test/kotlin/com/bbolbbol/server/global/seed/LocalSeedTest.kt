@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -89,8 +90,9 @@ class LocalSeedTest {
 		fun earned(email: String) = count(
 			"SELECT COALESCE(SUM(c.earned_point), 0) FROM completions c JOIN users u ON u.id = c.user_id WHERE u.email = '$email'",
 		)
-		assertThat(count("SELECT COUNT(*) FROM completions")).isEqualTo(7)
-		assertThat(count("SELECT COUNT(*) FROM point_histories")).isEqualTo(7)
+		// V920의 demo 7건 + V921의 집계용 사용자(crowd) 27건
+		assertThat(count("SELECT COUNT(*) FROM completions")).isEqualTo(34)
+		assertThat(count("SELECT COUNT(*) FROM point_histories")).isEqualTo(34)
 		assertThat(sum("demo1@example.com")).isEqualTo(1050).isEqualTo(earned("demo1@example.com"))
 		assertThat(sum("demo4@example.com")).isEqualTo(750).isEqualTo(earned("demo4@example.com"))
 		assertThat(
@@ -100,6 +102,25 @@ class LocalSeedTest {
 			),
 		).isZero()
 		assertThat(count("SELECT COUNT(*) FROM completions WHERE completed_at >= CURRENT_TIMESTAMP")).isZero()
+	}
+
+	@Test
+	@DisplayName("추천 시드: demo1(20대 남성)에게 모든 구역이 나오고, 집계용 계정도 로그인되며 점수가 내역과 일치한다")
+	fun recommendationSeed() {
+		assertThat(count("SELECT COUNT(*) FROM users WHERE email LIKE 'crowd%@example.com' AND age_group IS NOT NULL AND gender IS NOT NULL")).isEqualTo(12)
+		login("crowd01@example.com", DEMO_PW).andExpect(status().isOk)
+		assertThat(
+			count("SELECT COALESCE(SUM(h.point), 0) FROM point_histories h JOIN users u ON u.id = h.user_id WHERE u.email LIKE 'crowd%'"),
+		).isEqualTo(
+			count("SELECT COALESCE(SUM(c.earned_point), 0) FROM completions c JOIN users u ON u.id = c.user_id WHERE u.email LIKE 'crowd%'"),
+		)
+		// local에서는 토큰이 없으면 demo1(id 1)로 인증된다
+		mvc.perform(get("/places/recommendations?lat=37.5796&lng=126.977"))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.sections[*].type").value(org.hamcrest.Matchers.contains("AGE_GENDER", "INTEREST", "INTEREST", "AGE", "GENDER", "CURATED")))
+			.andExpect(jsonPath("$.data.sections[0].title").value("20대 남성에게 인기"))
+			.andExpect(jsonPath("$.data.sections[0].places[0].name").value("차마시는뜰(한옥 찻집)"))
+			.andExpect(jsonPath("$.data.sections[0].places[0].badges[*].label").value(org.hamcrest.Matchers.contains("20대 남성 인기", "20대 인기", "남성 인기", "카페")))
 	}
 
 	companion object {
