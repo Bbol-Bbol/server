@@ -13,6 +13,7 @@ import java.time.temporal.ChronoUnit
 /**
  * 탈퇴의 DB 부분(user 도메인 몫). 토큰 삭제, 카카오 연결 끊기, 이벤트 발행은 auth 도메인의 WithdrawalService가 이어서 한다.
  * 개인정보(이메일, 닉네임, 비밀번호, 카카오 ID, 연령대, 성별)와 관심 카테고리, 프로필 색을 지운다.
+ * 프로필 사진은 파일을 지운 뒤에만 key를 떼야 해서 여기서 지우지 않고, 탈퇴 이벤트를 받는 UserProfileWithdrawalListener가 정리한다.
  * 인증 기록과 포인트는 지우지 않는다(통계용). 랭킹 제외는 UserService.isActive 같은 상태 조회로 각 도메인이 한다.
  */
 @Service

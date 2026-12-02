@@ -21,3 +21,6 @@ data class ProfileUpdateRequest(
 
 /** PATCH /users/me/profile 응답(data). 저장된 값(대문자)이다. */
 data class ProfileUpdateResponse(val profileColor: String)
+
+/** POST /users/me/profile-image 응답(data). 주소는 인증 사진의 photoUrl과 같은 형식이다(`/files/...` 상대 경로, 내려받을 때 로그인 필요). */
+data class ProfileImageResponse(val profileImageUrl: String)

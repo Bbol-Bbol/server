@@ -7,25 +7,32 @@ import com.bbolbbol.server.domain.user.dto.NicknameChangeResponse
 import com.bbolbbol.server.domain.user.dto.OnboardingInfo
 import com.bbolbbol.server.domain.user.dto.OnboardingRequest
 import com.bbolbbol.server.domain.user.dto.OnboardingResult
+import com.bbolbbol.server.domain.user.dto.ProfileImageResponse
 import com.bbolbbol.server.domain.user.dto.ProfileUpdateRequest
 import com.bbolbbol.server.domain.user.dto.ProfileUpdateResponse
 import com.bbolbbol.server.domain.user.service.OnboardingService
 import com.bbolbbol.server.domain.user.service.UserProfileService
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.common.ApiResponse
+import com.bbolbbol.server.global.config.swagger.ApiCreated
 import com.bbolbbol.server.global.config.swagger.ApiErrorCodes
 import com.bbolbbol.server.global.config.swagger.ApiTags
 import com.bbolbbol.server.global.config.swagger.ErrorData
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
 
 @Tag(name = ApiTags.USER)
 @RestController
@@ -49,8 +56,10 @@ class UserController(
 	)
 	@ApiErrorCodes("USER404")
 	@GetMapping("/me")
-	fun me(@AuthenticationPrincipal userId: Long): ApiResponse<MeResponse> =
-		ApiResponse.ok(MeResponse.from(userService.getActiveUser(userId)))
+	fun me(@AuthenticationPrincipal userId: Long): ApiResponse<MeResponse> {
+		val user = userService.getActiveUser(userId)
+		return ApiResponse.ok(MeResponse.from(user, userProfileService.imageUrl(user.profileImageKey)))
+	}
 
 	@Operation(
 		summary = "닉네임 변경",
@@ -141,4 +150,42 @@ class UserController(
 			ProfileUpdateResponse(userProfileService.changeColor(userId, request.profileColor!!)),
 			"프로필 색이 변경되었습니다.",
 		)
+
+	/** multipart 파트 이름은 인증 사진 업로드와 같은 photo. 파트가 없으면 GlobalExceptionHandler가 FILE4001로 응답한다. */
+	@Operation(
+		summary = "프로필 사진 올리기",
+		description = "프로필 사진을 올립니다(multipart, 파트 이름 `photo`). 성공하면 HTTP 201입니다. 이미 사진이 있으면 새 사진으로 바꾸고 옛 사진은 지웁니다.\n\n" +
+			"- JPEG·PNG만 받고 10MB 이하입니다(`FILE413`). 파트가 없거나 그 밖의 형식(HEIC 등)이거나 이미지가 아니면 `FILE4001`입니다. 실패하면 기존 사진은 그대로입니다.\n" +
+			"- 화소 수가 1600만(약 4600x3450)을 넘는 사진도 `FILE4001`입니다. 큰 사진은 앱이 줄여서 올립니다.\n" +
+			"- 서버는 위치 정보(EXIF)를 지우고 긴 변 512px 이하 JPEG로 다시 저장합니다.\n" +
+			"- 사진 처리 요청이 몰리면 `FILE503`이고, 잠시 뒤 다시 시도하면 됩니다.\n" +
+			"- 응답의 `profileImageUrl`은 `/files/...` 상대 경로입니다. 서버 주소를 붙여 쓰고, 내려받을 때 Authorization 헤더가 필요합니다(`GET /files/{directory}/{name}`). " +
+			"같은 값이 `GET /users/me`의 `profileImageUrl`로도 나옵니다.\n" +
+			"- 사진을 바꾸면 주소도 바뀝니다. 앱의 사진 캐시는 주소 기준으로 두면 됩니다.\n" +
+			"- `USER404`는 탈퇴와 동시에 요청한 경우에만 나옵니다. 탈퇴한 뒤의 토큰은 `AUTH401`입니다.\n\n" +
+			"**Notion과 다른 점**: Notion에 없는 추가 API입니다.",
+	)
+	@ApiCreated
+	@ApiErrorCodes("FILE4001", "FILE413", "USER404", "FILE503")
+	@PostMapping("/me/profile-image", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+	fun uploadProfileImage(
+		@AuthenticationPrincipal userId: Long,
+		@RequestPart("photo") photo: MultipartFile,
+	): ResponseEntity<ApiResponse<ProfileImageResponse>> =
+		ApiResponse.created(ProfileImageResponse(userProfileService.uploadImage(userId, photo)), "프로필 사진이 등록되었습니다.")
+
+	@Operation(
+		summary = "프로필 사진 지우기",
+		description = "프로필 사진을 지웁니다. 지운 뒤에는 `GET /users/me`의 `profileImageUrl`이 null이고 앱이 색 발바닥을 그립니다.\n\n" +
+			"- 사진이 없어도 200입니다(여러 번 불러도 같습니다).\n" +
+			"- 프로필 색(`profileColor`)은 그대로입니다.\n" +
+			"- `USER404`는 탈퇴와 동시에 요청한 경우에만 나옵니다. 탈퇴한 뒤의 토큰은 `AUTH401`입니다.\n\n" +
+			"**Notion과 다른 점**: Notion에 없는 추가 API입니다.",
+	)
+	@ApiErrorCodes("USER404")
+	@DeleteMapping("/me/profile-image")
+	fun deleteProfileImage(@AuthenticationPrincipal userId: Long): ApiResponse<Unit> {
+		userProfileService.deleteImage(userId)
+		return ApiResponse.ok(message = "프로필 사진이 삭제되었습니다.")
+	}
 }
