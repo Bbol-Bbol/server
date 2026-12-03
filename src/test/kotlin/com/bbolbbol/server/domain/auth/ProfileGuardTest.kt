@@ -5,6 +5,11 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.bbolbbol.server.global.infra.kakao.FakeKakaoClient
 import com.bbolbbol.server.global.infra.kakao.KakaoClient
+import com.bbolbbol.server.global.infra.kakao.FakeKakaoLocalClient
+import com.bbolbbol.server.global.infra.kakao.KakaoLocalClient
+import com.bbolbbol.server.global.infra.kakao.KakaoLocalClientConfig
+import com.bbolbbol.server.global.infra.kakao.RestKakaoLocalClient
+import com.bbolbbol.server.global.infra.kakao.UnavailableKakaoLocalClient
 import com.bbolbbol.server.global.infra.kakao.RestKakaoClient
 import com.bbolbbol.server.domain.auth.repository.InMemoryEmailVerificationStore
 import com.bbolbbol.server.domain.auth.repository.InMemoryLoginFailureStore
@@ -34,6 +39,7 @@ import org.springframework.core.env.Profiles
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -86,6 +92,22 @@ class ProfileGuardTest {
 		}
 	}
 
+	@Test
+	@DisplayName("카카오 로컬 검색 클라이언트 선택: test는 키가 있어도 늘 가짜, local은 키가 있으면 실제 없으면 가짜, 그 밖은 키가 있으면 실제 없으면 사용 불가(KAKAO502)")
+	fun kakaoLocalClientSelection() {
+		fun pick(test: Boolean, local: Boolean, key: String) = KakaoLocalClientConfig.select(test, local, key, "https://dapi.kakao.com")
+		for (key in listOf("", "   ", "TEST-ONLY-FAKE-REST-KEY")) {
+			assertThat(pick(test = true, local = false, key = key)).`as`("test, 키 \"$key\"").isInstanceOf(FakeKakaoLocalClient::class.java)
+			assertThat(pick(test = true, local = true, key = key)).`as`("test+local, 키 \"$key\"").isInstanceOf(FakeKakaoLocalClient::class.java)
+		}
+		assertThat(pick(test = false, local = true, key = "")).isInstanceOf(FakeKakaoLocalClient::class.java)
+		assertThat(pick(test = false, local = true, key = "  ")).isInstanceOf(FakeKakaoLocalClient::class.java)
+		assertThat(pick(test = false, local = true, key = "TEST-ONLY-FAKE-REST-KEY")).isInstanceOf(RestKakaoLocalClient::class.java)
+		assertThat(pick(test = false, local = false, key = "TEST-ONLY-FAKE-REST-KEY")).isInstanceOf(RestKakaoLocalClient::class.java)
+		assertThat(pick(test = false, local = false, key = "")).isInstanceOf(UnavailableKakaoLocalClient::class.java)
+		assertThat(pick(test = false, local = false, key = "  ")).isInstanceOf(UnavailableKakaoLocalClient::class.java)
+	}
+
 	@Nested
 	@SpringBootTest
 	@ActiveProfiles("test")
@@ -101,6 +123,7 @@ class ProfileGuardTest {
 			assertThat(ctx.getBeansOfType(RestKakaoClient::class.java)).isEmpty()
 			assertThat(ctx.getBeansOfType(RedisEmailVerificationStore::class.java)).isEmpty()
 			assertThat(ctx.getBean(KakaoClient::class.java)).isInstanceOf(FakeKakaoClient::class.java)
+			assertThat(ctx.getBean(KakaoLocalClient::class.java)).isInstanceOf(FakeKakaoLocalClient::class.java)
 			// 메일은 실제 SMTP 구현이 남아 있다(test에서는 보내지 않도록 테스트가 대체한다)
 			assertThat(ctx.getBean(EmailSender::class.java)).isInstanceOf(SmtpEmailSender::class.java)
 		}
@@ -111,6 +134,7 @@ class ProfileGuardTest {
 	@SpringBootTest
 	@AutoConfigureMockMvc
 	@ActiveProfiles("local")
+	@TestPropertySource(properties = ["KAKAO_REST_API_KEY="]) // 개발 PC의 환경변수에 키가 있어도 키가 없는 local로 확인한다
 	inner class LocalProfile {
 		@Autowired lateinit var ctx: ApplicationContext
 		@Autowired lateinit var mvc: MockMvc
@@ -139,6 +163,7 @@ class ProfileGuardTest {
 		fun logFlow() {
 			assertThat(ctx.getBean(EmailSender::class.java)).isInstanceOf(LoggingEmailSender::class.java)
 			assertThat(ctx.getBean(KakaoClient::class.java)).isInstanceOf(FakeKakaoClient::class.java)
+			assertThat(ctx.getBean(KakaoLocalClient::class.java)).isInstanceOf(FakeKakaoLocalClient::class.java)
 			post("/auth/email-verifications", """{"email":"Local.Flow@example.com","purpose":"SIGNUP"}""")
 				.andExpect(status().isOk)
 			val line = appender.list.single { it.level.toString() == "INFO" }.formattedMessage
