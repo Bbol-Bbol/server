@@ -1,6 +1,9 @@
 package com.bbolbbol.server.domain.userquest.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import jakarta.validation.constraints.DecimalMax
+import jakarta.validation.constraints.DecimalMin
+import jakarta.validation.constraints.NotNull
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -170,3 +173,46 @@ data class UserQuestDetail(
 
 /** GET /users/me/user-quests의 role: 내가 만든 퀘스트(CREATED)나 내가 참여한 퀘스트(JOINED, 내가 만든 것은 빼고). 없으면 둘 다다. */
 enum class UserQuestRole { CREATED, JOINED }
+
+/** 참여 성공(201)의 data. memberCount는 참여한 뒤의 참여자 수(만든 사람 포함)다. */
+data class UserQuestJoinResponse(
+	val userQuestId: Long,
+	val memberCount: Int,
+	val capacity: Int,
+)
+
+/** POST /user-quests/{id}/verifications 요청. 도착 인증(POST /places/{placeId}/completions)과 같은 모양과 규칙이다. */
+data class UserQuestVerifyRequest(
+	@field:NotNull(message = "lat은 필수입니다.")
+	@field:DecimalMin(value = "-90.0", message = "위도는 -90 이상 90 이하여야 합니다.")
+	@field:DecimalMax(value = "90.0", message = "위도는 -90 이상 90 이하여야 합니다.")
+	val lat: Double?,
+
+	@field:NotNull(message = "lng는 필수입니다.")
+	@field:DecimalMin(value = "-180.0", message = "경도는 -180 이상 180 이하여야 합니다.")
+	@field:DecimalMax(value = "180.0", message = "경도는 -180 이상 180 이하여야 합니다.")
+	val lng: Double?,
+
+	@field:NotNull(message = "accuracy는 필수입니다.")
+	@field:DecimalMin(value = "0.0", message = "accuracy는 0 이상이어야 합니다.")
+	val accuracy: Double?,
+
+	@get:JsonProperty("isMockLocation")
+	@param:JsonProperty("isMockLocation")
+	@field:NotNull(message = "isMockLocation은 필수입니다.")
+	val isMockLocation: Boolean?,
+)
+
+/**
+ * 인증 성공(201)의 data. 모두 이 요청 기준이다. succeeded는 이 인증 뒤 퀘스트가 성공 상태인지(이 인증으로 2명이 되었거나, 이미 성공한 퀘스트에 같은 날 인증),
+ * earnedPoint는 이 인증으로 내가 받은 점수(이 인증으로 성공했거나 성공 뒤 인증했고 오늘 처음 받으면 100, 아니면 0. 성공 전에 먼저 인증한 사람의 점수는
+ * 다른 사람의 인증으로 성공할 때 들어가므로 여기에는 0이다), totalPoint는 그 뒤의 내 전체 포인트,
+ * remainingCount는 성공까지 남은 인증 수(max(0, 2 - 인증한 사람 수), 탈퇴한 사람은 세지 않는다. 성공했으면 0)다.
+ */
+data class UserQuestVerifyResponse(
+	val verifiedAt: LocalDateTime,
+	val succeeded: Boolean,
+	val earnedPoint: Int,
+	val totalPoint: Long,
+	val remainingCount: Int,
+)

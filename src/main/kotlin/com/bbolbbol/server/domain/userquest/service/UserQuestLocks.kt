@@ -12,7 +12,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * - 쓰기 트랜잭션에서만 잠글 수 있다. PostgreSQL은 읽기 전용 트랜잭션이나 트랜잭션 밖의 FOR UPDATE를 거절하는데 H2는 통과시켜서, 서비스 메서드의
  *   @Transactional을 잘못 고치는 회귀를 H2로 도는 테스트가 못 잡는다. 그래서 잠그기 전에 직접 확인해 H2에서도 바로 실패하게 한다(IllegalStateException).
- * - 잠금 순서(교착 방지): 만들기 한도 행은 퀘스트 행을 잠그지 않는 만들기(저장) 트랜잭션에서만 이 행 하나만 잡고, 이 행을 잡은 채 퀘스트 행을 잠그는 곳은 없다.
+ * - 잠금 순서(교착 방지): 퀘스트 행 -> 보너스 행. 성공 보너스를 주는 트랜잭션은 호출하는 쪽이 이미 잠근 퀘스트 행 다음에 보너스 행을 잠그고,
+ *   거꾸로 잠그는 곳은 없다. 만들기 한도 행은 퀘스트 행을 잠그지 않는 만들기(저장) 트랜잭션에서만 이 행 하나만 잡으므로 "퀘스트 -> 보너스" 순서와
+ *   부딪히지 않고, 이 행을 잡은 채 퀘스트 행이나 보너스 행을 잠그는 곳도 없다.
  */
 @Component
 class UserQuestLocks(
@@ -25,6 +27,12 @@ class UserQuestLocks(
 		requireWriteTransaction("퀘스트 행")
 		return quests.findByIdForUpdate(id)
 	}
+
+	/**
+	 * 성공 보너스 잠금 행을 잠근다("한 사람당 하루 1번"을 지키는 직렬화 지점). 퀘스트 행을 먼저 잠근 트랜잭션에서만 불러야 한다(늘 퀘스트 -> 보너스).
+	 * 행이 없으면 잠글 것이 없어 하루 1번 보장이 조용히 사라지므로 예외다.
+	 */
+	fun lockReward() = lockRow(UserQuestLock.REWARD_ID, "성공 보너스", "성공 보너스를 하루 1번으로 제한할 수 없습니다")
 
 	/**
 	 * 만들기 한도 잠금 행을 잠근다("한 사람당 하루 3개"를 지키는 직렬화 지점). 퀘스트를 저장하는 쓰기 트랜잭션이 "오늘 만든 수"를 세기 전에 잡는다.
