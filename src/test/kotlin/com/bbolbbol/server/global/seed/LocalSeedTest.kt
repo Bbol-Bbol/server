@@ -89,6 +89,50 @@ class LocalSeedTest {
 	}
 
 	@Test
+	@DisplayName("서울 장소(V903): 동작구를 뺀 서울 주소만 있고 종로·동작구 시드와 id·이름이 겹치지 않으며 추천과 포인트는 비어 있다")
+	fun seoulPlaces() {
+		val seoul = SeedPlaces.SEOUL
+		// 2026-12-03 생성 3,682곳. 다시 만들어도 크게 줄지 않았는지 하한으로 본다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul")).isGreaterThan(3000)
+		// 동작구 주소(지번이나 도로명)는 V902 24곳뿐이다
+		assertThat(
+			count("SELECT COUNT(*) FROM places WHERE address LIKE '서울 동작구%' OR road_address LIKE '서울 동작구%'"),
+		).isEqualTo(24)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND address NOT LIKE '서울 %'")).isZero()
+		// id는 DB 전체에서 유일하고, 이름은 종로(V900, 위 places 테스트의 33곳)·동작구(V902) 시드와 겹치지 않는다
+		assertThat(count("SELECT COUNT(*) - COUNT(DISTINCT kakao_place_id) FROM places")).isZero()
+		assertThat(
+			count("SELECT COUNT(*) FROM places WHERE $seoul AND name IN (SELECT name FROM places WHERE ${SeedPlaces.DONGJAK})"),
+		).isZero()
+		assertThat(
+			count(
+				"SELECT COUNT(*) FROM places WHERE $seoul" +
+					" AND (kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id)" +
+					" OR hot_type IS NOT NULL OR reward_point IS NOT NULL OR active <> TRUE)",
+			),
+		).isZero()
+		// 유적은 궁 안 건물(종로 시드 궁 이름 + 공백), 부속 건물, 표지석(터·현장·장소)을 이름으로 뺐다
+		val heritageNameRule = listOf("%터", "%현장", "%장소", "%정자각", "%비각", "%범종각", "%영각", "%홍살문", "%재실", "경복궁 %", "창덕궁 %", "덕수궁 %", "경희궁 %")
+			.joinToString(" OR ") { "name LIKE '$it'" }
+		assertThat(
+			count(
+				"SELECT COUNT(*) FROM places WHERE $seoul" +
+					" AND category_id = (SELECT id FROM place_categories WHERE code = 'HERITAGE') AND ($heritageNameRule)",
+			),
+		).isZero()
+		// 사각형은 수집 스크립트의 seoul 지역(scripts/lib/collect-lib.mjs)과 같다
+		assertThat(
+			count("SELECT COUNT(*) FROM places WHERE $seoul AND (lat NOT BETWEEN 37.424 AND 37.706 OR lng NOT BETWEEN 126.759 AND 127.189)"),
+		).isZero()
+		// 종로·동작구 밖에서도 주변 장소가 있다(강남역, 홍대입구역, 노원역에서 약 1km 사각형)
+		for ((lat, lng) in listOf(37.4979 to 127.0276, 37.5572 to 126.9245, 37.6551 to 127.0613)) {
+			assertThat(
+				count("SELECT COUNT(*) FROM places WHERE lat BETWEEN ${lat - 0.009} AND ${lat + 0.009} AND lng BETWEEN ${lng - 0.011} AND ${lng + 0.011}"),
+			).`as`("($lat, $lng) 근처").isGreaterThan(0)
+		}
+	}
+
+	@Test
 	@DisplayName("데모 계정이 문서의 비밀번호로 로그인된다")
 	fun demoLogin() {
 		for (email in listOf("demo1@example.com", "demo2@example.com", "demo4@example.com")) {
