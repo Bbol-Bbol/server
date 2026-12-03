@@ -50,8 +50,9 @@ class OpenApiDocsTest {
 		val names: List<String> = read("$.tags[*].name")
 		assertThat(names).startsWith(
 			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.QUEST, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
+			ApiTags.USER_QUEST,
 		)
-		assertThat(read<List<String>>("$.tags[0:8].description")).hasSize(8).allMatch { it.isNotBlank() }
+		assertThat(read<List<String>>("$.tags[0:9].description")).hasSize(9).allMatch { it.isNotBlank() }
 	}
 
 	@Test
@@ -123,7 +124,7 @@ class OpenApiDocsTest {
 	}
 
 	@Test
-	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드에만 있고 그 API에는 200이 없다")
+	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기에만 있고 그 API에는 200이 없다")
 	fun createdResponses() {
 		val created = operations().filter { (it.node["responses"] as Map<*, *>).containsKey("201") }
 		assertThat(created.map { it.name }).containsExactlyInAnyOrder(
@@ -132,6 +133,7 @@ class OpenApiDocsTest {
 			"POST /places/{placeId}/quest",
 			"POST /places/{placeId}/completions",
 			"POST /completions/{completionId}/photo",
+			"POST /user-quests",
 		)
 		created.forEach { assertThat((it.node["responses"] as Map<*, *>).keys).describedAs(it.name).doesNotContain("200") }
 	}
@@ -151,11 +153,32 @@ class OpenApiDocsTest {
 		assertThat(read<Map<String, Any>>("$.paths['/users/me/quests'].get.responses").keys).containsExactly("200", "401")
 	}
 
+	@Test
+	@DisplayName("사용자 퀘스트 장소 검색은 사용자 퀘스트 묶음에 있고 COMMON400, USERQUEST4291(호출 제한), KAKAO502 예시와 Notion과 다른 점이 붙는다")
+	fun userQuestPlaceCandidates() {
+		val base = "$.paths['/user-quests/place-candidates'].get"
+		assertThat(read<List<String>>("$base.tags")).containsExactly(ApiTags.USER_QUEST)
+		assertThat(read<Map<String, Any>>("$base.responses").keys).containsExactlyInAnyOrder("200", "400", "401", "429", "502")
+		assertThat(read<Map<String, Any>>("$base.responses['400'].content['application/json'].examples").keys).containsExactly("COMMON400")
+		assertThat(read<Map<String, Any>>("$base.responses['429'].content['application/json'].examples").keys).containsExactly("USERQUEST4291")
+		assertThat(read<Map<String, Any>>("$base.responses['502'].content['application/json'].examples").keys).containsExactly("KAKAO502")
+		assertThat(read<String>("$base.description")).contains("**Notion과 다른 점**")
+	}
+
+	@Test
+	@DisplayName("사용자 퀘스트 만들기의 429에는 하루 한도(USERQUEST429)와 카카오 호출 제한(USERQUEST4291) 예시가 둘 다 붙는다")
+	fun userQuestCreateTooManyRequests() {
+		val base = "$.paths['/user-quests'].post"
+		assertThat(read<Map<String, Any>>("$base.responses['429'].content['application/json'].examples").keys)
+			.containsExactlyInAnyOrder("USERQUEST429", "USERQUEST4291")
+	}
+
 	private companion object {
 		val TEST_ONLY_PREFIXES = listOf("/test-support", "/sample")
 		val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete")
 		val ALL_TAGS = listOf(
 			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.QUEST, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
+			ApiTags.USER_QUEST,
 		)
 	}
 }

@@ -7,6 +7,7 @@ import com.bbolbbol.server.domain.completion.exception.CompletionErrorCode
 import com.bbolbbol.server.domain.place.exception.PlaceErrorCode
 import com.bbolbbol.server.domain.quest.exception.QuestErrorCode
 import com.bbolbbol.server.domain.user.exception.UserErrorCode
+import com.bbolbbol.server.domain.userquest.exception.UserQuestErrorCode
 import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
 import io.swagger.v3.oas.models.Operation
@@ -68,7 +69,7 @@ class ApiResponsesCustomizerTest {
 		val expected = listOf(
 			CommonErrorCode.entries, FileErrorCode.entries, AuthErrorCode.entries, EmailErrorCode.entries,
 			KakaoErrorCode.entries, UserErrorCode.entries, PlaceErrorCode.entries, CompletionErrorCode.entries,
-			QuestErrorCode.entries,
+			QuestErrorCode.entries, UserQuestErrorCode.entries,
 		).flatten().map { it.code }
 		assertThat(catalog.codes.keys).containsAll(expected)
 	}
