@@ -1,10 +1,12 @@
 package com.bbolbbol.server.domain.userquest
 
 import com.bbolbbol.server.domain.userquest.entity.UserQuest
+import com.bbolbbol.server.domain.userquest.service.UserQuestWithdrawalService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
@@ -23,6 +25,8 @@ import java.util.concurrent.TimeUnit
  * 시계는 2026-11-10(화) 12:00 KST에서 시작한다. 장소는 DbFixture 카페(37.58, 126.98, 인증 반경 100m)다.
  */
 class UserQuestPointTest : UserQuestTestBase() {
+
+	@Autowired lateinit var withdrawal: UserQuestWithdrawalService
 
 	private fun verifyBody() = """{"lat":37.58,"lng":126.98,"accuracy":10.0,"isMockLocation":false}"""
 
@@ -225,21 +229,24 @@ class UserQuestPointTest : UserQuestTestBase() {
 	// ---- 성공을 만들지 않는 경로
 
 	@Test
-	@DisplayName("참여 취소, 내보내기는 성공을 만들지 않는다(인증 수가 늘지 않는다): 한 명만 인증한 채 다른 참여자가 빠져도 점수가 없고, 다른 사람이 인증해야 성공한다")
+	@DisplayName("참여 취소, 내보내기, 탈퇴 정리는 성공을 만들지 않는다(인증 수가 늘지 않는다): 한 명만 인증한 채 다른 참여자가 빠져도 점수가 없고, 다른 사람이 인증해야 성공한다")
 	fun leavingDoesNotTriggerBonus() {
 		val cancelled = fx.user("취소하는이")
 		val kicked = fx.user("내보낼이")
-		val q = questWith(other, cancelled, kicked, title = "빠져도 성공 아님", capacity = 6)
+		val leaver = fx.user("떠나는이")
+		val q = questWith(other, cancelled, kicked, leaver, title = "빠져도 성공 아님", capacity = 6)
 		clock.setKst("2026-11-10T15:00:00")
 		verified(q.id!!, me)
 		call(delete("/user-quests/${q.id}/members/me"), cancelled).andExpect(status().isOk)
 		call(delete("/user-quests/${q.id}/members/$kicked"), me).andExpect(status().isOk)
+		jdbc.update("UPDATE users SET status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP WHERE id = ?", leaver)
+		assertThat(withdrawal.cleanupUser(leaver)).isGreaterThanOrEqualTo(1)
 		assertThat(detail(q.id!!).at("/status").asString()).isEqualTo("TODAY")
 		assertThat(bonusRows(q.id!!)).isEmpty()
 
 		verified(q.id!!, other)
 		assertThat(bonusRows(q.id!!).map { (it["user_id"] as Number).toLong() }).containsExactlyInAnyOrder(me, other)
-		for (gone in listOf(cancelled, kicked)) assertThat(bonusTotal(gone)).isZero()
+		for (gone in listOf(cancelled, kicked, leaver)) assertThat(bonusTotal(gone)).isZero()
 	}
 
 	@Test

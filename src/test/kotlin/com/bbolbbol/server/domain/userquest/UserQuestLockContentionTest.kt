@@ -1,8 +1,10 @@
 package com.bbolbbol.server.domain.userquest
 
 import com.bbolbbol.server.domain.userquest.dto.UserQuestCreateRequest
+import com.bbolbbol.server.domain.userquest.entity.UserQuestReportReason
 import com.bbolbbol.server.domain.userquest.service.UserQuestCreationService
 import com.bbolbbol.server.domain.userquest.service.UserQuestParticipationService
+import com.bbolbbol.server.domain.userquest.service.UserQuestReportService
 import com.bbolbbol.server.support.RowLockContention
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -25,6 +27,7 @@ import tools.jackson.databind.JsonNode
 class UserQuestLockContentionTest : UserQuestTestBase() {
 
 	@Autowired lateinit var participation: UserQuestParticipationService
+	@Autowired lateinit var reportService: UserQuestReportService
 	@Autowired lateinit var creation: UserQuestCreationService
 	@Autowired lateinit var txTemplate: TransactionTemplate
 
@@ -158,5 +161,22 @@ class UserQuestLockContentionTest : UserQuestTestBase() {
 		assertThat(r.contender.status).isEqualTo(429)
 		assertThat(r.contender.code).isEqualTo("USERQUEST429")
 		assertThat(count("SELECT COUNT(*) FROM user_quests WHERE creator_id = ?", me)).describedAs("하루 한도(3개)를 넘지 않는다").isEqualTo(3)
+	}
+
+	@Test
+	@DisplayName("신고 3명 숨김: 두 번째 신고가 커밋되기 전에 온 세 번째 신고는 퀘스트 행 잠금을 기다렸다가 신고 수를 3으로 세어 숨긴다(잠금을 빼면 서로를 못 봐서 숨기지 못한다)")
+	fun hideAtThreeReportsUnderQuestLock() {
+		val q = seedQuest()
+		val reporters = (1..3).map { fx.user("신고자$it") }
+		assertThat(httpPost("/user-quests/${q.id}/reports", reporters[0], """{"reason":"SPAM"}""").status).isEqualTo(201)
+		val r = contention.run(
+			holder = { reportService.report(reporters[1], q.id!!, UserQuestReportReason.SPAM) },
+			contender = { httpPost("/user-quests/${q.id}/reports", reporters[2], """{"reason":"SPAM"}""") },
+		)
+		assertThat(r.contenderWaited).describedAs("세 번째 신고가 퀘스트 행 잠금을 기다렸다").isTrue()
+		assertThat(r.contender.status).isEqualTo(201)
+		assertThat(count("SELECT COUNT(*) FROM user_quest_reports WHERE user_quest_id = ?", q.id!!)).isEqualTo(3)
+		assertThat(count("SELECT report_count FROM user_quests WHERE id = ?", q.id!!)).describedAs("신고 수는 신고 기록 수와 같다").isEqualTo(3)
+		assertThat(jdbc.queryForObject("SELECT hidden FROM user_quests WHERE id = ?", Boolean::class.java, q.id)).describedAs("3명이 신고하면 숨긴다").isTrue()
 	}
 }
