@@ -41,15 +41,34 @@ class LocalSeedTest {
 		assertThat(count("SELECT COUNT(*) FROM places WHERE hot_type = 'CURATED'")).isGreaterThanOrEqualTo(10)
 		assertThat(count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id")).isEqualTo(total)
 		assertThat(count("SELECT COUNT(*) FROM place_categories")).isEqualTo(8)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE radius_m > notify_radius_m OR radius_m <= 0")).isZero()
+		// 종로구 샘플(V900)은 SAMPLE-NNN이고 종로 사각형 안에 있다. 그 밖의 장소는 테스트 지역 시드(V902)다.
 		assertThat(
 			count(
-				"SELECT COUNT(*) FROM places WHERE lat NOT BETWEEN 37.56 AND 37.62" +
-					" OR lng NOT BETWEEN 126.94 AND 127.02 OR radius_m > notify_radius_m" +
-					" OR radius_m <= 0 OR kakao_place_id NOT LIKE 'SAMPLE-%'",
+				"SELECT COUNT(*) FROM places WHERE kakao_place_id LIKE 'SAMPLE-%'" +
+					" AND (lat NOT BETWEEN 37.56 AND 37.62 OR lng NOT BETWEEN 126.94 AND 127.02)",
 			),
 		).isZero()
+		assertThat(count("SELECT COUNT(*) FROM places WHERE kakao_place_id LIKE 'SAMPLE-%'")).isEqualTo(33)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE name = '경복궁'")).isEqualTo(1)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE reward_point = 150")).isGreaterThanOrEqualTo(2)
+	}
+
+	@Test
+	@DisplayName("테스트 지역(동작구) 장소: 카카오 실제 id와 링크를 쓰고 동작구 주소와 사각형 안에 있으며 추천이 6곳이다")
+	fun testAreaPlaces() {
+		val testArea = "kakao_place_id NOT LIKE 'SAMPLE-%'"
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea")).isEqualTo(24)
+		assertThat(count("SELECT COUNT(DISTINCT kakao_place_id) FROM places WHERE $testArea")).isEqualTo(24)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea AND hot_type = 'CURATED'")).isEqualTo(6)
+		// 사각형은 수집 스크립트의 dongjak 지역(scripts/lib/collect-lib.mjs)과 같다
+		assertThat(
+			count(
+				"SELECT COUNT(*) FROM places WHERE $testArea AND (address NOT LIKE '서울 동작구 %'" +
+					" OR lat NOT BETWEEN 37.47 AND 37.525 OR lng NOT BETWEEN 126.895 AND 126.99" +
+					" OR kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id) OR reward_point IS NOT NULL)",
+			),
+		).isZero()
 	}
 
 	@Test
