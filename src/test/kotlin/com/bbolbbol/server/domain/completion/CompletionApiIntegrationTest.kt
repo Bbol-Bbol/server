@@ -551,9 +551,11 @@ class CompletionApiIntegrationTest {
 			.andExpect(jsonPath("$.data.histories[1].placeName").value("테스트궁"))
 			.andExpect(jsonPath("$.data.histories[1].category").value("HERITAGE"))
 		assertThat(keys(p1, "/data")).containsExactlyInAnyOrder("histories", "nextCursor", "hasNext")
+		// userQuestId는 사용자 퀘스트 성공 보너스 줄에서만 값이 있고 도착 인증 줄에서는 null이다
 		assertThat(keys(p1, "/data/histories/0")).containsExactlyInAnyOrder(
-			"historyId", "type", "point", "completionId", "placeId", "placeName", "category", "createdAt",
+			"historyId", "type", "point", "completionId", "placeId", "userQuestId", "placeName", "category", "createdAt",
 		)
+		assertThat(json(p1).at("/data/histories/0/userQuestId").isNull).isTrue()
 		val c1 = json(p1).at("/data/nextCursor").asLong()
 		assertThat(c1).isEqualTo(json(p1).at("/data/histories/1/historyId").asLong())
 

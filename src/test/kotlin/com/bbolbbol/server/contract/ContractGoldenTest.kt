@@ -126,6 +126,28 @@ class ContractGoldenTest {
 		return p.id!!.also { createdPlaces += it }
 	}
 
+	/** 사용자 퀘스트 성공 보너스(USER_QUEST_BONUS) 내역 한 줄을 직접 넣는다(퀘스트 한 줄과 함께). [cleanUp]이 지운다. */
+	private fun insertUserQuestBonus(userId: Long) {
+		jdbc.update(
+			"INSERT INTO user_quests (creator_id, place_id, kakao_place_id, place_name, place_address, lat, lng, radius_m, category_code, title, " +
+				"description, quest_date, recruit_until, capacity, show_creator_profile, share_code, created_at, updated_at) " +
+				"VALUES (?, NULL, 'contract-uq', '계약 장소', '서울 종로구 계약', 37.58, 126.98, 100, 'CAFE', '계약 퀘스트', '', '2026-11-12', '2026-11-11', " +
+				"4, TRUE, 'CONTR1', '2026-11-10 09:00:00', '2026-11-10 09:00:00')", // 어제 만든 퀘스트(오늘 만들기 한도 3개에 세지 않는다)
+			userId,
+		)
+		val questId = jdbc.queryForObject("SELECT id FROM user_quests WHERE share_code = 'CONTR1'", Long::class.java)!!
+		// 만든 사람은 늘 첫 참여자다(실제 퀘스트처럼 참여 행도 있어야 내 목록, 상세, 참여자 수가 실제와 같은 모양으로 읽힌다)
+		jdbc.update(
+			"INSERT INTO user_quest_members (user_quest_id, user_id, is_creator, joined_at) VALUES (?, ?, TRUE, '2026-11-10 09:00:00')",
+			questId, userId,
+		)
+		jdbc.update(
+			"INSERT INTO point_histories (user_id, completion_id, place_id, user_quest_id, type, point, earned_at) " +
+				"VALUES (?, NULL, NULL, ?, 'USER_QUEST_BONUS', 100, '2026-11-11 12:00:01')",
+			userId, questId,
+		)
+	}
+
 	// ---- 호출 도우미
 
 	private class Res(val status: Int, val body: String) {
@@ -413,6 +435,8 @@ class ContractGoldenTest {
 		}
 
 		step("users-me-point-histories") {
+			// 사용자 퀘스트 성공 보너스 줄(completionId, placeId가 null이고 userQuestId가 있다)이 있는 사용자 표본: 이 필드들이 nullable로 골든에 남는다
+			insertUserQuestBonus(jwt.getUserIdFromAccessToken(token)!!)
 			val full = send(histories, token)
 			val paged = send(histories, token, query = mapOf("size" to "1"))
 			golden(histories, "success", 200, "COMMON200", full, paged)

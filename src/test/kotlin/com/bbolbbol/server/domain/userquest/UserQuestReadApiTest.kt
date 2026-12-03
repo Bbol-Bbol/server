@@ -145,6 +145,18 @@ class UserQuestReadApiTest : UserQuestTestBase() {
 	}
 
 	@Test
+	@DisplayName("참여를 취소한 사람은 참여자가 아니므로 성공해서 끝난 퀘스트를 더 읽을 수 없다")
+	fun leavingMakesClosedQuestInvisible() {
+		val q = seedQuest(questDate = today.plusDays(1), recruitUntil = today)
+		join(q, other)
+		assertThat(detail(q.id!!, other).at("/members").size()).isEqualTo(2)
+		deleteUrl("/user-quests/${q.id}/members/me", other).andExpect(status().isOk)
+		setQuest(q.id!!, "succeeded_at", noon) // 나간 뒤 남은 사람들이 성공했다
+		getUrl("/user-quests/${q.id}", other).expectError(404, "USERQUEST404")
+		assertThat(detail(q.id!!, me).at("/status").asString()).isEqualTo("SUCCEEDED")
+	}
+
+	@Test
 	@DisplayName("status: 마감일 자정 직전까지 RECRUITING, 마감 뒤 수행일 전 CLOSED, 수행일 TODAY, 다음 날부터 ENDED, 성공하면 SUCCEEDED가 우선이다. 혼자 남은 채 마감이 지나면 CANCELLED")
 	fun statusByDate() {
 		// 11-11까지 모집, 11-13 수행

@@ -124,7 +124,7 @@ class OpenApiDocsTest {
 	}
 
 	@Test
-	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기에만 있고 그 API에는 200이 없다")
+	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기, 참여, 인증에만 있고 그 API에는 200이 없다")
 	fun createdResponses() {
 		val created = operations().filter { (it.node["responses"] as Map<*, *>).containsKey("201") }
 		assertThat(created.map { it.name }).containsExactlyInAnyOrder(
@@ -134,6 +134,8 @@ class OpenApiDocsTest {
 			"POST /places/{placeId}/completions",
 			"POST /completions/{completionId}/photo",
 			"POST /user-quests",
+			"POST /user-quests/{userQuestId}/members",
+			"POST /user-quests/{userQuestId}/verifications",
 		)
 		created.forEach { assertThat((it.node["responses"] as Map<*, *>).keys).describedAs(it.name).doesNotContain("200") }
 	}

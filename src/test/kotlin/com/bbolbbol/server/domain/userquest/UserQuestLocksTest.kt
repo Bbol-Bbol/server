@@ -11,7 +11,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
- * 잠금 방어 코드: 퀘스트 행과 만들기 한도 행의 잠금(SELECT ... FOR UPDATE)은 쓰기 트랜잭션에서만 걸린다.
+ * 잠금 방어 코드: 퀘스트 행과 전역 보너스 행의 잠금(SELECT ... FOR UPDATE)은 쓰기 트랜잭션에서만 걸린다.
  * PostgreSQL은 읽기 전용 트랜잭션이나 트랜잭션 밖의 FOR UPDATE를 거절하고 H2는 통과시키므로, 서비스의 @Transactional을 잘못 고치는 회귀가
  * H2 테스트에서도 바로 드러나도록 잠그기 전에 직접 확인한다([UserQuestLocks]).
  */
@@ -39,10 +39,13 @@ class UserQuestLocksTest : UserQuestTestBase() {
 	}
 
 	@Test
-	@DisplayName("만들기 한도 잠금도 쓰기 트랜잭션에서만 걸리고, 트랜잭션 밖이나 읽기 전용에서는 IllegalStateException이다")
+	@DisplayName("성공 보너스 잠금과 만들기 한도 잠금도 쓰기 트랜잭션에서만 걸리고, 트랜잭션 밖이나 읽기 전용에서는 IllegalStateException이다")
 	fun lockRowsNeedWriteTransaction() {
+		writeTx().executeWithoutResult { locks.lockReward() }
 		writeTx().executeWithoutResult { locks.lockCreate() }
+		assertThatThrownBy { locks.lockReward() }.isInstanceOf(IllegalStateException::class.java)
 		assertThatThrownBy { locks.lockCreate() }.isInstanceOf(IllegalStateException::class.java)
+		assertThatThrownBy { readOnlyTx().executeWithoutResult { locks.lockReward() } }.isInstanceOf(IllegalStateException::class.java)
 		assertThatThrownBy { readOnlyTx().executeWithoutResult { locks.lockCreate() } }.isInstanceOf(IllegalStateException::class.java)
 	}
 
@@ -59,10 +62,12 @@ class UserQuestLocksTest : UserQuestTestBase() {
 	}
 
 	@Test
-	@DisplayName("잠금 행이 없으면 하루 3개 보장이 조용히 사라지므로 넘어가지 않고 IllegalStateException이다")
+	@DisplayName("잠금 행이 없으면 하루 1번, 하루 3개 보장이 조용히 사라지므로 넘어가지 않고 IllegalStateException이다")
 	fun missingLockRowFails() {
 		jdbc.update("DELETE FROM user_quest_lock")
 		try {
+			assertThatThrownBy { writeTx().executeWithoutResult { locks.lockReward() } }
+				.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("성공 보너스 잠금 행")
 			assertThatThrownBy { writeTx().executeWithoutResult { locks.lockCreate() } }
 				.isInstanceOf(IllegalStateException::class.java).hasMessageContaining("만들기 한도 잠금 행")
 		} finally {
@@ -70,6 +75,7 @@ class UserQuestLocksTest : UserQuestTestBase() {
 			jdbc.update("INSERT INTO user_quest_lock (id) VALUES (2)")
 		}
 		assertThat(count("SELECT COUNT(*) FROM user_quest_lock")).isEqualTo(2)
+		writeTx().executeWithoutResult { locks.lockReward() }
 		writeTx().executeWithoutResult { locks.lockCreate() }
 	}
 }

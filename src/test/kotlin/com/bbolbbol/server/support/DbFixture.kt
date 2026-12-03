@@ -95,6 +95,44 @@ class DbFixture(
 	}
 
 	/**
+	 * 사용자 퀘스트 한 줄을 직접 넣는다(성공 보너스 포인트 내역이 가리키는 용도, 시간을 지정하려고 API 대신 쓴다). 만든 사람의 참여 기록도 함께 넣는다.
+	 * category가 null이면 카테고리 없는 장소의 퀘스트다. 반환값은 퀘스트 id. [cleanUp]이 지운다(만든 사람이 이 도우미의 사용자일 때).
+	 */
+	fun userQuest(
+		creatorId: Long,
+		title: String = "퀘스트",
+		category: String? = "CAFE",
+		at: LocalDateTime = LocalDateTime.of(2026, 11, 10, 9, 0),
+	): Long {
+		val n = seq.incrementAndGet()
+		val categoryLiteral = if (category == null) "NULL" else "'$category'" // 테스트 상수만 받는다
+		jdbc.update(
+			"INSERT INTO user_quests (creator_id, place_id, kakao_place_id, place_name, place_address, lat, lng, radius_m, category_code, title, " +
+				"description, quest_date, recruit_until, capacity, show_creator_profile, share_code, created_at, updated_at) " +
+				"VALUES (?, NULL, ?, '장소', '서울 종로구 장소', 37.58, 126.98, 100, $categoryLiteral, ?, '', ?, ?, 4, TRUE, ?, ?, ?)",
+			creatorId, "fx-uq-$n", title, at.toLocalDate(), at.toLocalDate(), "F%05d".format(n % 100000), at, at,
+		)
+		val id = jdbc.queryForObject("SELECT id FROM user_quests WHERE share_code = ?", Long::class.java, "F%05d".format(n % 100000))!!
+		jdbc.update(
+			"INSERT INTO user_quest_members (user_quest_id, user_id, is_creator, joined_at) VALUES (?, ?, TRUE, ?)", id, creatorId, at,
+		)
+		return id
+	}
+
+	/** [at](한국 시간)에 받은 사용자 퀘스트 성공 보너스(USER_QUEST_BONUS) 내역을 넣는다. 완료 기록과 장소는 없다. 반환값은 내역 id. */
+	fun userQuestBonus(userId: Long, userQuestId: Long, at: LocalDateTime, point: Int = 100): Long {
+		jdbc.update(
+			"INSERT INTO point_histories (user_id, completion_id, place_id, user_quest_id, type, point, earned_at) " +
+				"VALUES (?, NULL, NULL, ?, 'USER_QUEST_BONUS', ?, ?)",
+			userId, userQuestId, point, at,
+		)
+		return jdbc.queryForObject(
+			"SELECT id FROM point_histories WHERE user_id = ? AND user_quest_id = ? AND type = 'USER_QUEST_BONUS'",
+			Long::class.java, userId, userQuestId,
+		)!!
+	}
+
+	/**
 	 * FK 순서대로 지운다: 사용자 퀘스트(userquest)와 수락 기록(quest_acceptances), 포인트 내역, 완료 기록을 먼저 지워야 장소와 사용자를 지울 수 있다.
 	 * 사용자 퀘스트는 이 도우미의 사용자가 만들었거나 참여, 신고한 것과 이 도우미의 장소를 가리키는 것을 지운다.
 	 */

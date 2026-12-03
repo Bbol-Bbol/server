@@ -398,4 +398,38 @@ class RankingApiTest {
 		repeat(12) { streaker("스트릭$it", 0) }
 		assertThat(ok("/rankings/streaks", fx.user("조회자")).at("/rankings").size()).isEqualTo(10)
 	}
+
+	@Test
+	@DisplayName("랭킹에는 사진 보너스처럼 사용자 퀘스트 성공 보너스도 들어간다: 점수에는 더해지고 완료 횟수(completionCount)에는 세지 않는다")
+	fun userRankingIncludesUserQuestBonus() {
+		val bonusKing = fx.user("보너스왕")
+		val certifier = fx.user("인증왕")
+		val meId = fx.user("나")
+		fx.userQuestBonus(bonusKing, fx.userQuest(bonusKing, "퀘스트A"), at("2026-11-10T09:00:00")) // 100
+		fx.completion(certifier, fx.place("CAFE"), at("2026-11-10T09:00:00"), 80) // 80
+		fx.completion(meId, fx.place("CAFE"), at("2026-11-10T09:00:00"), 60)
+		fx.userQuestBonus(meId, fx.userQuest(meId, "퀘스트나"), at("2026-11-10T10:00:00")) // 60 + 100 = 160
+
+		val d = ok("/rankings/users?period=WEEK", meId)
+		val r = d.at("/rankings")
+		assertThat(r.arr().map { it.at("/nickname").asText() }).containsExactly("나", "보너스왕", "인증왕")
+		assertThat(r.arr().map { it.at("/point").asLong() }).containsExactly(160L, 100L, 80L)
+		assertThat(r.arr().map { it.at("/completionCount").asInt() }).describedAs("보너스는 도착 인증 횟수에 세지 않는다").containsExactly(1, 0, 1)
+		assertThat(d.at("/me/rank").asInt()).isEqualTo(1)
+		assertThat(d.at("/me/point").asLong()).isEqualTo(160)
+		assertThat(ok("/rankings/users?period=DAY", meId).at("/me/point").asLong()).isEqualTo(160)
+		assertThat(ok("/rankings/users?period=MONTH", meId).at("/me/point").asLong()).isEqualTo(160)
+	}
+
+	@Test
+	@DisplayName("랭킹의 기간은 보너스를 받은 시각(적립 시각) 기준이다: 지난주 일요일 밤의 보너스는 이번 주에 없고 이번 달에는 있다")
+	fun userQuestBonusFollowsEarnedAtPeriod() {
+		val u = fx.user("기간보너스")
+		fx.userQuestBonus(u, fx.userQuest(u, "일요일 밤 퀘스트"), at("2026-11-08T23:59:59"))
+		assertThat(ok("/rankings/users?period=WEEK", u).at("/me").isNull).isTrue()
+		assertThat(ok("/rankings/users?period=MONTH", u).at("/me/point").asLong()).isEqualTo(100)
+		fx.userQuestBonus(u, fx.userQuest(u, "월요일 아침 퀘스트"), at("2026-11-09T00:00:00"))
+		assertThat(ok("/rankings/users?period=WEEK", u).at("/me/point").asLong()).isEqualTo(100)
+		assertThat(ok("/rankings/users?period=MONTH", u).at("/me/point").asLong()).isEqualTo(200)
+	}
 }
