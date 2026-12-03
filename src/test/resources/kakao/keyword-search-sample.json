@@ -1,0 +1,87 @@
+{
+  "meta": {
+    "same_name": { "region": [], "keyword": "카페", "selected_region": "" },
+    "pageable_count": 7,
+    "total_count": 7,
+    "is_end": true
+  },
+  "documents": [
+    {
+      "place_name": "테스트카페 광화문점",
+      "distance": "120",
+      "place_url": "http://place.map.kakao.com/1001",
+      "category_name": "음식점 > 카페 > 커피전문점",
+      "address_name": "서울 종로구 세종로 100",
+      "road_address_name": "서울 종로구 세종대로 100",
+      "id": "1001",
+      "phone": "02-000-0001",
+      "category_group_code": "CE7",
+      "category_group_name": "카페",
+      "x": "126.9765",
+      "y": "37.5725"
+    },
+    {
+      "place_name": "테스트공원",
+      "distance": "",
+      "place_url": "http://place.map.kakao.com/1002",
+      "category_name": "여행 > 공원 > 도시근린공원",
+      "address_name": "서울 종로구 종로1가 2-2",
+      "road_address_name": "",
+      "id": "1002",
+      "phone": "",
+      "category_group_code": "",
+      "category_group_name": "",
+      "x": "126.98",
+      "y": "37.57"
+    },
+    {
+      "place_name": "부산 테스트 해수욕장",
+      "distance": "",
+      "place_url": "http://place.map.kakao.com/1003",
+      "category_name": "여행 > 관광,명소 > 해수욕장",
+      "address_name": "부산 해운대구 우동",
+      "road_address_name": "부산 해운대구 해운대해변로 1",
+      "id": "1003",
+      "phone": "",
+      "category_group_code": "AT4",
+      "category_group_name": "관광명소",
+      "x": 129.1604,
+      "y": 35.1587
+    },
+    {
+      "place_name": "좌표가 깨진 장소",
+      "category_name": "음식점 > 카페",
+      "address_name": "서울 종로구 어딘가 1",
+      "road_address_name": "",
+      "id": "1004",
+      "category_group_code": "CE7",
+      "x": "abc",
+      "y": "37.5"
+    },
+    {
+      "place_name": "범위 밖 좌표 장소",
+      "category_name": "음식점 > 카페",
+      "address_name": "서울 종로구 어딘가 2",
+      "road_address_name": "",
+      "id": "1005",
+      "category_group_code": "CE7",
+      "x": "126.98",
+      "y": "137.5"
+    },
+    {
+      "place_name": "id가 없는 장소",
+      "category_name": "음식점 > 카페",
+      "address_name": "서울 종로구 어딘가 3",
+      "road_address_name": "",
+      "category_group_code": "CE7",
+      "x": "126.98",
+      "y": "37.5"
+    },
+    {
+      "place_name": "필드가 일부 빠진 장소",
+      "id": "1007",
+      "x": "126.99",
+      "y": "37.58"
+    }
+  ]
+}
