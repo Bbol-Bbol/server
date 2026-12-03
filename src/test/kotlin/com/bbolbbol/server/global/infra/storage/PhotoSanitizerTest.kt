@@ -201,6 +201,45 @@ class PhotoSanitizerTest {
 	}
 
 	@Test
+	@DisplayName("한 변 한도(16,384px)와 같은 변은 가로든 세로든 통과하고, 1px만 넘어도 화소 수가 한도 안이어도 FILE4001")
+	fun dimensionCapBoundary() {
+		assertThat(PhotoSanitizer.MAX_DIMENSION).isEqualTo(16_384)
+		val wide = decode(sanitize(blankPng(16_384, 1), "image/png"))
+		assertThat(wide.width).isEqualTo(MAX_SIDE)
+		assertThat(wide.height).isEqualTo(1)
+		val tall = decode(sanitize(blankPng(1, 16_384), "image/png"))
+		assertThat(tall.width).isEqualTo(1)
+		assertThat(tall.height).isEqualTo(MAX_SIDE)
+
+		assertThat(code { sanitize(blankPng(16_385, 1), "image/png") }).isEqualTo("FILE4001")
+		assertThat(code { sanitize(blankPng(1, 16_385), "image/png") }).isEqualTo("FILE4001")
+		// 화소 한도(1600만)를 거의 채우는 띠 모양: 16,385 x 976 = 15,991,760화소
+		assertThat(code { sanitize(blankPng(16_385, 976), "image/png") }).isEqualTo("FILE4001")
+	}
+
+	@Test
+	@DisplayName("한 변이 한도를 넘는 이미지는 디코딩 permit을 잡기 전에 거절한다(permit이 모두 점유돼도 혼잡 에러가 아니라 FILE4001. 가로, 세로 모두)")
+	fun overDimensionRejectedBeforeDecodeWithoutPermit() {
+		val permits = PhotoSanitizer.MAX_CONCURRENT_DECODES
+		assertThat(PhotoSanitizer.decodePermits.tryAcquire(permits)).isTrue()
+		val old = PhotoSanitizer.acquireTimeoutMillis
+		PhotoSanitizer.acquireTimeoutMillis = 20
+		try {
+			assertThat(code { sanitize(blankPng(16_385, 1), "image/png") }).isEqualTo("FILE4001")
+			assertThat(code { sanitize(blankPng(1, 16_385), "image/png") }).isEqualTo("FILE4001")
+			// 화소 수는 딱 한도(1600만)인데 한 줄로 긴 이미지: JDK의 PNG 디코더가 행 버퍼를 너비만큼 잡아 힙을 수백 MB 쓰던 모양
+			assertThat(code { sanitize(blankPng(16_000_000, 1), "image/png") }).isEqualTo("FILE4001")
+			// 한도와 같은 변은 디코딩까지 가므로, permit이 없으면 넘긴 혼잡 에러가 난다(위의 FILE4001이 permit 앞에서 난 것이라는 대조)
+			assertThat(code { sanitize(blankPng(16_384, 1), "image/png") }).isEqualTo(Busy.code)
+			assertThat(code { sanitize(blankPng(1, 16_384), "image/png") }).isEqualTo(Busy.code)
+		} finally {
+			PhotoSanitizer.acquireTimeoutMillis = old
+			PhotoSanitizer.decodePermits.release(permits)
+		}
+		assertThat(PhotoSanitizer.decodePermits.availablePermits()).isEqualTo(permits)
+	}
+
+	@Test
 	@DisplayName("동시 디코딩 한도: permit이 하나 남아 있으면 통과, 모두 점유되면 넘긴 혼잡 에러(503)이고 대기 시간은 짧다")
 	fun concurrencyCap() {
 		val permits = PhotoSanitizer.MAX_CONCURRENT_DECODES

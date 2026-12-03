@@ -120,4 +120,20 @@ class PhotoUploadLimitsTest {
 		assertThat(photoKey()).isNotNull()
 		assertThat(bonusRows()).isEqualTo(1)
 	}
+
+	@Test
+	@DisplayName("한 변이 16,384px을 넘는 인증 사진은 가로든 세로든 화소 수가 적어도 FILE4001이고 사진과 보너스가 남지 않는다. 그 뒤 보통 사진은 올릴 수 있다")
+	fun tooLongSideIsRejected() {
+		for ((width, height) in listOf(16_385 to 1, 1 to 16_385)) {
+			upload(ImageTestSupport.png(width, height), "image/png")
+				.andExpect(status().isBadRequest)
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("FILE4001"))
+			assertThat(photoKey()).describedAs("${width}x$height").isNull()
+			assertThat(bonusRows()).describedAs("${width}x$height").isZero()
+		}
+		upload(ImageTestSupport.jpeg(), "image/jpeg").andExpect(status().isCreated)
+		assertThat(photoKey()).isNotNull()
+		assertThat(bonusRows()).isEqualTo(1)
+	}
 }

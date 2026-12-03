@@ -62,6 +62,7 @@ class CompletionController(private val completionService: CompletionService) {
 			"- 첫 방문 인증은 인증 시각부터 1시간 안에 올려야 하고(`COMPLETION4004`) 보너스 50점을 받습니다. 재방문 인증은 마감이 없고 보너스는 0점입니다.\n" +
 			"- 인증 하나에 사진은 한 번만 올릴 수 있습니다(`COMPLETION4091`). 내 인증이 아니면 `COMPLETION403`, 없으면 `COMPLETION404`입니다.\n" +
 			"- JPEG·PNG만 받고 10MB 이하입니다(`FILE413`). 파트가 없거나 그 밖의 형식(HEIC 등)이거나 이미지가 아니면 `FILE4001`입니다. 서버는 위치 정보(EXIF)를 지우고 긴 변 1920px 이하 JPEG로 다시 저장합니다.\n" +
+			"- 화소 수가 1600만(약 4600x3450)을 넘거나 한 변이 16,384px을 넘는 사진도 `FILE4001`입니다. 큰 사진은 앱이 줄여서 올립니다.\n" +
 			"- 사진 처리 요청이 몰리면 `COMPLETION503`이고, 잠시 뒤 다시 시도하면 됩니다.\n" +
 			"- 응답의 `photoUrl`은 `/files/...` 상대 경로입니다. 서버 주소를 붙여 쓰고, 내려받을 때 Authorization 헤더가 필요합니다(`GET /files/{directory}/{name}`).\n\n" +
 			"**Notion과 다른 점**: HEIC는 받지 않습니다(앱이 JPEG로 바꿔 보냄). `photoUrl`은 절대 주소가 아니라 상대 경로입니다(`storage.public-base-url`을 정하면 그 값이 앞에 붙음). `COMPLETION503`은 Notion에 없는 코드입니다.",
