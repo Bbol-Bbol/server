@@ -16,6 +16,10 @@ interface PlaceLookupRepository : Repository<Place, Long> {
 	@Query("select p from Place p join fetch p.category where p.id in :ids")
 	fun findAllWithCategory(@Param("ids") ids: Collection<Long>): List<Place>
 
+	/** (userquest 추가) 카카오 장소 id로 활성 장소를 찾는다. kakao_place_id는 유니크라 id마다 최대 한 곳이다. ids는 비어 있으면 안 된다(호출하는 쪽이 거른다). */
+	@Query("select p from Place p join fetch p.category where p.kakaoPlaceId in :ids and p.active = true")
+	fun findActiveByKakaoPlaceIds(@Param("ids") ids: Collection<String>): List<Place>
+
 	@Query("select p.id from Place p where p.category.code = :code")
 	fun findIdsByCategoryCode(@Param("code") code: String): List<Long>
 

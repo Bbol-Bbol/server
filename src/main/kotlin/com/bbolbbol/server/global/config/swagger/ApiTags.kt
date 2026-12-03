@@ -13,4 +13,5 @@ object ApiTags {
 	const val POINT = "포인트(point)"
 	const val RANKING = "랭킹(ranking)"
 	const val HEALTH = "상태 확인(health)"
+	const val USER_QUEST = "사용자 퀘스트(userquest)"
 }

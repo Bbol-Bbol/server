@@ -59,14 +59,14 @@ class User private constructor(
 	var withdrawnAt: LocalDateTime? = null
 		protected set
 
-	/** 온보딩 연령대. null = 아직 입력 전. 추천에만 쓰고 다른 사용자에게 노출하지 않는다. */
+	/** 온보딩 연령대. null = 아직 입력 전. 추천에 쓰고, 사용자 퀘스트의 만든 사람 정보로 다른 사용자에게 보일 수 있다(UNDISCLOSED이거나 퀘스트에서 끄면 안 보인다). */
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "age_group")
 	var ageGroup: AgeGroup? = null
 		protected set
 
-	/** 온보딩 성별. null = 아직 입력 전. 추천에만 쓰고 다른 사용자에게 노출하지 않는다. */
+	/** 온보딩 성별. null = 아직 입력 전. 추천에 쓰고, 사용자 퀘스트의 만든 사람 정보로 다른 사용자에게 보일 수 있다(UNDISCLOSED이거나 퀘스트에서 끄면 안 보인다). */
 	@Enumerated(EnumType.STRING)
 	@JdbcTypeCode(SqlTypes.VARCHAR)
 	@Column(name = "gender")
