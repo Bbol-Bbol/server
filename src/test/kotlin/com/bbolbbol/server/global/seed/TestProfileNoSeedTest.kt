@@ -21,7 +21,8 @@ class TestProfileNoSeedTest {
 			Int::class.java,
 		)
 		assertThat(seeded).isZero()
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM places WHERE kakao_place_id LIKE 'SAMPLE-%'", Int::class.java)).isZero()
+		// 종로구 시드(V900)는 12단계 보정으로 대부분 실제 카카오 id라 이름으로 본다(다른 테스트가 만든 장소와 섞이지 않게 전체 수는 보지 않는다)
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM places WHERE ${SeedPlaces.JONGNO}", Int::class.java)).isZero()
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email LIKE 'demo%@example.com'", Int::class.java)).isZero()
 	}
 }

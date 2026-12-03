@@ -42,30 +42,47 @@ class LocalSeedTest {
 		assertThat(count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id")).isEqualTo(total)
 		assertThat(count("SELECT COUNT(*) FROM place_categories")).isEqualTo(8)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE radius_m > notify_radius_m OR radius_m <= 0")).isZero()
-		// 종로구 샘플(V900)은 SAMPLE-NNN이고 종로 사각형 안에 있다. 그 밖의 장소는 테스트 지역 시드(V902)다.
+		// 종로구 시드(V900) 33곳은 이름으로 센다(12단계 보정으로 29곳은 카카오 실제 id). 모두 종로 사각형 안에 있다(청계광장은 주소가 중구지만 사각형 안).
+		val jongno = SeedPlaces.JONGNO
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno")).isEqualTo(33)
+		assertThat(count("SELECT COUNT(DISTINCT name) FROM places WHERE $jongno")).isEqualTo(33)
 		assertThat(
 			count(
-				"SELECT COUNT(*) FROM places WHERE kakao_place_id LIKE 'SAMPLE-%'" +
+				"SELECT COUNT(*) FROM places WHERE $jongno" +
 					" AND (lat NOT BETWEEN 37.56 AND 37.62 OR lng NOT BETWEEN 126.94 AND 127.02)",
 			),
 		).isZero()
-		assertThat(count("SELECT COUNT(*) FROM places WHERE kakao_place_id LIKE 'SAMPLE-%'")).isEqualTo(33)
+		// 보정하지 않은 4곳만 SAMPLE-NNN과 example.com 가짜 링크로 남고, 나머지는 카카오 링크다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE kakao_place_id LIKE 'SAMPLE-%'")).isEqualTo(4)
+		assertThat(
+			count(
+				"SELECT COUNT(*) FROM places WHERE $jongno AND kakao_place_id NOT LIKE 'SAMPLE-%'" +
+					" AND kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id)",
+			),
+		).isZero()
 		assertThat(count("SELECT COUNT(*) FROM places WHERE name = '경복궁'")).isEqualTo(1)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE reward_point = 150")).isGreaterThanOrEqualTo(2)
+		// 보정은 주소·좌표·id·링크만 바꿨다. 추천 표시, 한옥 카페 포인트, 큰 반경, 행 순서(경복궁이 id 1)는 보정 전(dad4238)과 같다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND hot_type = 'CURATED'")).isEqualTo(12)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND reward_point = 150")).isEqualTo(2)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND radius_m = 300")).isEqualTo(10)
+		assertThat(count("SELECT id FROM places WHERE name = '경복궁'")).isEqualTo(1)
 	}
 
 	@Test
 	@DisplayName("테스트 지역(동작구) 장소: 카카오 실제 id와 링크를 쓰고 동작구 주소와 사각형 안에 있으며 추천이 6곳이다")
 	fun testAreaPlaces() {
-		val testArea = "kakao_place_id NOT LIKE 'SAMPLE-%'"
+		// 동작구 주소는 V902에만 있다(종로 시드는 종로·중구, 서울 시드 V903은 동작구를 뺀다)
+		val testArea = SeedPlaces.DONGJAK
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea")).isEqualTo(24)
 		assertThat(count("SELECT COUNT(DISTINCT kakao_place_id) FROM places WHERE $testArea")).isEqualTo(24)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea AND hot_type = 'CURATED'")).isEqualTo(6)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea AND kakao_place_id LIKE 'SAMPLE-%'")).isZero()
 		// 사각형은 수집 스크립트의 dongjak 지역(scripts/lib/collect-lib.mjs)과 같다
 		assertThat(
 			count(
-				"SELECT COUNT(*) FROM places WHERE $testArea AND (address NOT LIKE '서울 동작구 %'" +
-					" OR lat NOT BETWEEN 37.47 AND 37.525 OR lng NOT BETWEEN 126.895 AND 126.99" +
+				"SELECT COUNT(*) FROM places WHERE $testArea" +
+					" AND (lat NOT BETWEEN 37.47 AND 37.525 OR lng NOT BETWEEN 126.895 AND 126.99" +
 					" OR kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id) OR reward_point IS NOT NULL)",
 			),
 		).isZero()
