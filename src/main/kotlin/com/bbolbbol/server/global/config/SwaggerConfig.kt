@@ -73,7 +73,7 @@ class SwaggerConfig {
 
 			### 공통 응답 형식
 			모든 응답은 `{ "success", "code", "message", "data" }` 모양입니다.
-			- 성공: `success`가 true이고 `code`는 `COMMON200`입니다. 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기, 참여, 인증은 HTTP 201과 `COMMON201`입니다.
+			- 성공: `success`가 true이고 `code`는 `COMMON200`입니다. 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기, 참여, 인증, 신고는 HTTP 201과 `COMMON201`입니다.
 			- 실패: `success`가 false이고 `code`가 에러 코드입니다. 같은 HTTP 상태라도 코드로 원인을 구분합니다. 각 API의 응답 목록에서 코드별 예시를 볼 수 있습니다.
 			- 입력값 오류(`COMMON400`)는 `data.errors`에 `{ field, reason }` 목록이 옵니다.
 			- 예상하지 못한 서버 오류는 HTTP 500과 `COMMON500`입니다.

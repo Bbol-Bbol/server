@@ -5,13 +5,16 @@ import com.bbolbbol.server.domain.userquest.dto.UserQuestCreateRequest
 import com.bbolbbol.server.domain.userquest.dto.UserQuestDetail
 import com.bbolbbol.server.domain.userquest.dto.UserQuestJoinResponse
 import com.bbolbbol.server.domain.userquest.dto.UserQuestListResponse
+import com.bbolbbol.server.domain.userquest.dto.UserQuestReportRequest
 import com.bbolbbol.server.domain.userquest.dto.UserQuestRole
 import com.bbolbbol.server.domain.userquest.dto.UserQuestUpdateRequest
 import com.bbolbbol.server.domain.userquest.dto.UserQuestVerifyRequest
 import com.bbolbbol.server.domain.userquest.dto.UserQuestVerifyResponse
+import com.bbolbbol.server.domain.userquest.entity.UserQuestReportReason
 import com.bbolbbol.server.domain.userquest.service.PlaceCandidateService
 import com.bbolbbol.server.domain.userquest.service.UserQuestCreationService
 import com.bbolbbol.server.domain.userquest.service.UserQuestParticipationService
+import com.bbolbbol.server.domain.userquest.service.UserQuestReportService
 import com.bbolbbol.server.domain.userquest.service.UserQuestService
 import com.bbolbbol.server.global.common.ApiResponse
 import com.bbolbbol.server.global.config.swagger.ApiCreated
@@ -44,6 +47,7 @@ class UserQuestController(
 	private val creationService: UserQuestCreationService,
 	private val questService: UserQuestService,
 	private val participationService: UserQuestParticipationService,
+	private val reportService: UserQuestReportService,
 ) {
 
 	@Operation(
@@ -174,7 +178,8 @@ class UserQuestController(
 
 	@Operation(
 		summary = "퀘스트 삭제",
-		description = "만든 사람이 퀘스트를 삭제합니다. 삭제 표시만 하고 기록은 남깁니다(포인트 내역이 가리키기 때문). 성공했거나 끝난 퀘스트도 삭제할 수 있고, 삭제한 퀘스트는 누구에게도 보이지 않으며 하루 만들기 한도에는 계속 셉니다. `data`는 null입니다.\n\n" +
+		description = "만든 사람이 퀘스트를 삭제합니다. 삭제 표시만 하고 기록은 남깁니다(포인트 내역이 가리키기 때문). 성공했거나 끝난 퀘스트도 삭제할 수 있고, 삭제한 퀘스트는 누구에게도 보이지 않으며 하루 만들기 한도에는 계속 셉니다. `data`는 null입니다.\n" +
+			"- 만든 사람이 탈퇴하면 진행 중인 퀘스트는 삭제되고, 수행일에 다른 참여자가 인증했어도 성공 처리되지 않습니다.\n\n" +
 			"**Notion과 다른 점**: Notion에 없는 API입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "USERQUEST404", "USERQUEST403")
@@ -282,6 +287,26 @@ class UserQuestController(
 			userId, userQuestId, request.lat!!, request.lng!!, request.accuracy!!, request.isMockLocation!!,
 		)
 		return ApiResponse.created(result, "퀘스트를 인증했습니다.")
+	}
+
+	@Operation(
+		summary = "퀘스트 신고",
+		description = "부적절하거나 위험한 퀘스트를 신고합니다. 성공하면 HTTP 201이고 `data`는 null입니다. 사유 `reason`은 `SPAM`(광고, 도배), `ABUSE`(욕설, 혐오), `INAPPROPRIATE`(부적절한 내용), `DANGEROUS_PLACE`(위험한 장소), `OTHER` 중 하나입니다.\n\n" +
+			"- 퀘스트를 만든 사람이 아닌 사용자가 퀘스트마다 한 번씩 신고할 수 있습니다. 상세를 볼 수 있는 퀘스트만 신고할 수 있습니다: 성공했거나 수행일이 지났거나 모집에 실패한 퀘스트는 참여자만 신고할 수 있고, 참여자가 아니면 `USERQUEST404`입니다.\n" +
+			"- 3명이 신고하면 퀘스트가 숨겨집니다. 숨긴 퀘스트는 참여자(만든 사람 포함)에게만 보이고, 공개 목록과 초대 코드 검색에서는 빠집니다. 참여자는 숨긴 퀘스트도 계속 인증할 수 있습니다.\n" +
+			"- 검사 순서: 퀘스트(`USERQUEST404`: 없음, 삭제, 참여자가 아닌 사람에게 숨김, 참여자가 아닌 사람에게 성공했거나 끝남) → 만든 사람(`USERQUEST4005`) → 이미 신고함(`USERQUEST4095`)\n\n" +
+			"**Notion과 다른 점**: Notion에 없는 API입니다. 신고를 사람이 검토하는 절차는 없고 숨기기만 합니다.",
+	)
+	@ApiCreated
+	@ApiErrorCodes("COMMON400", "USERQUEST404", "USERQUEST4005", "USERQUEST4095")
+	@PostMapping("/user-quests/{userQuestId}/reports")
+	fun report(
+		@AuthenticationPrincipal userId: Long,
+		@PathVariable userQuestId: Long,
+		@Valid @RequestBody request: UserQuestReportRequest,
+	): ResponseEntity<ApiResponse<Unit>> {
+		reportService.report(userId, userQuestId, UserQuestReportReason.valueOf(request.reason!!))
+		return ApiResponse.created(message = "신고했습니다.")
 	}
 
 	private companion object {
