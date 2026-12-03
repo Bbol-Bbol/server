@@ -1,4 +1,4 @@
-package com.bbolbbol.server.domain.completion.service
+package com.bbolbbol.server.global.infra.storage
 
 import org.springframework.web.multipart.MultipartFile
 import java.io.ByteArrayInputStream

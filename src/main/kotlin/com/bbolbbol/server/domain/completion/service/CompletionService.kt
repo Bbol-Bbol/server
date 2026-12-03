@@ -22,6 +22,8 @@ import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
 import com.bbolbbol.server.global.error.FieldError
 import com.bbolbbol.server.global.error.ValidationErrors
+import com.bbolbbol.server.global.infra.storage.BytesMultipartFile
+import com.bbolbbol.server.global.infra.storage.PhotoSanitizer
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
@@ -142,7 +144,7 @@ class CompletionService(
 			throw BusinessException(CompletionErrorCode.PHOTO_DEADLINE_PASSED)
 		}
 		if (file.size > PhotoSanitizer.MAX_BYTES) throw BusinessException(FileErrorCode.FILE_TOO_LARGE)
-		val clean = PhotoSanitizer.sanitize(file.bytes, file.contentType)
+		val clean = PhotoSanitizer.sanitize(file.bytes, file.contentType, PHOTO_MAX_SIDE, CompletionErrorCode.PHOTO_PROCESSING_BUSY)
 
 		val key = fileStorage.upload(BytesMultipartFile(clean, "photo.jpg", "image/jpeg"), PHOTO_DIRECTORY)
 		val bonus = CompletionPolicy.photoBonusPoint(completion.firstVisit)
@@ -234,6 +236,9 @@ class CompletionService(
 
 
 		const val PHOTO_DIRECTORY = "completions"
+
+		/** 인증 사진은 긴 변이 이보다 크면 줄여서 저장한다(명세의 프론트 권장값 1920px). */
+		const val PHOTO_MAX_SIDE = 1920
 		const val DEFAULT_SIZE = 20
 		const val MAX_SIZE = 50
 		val MIN_DATE: LocalDate = LocalDate.of(2000, 1, 1)

@@ -1,7 +1,7 @@
-package com.bbolbbol.server.domain.completion.service
+package com.bbolbbol.server.global.infra.storage
 
-import com.bbolbbol.server.domain.completion.exception.CompletionErrorCode
 import com.bbolbbol.server.global.error.BusinessException
+import com.bbolbbol.server.global.error.ErrorCode
 import com.bbolbbol.server.global.error.FileErrorCode
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -18,6 +18,9 @@ import javax.imageio.ImageWriteParam
  *
  * 지원 형식은 JPEG, PNG뿐이다. 명세는 heic도 받는다고 했지만 JDK ImageIO에는 HEIC/WebP 디코더가 없어서
  * (라이브러리를 추가해야 한다) 이 구현은 FILE4001로 거절한다. 출력은 항상 JPEG(투명 PNG는 흰 배경에 합친다).
+ *
+ * 사진을 받는 도메인이 같이 쓰도록 global에 둔다. 동시 디코딩 한도([MAX_CONCURRENT_DECODES])는 힙을 지키는 값이라
+ * 도메인마다 따로가 아니라 서버 전체에서 하나여야 한다. 긴 변 한도와 혼잡 에러 코드는 도메인마다 달라서 인자로 받는다.
  */
 object PhotoSanitizer {
 
@@ -26,7 +29,7 @@ object PhotoSanitizer {
 	/**
 	 * 디코딩 전에 헤더의 크기로 검사해서 거대한 이미지(decompression bomb)가 메모리를 먹지 못하게 한다.
 	 * 1600만 화소(약 4600x3450)는 요즘 폰 카메라 기본 해상도(12MP)보다 크고, 디코드당 힙이 최대 약 50~64MB다.
-	 * 이보다 큰 사진은 앱이 줄여서 올려야 한다(명세도 긴 변 1920px 권장).
+	 * 이보다 큰 사진은 앱이 줄여서 올려야 한다(인증 사진 명세도 긴 변 1920px 권장).
 	 */
 	const val MAX_PIXELS = 16_000_000L
 
@@ -36,31 +39,34 @@ object PhotoSanitizer {
 	/** 테스트에서 permit을 점유해 동시성 한도를 확인한다. */
 	internal val decodePermits = java.util.concurrent.Semaphore(MAX_CONCURRENT_DECODES)
 
-	/** permit을 기다리는 최대 시간(ms). 짧게 기다려 순간적인 몰림은 흡수하고 계속 밀리면 COMPLETION503으로 빠르게 실패한다. */
+	/** permit을 기다리는 최대 시간(ms). 짧게 기다려 순간적인 몰림은 흡수하고 계속 밀리면 호출한 쪽이 넘긴 혼잡 에러로 빠르게 실패한다. */
 	@Volatile
 	internal var acquireTimeoutMillis = 500L
 
-	/** 긴 변이 이보다 크면 줄인다(명세의 프론트 권장값 1920px). */
-	const val MAX_SIDE = 1920
 	private const val JPEG_QUALITY = 0.85f
 
 	private val ALLOWED_TYPES = setOf("image/jpeg", "image/jpg", "image/pjpeg", "image/png")
 	private val ALLOWED_FORMATS = setOf("jpeg", "png")
 
-	fun sanitize(bytes: ByteArray, declaredContentType: String?): ByteArray {
+	/**
+	 * @param maxSide 긴 변이 이보다 크면(px) 비율을 지켜 줄인다. 사진의 쓰임새마다 달라서 호출하는 쪽이 정한다.
+	 * @param busyError 동시 디코딩 한도([MAX_CONCURRENT_DECODES])가 차서 기다리다 포기할 때 던질 에러. 에러 코드가 API마다 달라서 호출하는 쪽이 정한다.
+	 */
+	fun sanitize(bytes: ByteArray, declaredContentType: String?, maxSide: Int, busyError: ErrorCode): ByteArray {
+		require(maxSide > 0) { "maxSide는 1 이상이어야 합니다: $maxSide" }
 		if (bytes.isEmpty()) throw invalid()
 		if (bytes.size > MAX_BYTES) throw BusinessException(FileErrorCode.FILE_TOO_LARGE)
 		val type = declaredContentType?.substringBefore(';')?.trim()?.lowercase()
 		if (type == null || type !in ALLOWED_TYPES) throw invalid()
 
-		val decoded = decode(bytes)
+		val decoded = decode(bytes, maxSide, busyError)
 		val oriented = if (decoded.format == "jpeg") applyOrientation(decoded.image, readExifOrientation(bytes)) else decoded.image
 		return encodeJpeg(oriented)
 	}
 
 	private class Decoded(val image: BufferedImage, val format: String)
 
-	private fun decode(bytes: ByteArray): Decoded {
+	private fun decode(bytes: ByteArray, maxSide: Int, busyError: ErrorCode): Decoded {
 		try {
 			ImageIO.createImageInputStream(ByteArrayInputStream(bytes)).use { input ->
 				val readers = ImageIO.getImageReaders(input)
@@ -74,14 +80,14 @@ object PhotoSanitizer {
 					val width = reader.getWidth(0)
 					val height = reader.getHeight(0)
 					if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) throw invalid()
-					// 긴 변이 MAX_SIDE의 2배 이상이면 읽는 단계에서 건너뛰며 읽어(subsampling) 메모리를 줄인다.
-					val step = maxOf(1, maxOf(width, height) / MAX_SIDE)
+					// 긴 변이 maxSide의 2배 이상이면 읽는 단계에서 건너뛰며 읽어(subsampling) 메모리를 줄인다.
+					val step = maxOf(1, maxOf(width, height) / maxSide)
 					val param = reader.defaultReadParam.apply { if (step > 1) setSourceSubsampling(step, step, 0, 0) }
 					if (!decodePermits.tryAcquire(acquireTimeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-						throw BusinessException(CompletionErrorCode.PHOTO_PROCESSING_BUSY)
+						throw BusinessException(busyError)
 					}
 					try {
-						return Decoded(fitInto(reader.read(0, param)), format)
+						return Decoded(fitInto(reader.read(0, param), maxSide), format)
 					} finally {
 						decodePermits.release()
 					}
@@ -97,9 +103,9 @@ object PhotoSanitizer {
 		}
 	}
 
-	/** RGB로 바꾸면서(투명은 흰 배경) 긴 변을 MAX_SIDE 이하로 줄인다. */
-	private fun fitInto(src: BufferedImage): BufferedImage {
-		val scale = minOf(1.0, MAX_SIDE.toDouble() / maxOf(src.width, src.height))
+	/** RGB로 바꾸면서(투명은 흰 배경) 긴 변을 maxSide 이하로 줄인다. */
+	private fun fitInto(src: BufferedImage, maxSide: Int): BufferedImage {
+		val scale = minOf(1.0, maxSide.toDouble() / maxOf(src.width, src.height))
 		val w = maxOf(1, (src.width * scale).toInt())
 		val h = maxOf(1, (src.height * scale).toInt())
 		val out = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
