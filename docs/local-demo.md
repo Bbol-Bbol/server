@@ -37,14 +37,14 @@ signup의 `verificationToken`에 `<고정값>:<가입할 이메일>`을 넣는�
 예: `DEV-ONLY-FAKE-verification-token:new1@example.com`
 
 ## 샘플 장소
-종로구 장소 33곳(궁, 북촌, 인사동, 시장, 박물관, 카페 등), 그중 12곳이 뽈뽈 추천(CURATED). `kakao_place_id`는 `SAMPLE-NNN`, URL은 example.com 가짜 값이다. **좌표와 주소는 대략값이라 팀 검토가 필요하다**(인증 반경 판정에 쓰기 전에 확인).
+종로구 장소 33곳(궁, 북촌, 인사동, 시장, 박물관, 카페 등, `V900__seed_places.sql`), 그중 12곳이 뽈뽈 추천(CURATED). 29곳은 2026-12-03 카카오 로컬 API 값으로 주소, 좌표, `kakao_place_id`, 카카오 링크를 맞췄다(이름, 반경, 포인트, 추천 표시는 그대로). 청와대, 윤동주문학관, 샘플 카페 2곳(`스타벅스 종로 일대 매장(샘플)`, `광화문 동네 카페(샘플)`)은 아직 `SAMPLE-NNN`, example.com 가짜 링크, **대략값 좌표라 팀 검토가 필요하다**(인증 반경 판정에 쓰기 전에 확인). 보정 근거는 `scripts/jongno-fix-decisions.json`.
 
 테스트 지역(리허설용, 서비스 지역 아님): 서울 동작구 흑석동(중앙대)·상도동·노량진동 24곳, 그중 6곳이 뽈뽈 추천(지역마다 2곳). `V902__seed_places_dongjak.sql`이고 카카오 수집 결과(`scripts/collect-places.mjs --region dongjak`)의 실제 id, 링크, 좌표를 쓴다. 반경은 기본 100/200, 공원과 캠퍼스 건물 200/300이다. 추천 목록(`GET /places/recommendations`)은 아직 가 보지 않은 곳을 가까운 순으로 주므로 동작구에서는 이 6곳이 먼저 나온다.
 
 ## 에뮬레이터 위치
 경복궁 근처로 맞추려면(경도, 위도 순서):
 ```
-adb emu geo fix 126.9780 37.5796
+adb emu geo fix 126.9769 37.5776
 ```
 
 ## 퀘스트 수락

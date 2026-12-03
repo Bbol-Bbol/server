@@ -1,0 +1,263 @@
+{
+  "description": "12단계 종로 보정 결정(2026-12-03 사용자 승인). node scripts/collect-places.mjs --apply-fix가 이 파일대로 V900의 address, road_address, lat, lng, kakao_place_id, kakao_place_url만 바꾼다. 서울 --sql은 replace의 kakaoPlaceId를 겹침 빼기에 쓴다.",
+  "format": "decisions의 키는 V900의 SAMPLE id. name은 V900 장소 이름(바꾸지 않는다). action replace는 source(picked: 보정 첫 결과, alternatives: 보정 2~5번째 결과, places-seoul: 서울 수집 후보)에서 kakaoPlaceId를 찾아 쓰고, keep은 대략값과 SAMPLE id를 그대로 둔다. note는 근거(보정 상태, 옛 좌표와의 거리).",
+  "collectedDate": "2026-12-03",
+  "inputs": [
+    "scripts/out/jongno-fix.json (--fix-sample, 2026-12-03)",
+    "scripts/out/places-seoul.json (--region seoul, 2026-12-03)"
+  ],
+  "decisions": {
+    "SAMPLE-001": {
+      "name": "경복궁",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "18619553",
+      "kakaoName": "경복궁",
+      "note": "ok, 옛 좌표에서 221m"
+    },
+    "SAMPLE-002": {
+      "name": "창덕궁",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "10771162",
+      "kakaoName": "창덕궁",
+      "note": "ok, 옛 좌표에서 27m"
+    },
+    "SAMPLE-003": {
+      "name": "창경궁",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "11156260",
+      "kakaoName": "창경궁",
+      "note": "ok, 옛 좌표에서 71m"
+    },
+    "SAMPLE-004": {
+      "name": "종묘",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8075129",
+      "kakaoName": "종묘",
+      "note": "ok, 옛 좌표에서 190m"
+    },
+    "SAMPLE-005": {
+      "name": "경희궁",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "10166255",
+      "kakaoName": "경희궁",
+      "note": "ok, 옛 좌표에서 73m"
+    },
+    "SAMPLE-006": {
+      "name": "운현궁",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8465462",
+      "kakaoName": "운현궁",
+      "note": "ok, 옛 좌표에서 236m"
+    },
+    "SAMPLE-007": {
+      "name": "조계사",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "14876832",
+      "kakaoName": "조계사",
+      "note": "ok, 옛 좌표에서 117m"
+    },
+    "SAMPLE-008": {
+      "name": "보신각",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "7899027",
+      "kakaoName": "보신각터",
+      "note": "ok, 옛 좌표에서 141m"
+    },
+    "SAMPLE-009": {
+      "name": "청와대",
+      "action": "keep",
+      "note": "far: 첫 결과 청와대 사랑채(8167380)는 458m이고 다른 장소다. 대략값과 SAMPLE id를 그대로 둔다"
+    },
+    "SAMPLE-010": {
+      "name": "성균관",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "17091814",
+      "kakaoName": "성균관",
+      "note": "ok, 옛 좌표에서 228m"
+    },
+    "SAMPLE-011": {
+      "name": "북촌한옥마을",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "781129546",
+      "kakaoName": "북촌한옥마을",
+      "note": "ok, 옛 좌표에서 185m"
+    },
+    "SAMPLE-012": {
+      "name": "청계천 광화문 구간(청계광장)",
+      "action": "replace",
+      "source": "places-seoul",
+      "kakaoPlaceId": "11512319",
+      "kakaoName": "청계광장",
+      "note": "보정 검색 결과 없음(none). 서울 수집의 청계광장(여행 > 공원 > 도시근린공원)을 쓴다. 옛 좌표에서 약 71m, 주소는 중구지만 그대로 쓴다"
+    },
+    "SAMPLE-013": {
+      "name": "낙산공원",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8253524",
+      "kakaoName": "낙산공원",
+      "note": "ok, 옛 좌표에서 26m"
+    },
+    "SAMPLE-014": {
+      "name": "마로니에공원(대학로)",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "10353868",
+      "kakaoName": "마로니에공원",
+      "note": "ok, 옛 좌표에서 162m"
+    },
+    "SAMPLE-015": {
+      "name": "탑골공원",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8625328",
+      "kakaoName": "탑골공원",
+      "note": "ok, 옛 좌표에서 26m"
+    },
+    "SAMPLE-016": {
+      "name": "광화문광장",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8193961",
+      "kakaoName": "광화문광장",
+      "note": "ok, 옛 좌표에서 23m"
+    },
+    "SAMPLE-017": {
+      "name": "광장시장",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "27383851",
+      "kakaoName": "광장시장",
+      "note": "ok, 옛 좌표에서 58m"
+    },
+    "SAMPLE-018": {
+      "name": "인사동 거리",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8053121",
+      "kakaoName": "인사동거리",
+      "note": "ok, 옛 좌표에서 95m"
+    },
+    "SAMPLE-019": {
+      "name": "쌈지길",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "7984319",
+      "kakaoName": "쌈지길",
+      "note": "ok, 옛 좌표에서 28m"
+    },
+    "SAMPLE-020": {
+      "name": "서촌 세종마을",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "21854570",
+      "kakaoName": "세종마을음식문화거리",
+      "note": "ok, 옛 좌표에서 297m, 표시 name-mismatch"
+    },
+    "SAMPLE-021": {
+      "name": "통인시장",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8128836",
+      "kakaoName": "통인시장",
+      "note": "ok, 옛 좌표에서 57m"
+    },
+    "SAMPLE-022": {
+      "name": "교보문고 광화문점",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8196057",
+      "kakaoName": "교보문고 광화문점",
+      "note": "ok, 옛 좌표에서 83m"
+    },
+    "SAMPLE-023": {
+      "name": "국립현대미술관 서울관",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "17952661",
+      "kakaoName": "국립현대미술관 서울",
+      "note": "ok, 옛 좌표에서 59m"
+    },
+    "SAMPLE-024": {
+      "name": "국립민속박물관",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "8191467",
+      "kakaoName": "국립민속박물관 본관",
+      "note": "ok, 옛 좌표에서 241m"
+    },
+    "SAMPLE-025": {
+      "name": "서울공예박물관",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "1038056172",
+      "kakaoName": "서울공예박물관",
+      "note": "ok, 옛 좌표에서 221m"
+    },
+    "SAMPLE-026": {
+      "name": "서울역사박물관",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "7934135",
+      "kakaoName": "서울역사박물관",
+      "note": "ok, 옛 좌표에서 84m"
+    },
+    "SAMPLE-027": {
+      "name": "윤동주문학관",
+      "action": "keep",
+      "note": "보정 검색 결과 없음(none). 대략값과 SAMPLE id를 그대로 둔다"
+    },
+    "SAMPLE-028": {
+      "name": "정독도서관",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "13028509",
+      "kakaoName": "서울특별시교육청 정독도서관",
+      "note": "ok, 옛 좌표에서 155m"
+    },
+    "SAMPLE-029": {
+      "name": "씨네큐브 광화문",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "15533457",
+      "kakaoName": "씨네큐브 광화문",
+      "note": "ok, 옛 좌표에서 221m"
+    },
+    "SAMPLE-030": {
+      "name": "어니언 안국(한옥 카페)",
+      "action": "replace",
+      "source": "picked",
+      "kakaoPlaceId": "853028118",
+      "kakaoName": "어니언 안국",
+      "note": "ok, 옛 좌표에서 162m"
+    },
+    "SAMPLE-031": {
+      "name": "차마시는뜰(한옥 찻집)",
+      "action": "replace",
+      "source": "alternatives",
+      "kakaoPlaceId": "2047830907",
+      "kakaoName": "차마시는뜰 차뜰",
+      "note": "첫 결과 해온(8082652)은 329m(far)이고 다른 찻집이다. 2번째 결과 차마시는뜰 차뜰(음식점 > 카페 > 전통찻집) 288m를 쓴다"
+    },
+    "SAMPLE-032": {
+      "name": "스타벅스 종로 일대 매장(샘플)",
+      "action": "keep",
+      "note": "보정 검색 결과 없음(none). 대략값과 SAMPLE id를 그대로 둔다"
+    },
+    "SAMPLE-033": {
+      "name": "광화문 동네 카페(샘플)",
+      "action": "keep",
+      "note": "보정 검색 결과 없음(none). 대략값과 SAMPLE id를 그대로 둔다"
+    }
+  }
+}

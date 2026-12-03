@@ -40,7 +40,7 @@ http://localhost:8080/swagger-ui.html 을 엽니다.
 
 `POST /places/1/completions`
 ```json
-{"lat": 37.5796, "lng": 126.9770, "accuracy": 10, "isMockLocation": false}
+{"lat": 37.5776, "lng": 126.9769, "accuracy": 10, "isMockLocation": false}
 ```
 
 201과 함께 300점이 적립됩니다. 같은 요청을 다시 보내면 409 `COMPLETION409`(오늘 이미 인증)입니다.
