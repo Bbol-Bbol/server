@@ -1,0 +1,13 @@
+{
+  "endpoint": "DELETE /user-quests/{userQuestId}/members/me",
+  "case": "error-USERQUEST4041",
+  "httpStatus": 404,
+  "code": "USERQUEST4041",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

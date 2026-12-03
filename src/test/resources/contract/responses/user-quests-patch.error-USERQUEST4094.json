@@ -1,0 +1,13 @@
+{
+  "endpoint": "PATCH /user-quests/{userQuestId}",
+  "case": "error-USERQUEST4094",
+  "httpStatus": 409,
+  "code": "USERQUEST4094",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "endpoint": "DELETE /user-quests/{userQuestId}/members/{userId}",
+  "case": "error-USERQUEST4094",
+  "httpStatus": 409,
+  "code": "USERQUEST4094",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

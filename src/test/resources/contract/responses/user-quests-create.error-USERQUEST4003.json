@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /user-quests",
+  "case": "error-USERQUEST4003",
+  "httpStatus": 400,
+  "code": "USERQUEST4003",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

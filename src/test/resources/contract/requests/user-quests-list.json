@@ -1,0 +1,13 @@
+{
+  "method": "GET",
+  "path": "/user-quests",
+  "auth": true,
+  "query": {
+    "lat": 37.5796,
+    "lng": 126.977,
+    "radius": 3000,
+    "cursor": 9000000000000000000,
+    "size": 20
+  },
+  "requiredQuery": []
+}

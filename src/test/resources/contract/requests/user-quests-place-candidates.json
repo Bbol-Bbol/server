@@ -1,0 +1,11 @@
+{
+  "method": "GET",
+  "path": "/user-quests/place-candidates",
+  "auth": true,
+  "query": {
+    "query": "카페",
+    "lat": 37.5796,
+    "lng": 126.977
+  },
+  "requiredQuery": ["query"]
+}

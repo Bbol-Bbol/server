@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /user-quests/{userQuestId}/reports",
+  "case": "success",
+  "httpStatus": 201,
+  "code": "COMMON201",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

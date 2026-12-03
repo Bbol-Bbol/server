@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/user-quests",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "requiredBody": ["placeName", "lat", "lng", "title", "questDate", "recruitUntil", "capacity"],
+  "body": {
+    "kakaoPlaceId": "FAKE-1001",
+    "placeName": "뽈뽈 테스트 카페 광화문점",
+    "lat": 37.5725,
+    "lng": 126.9765,
+    "title": "광화문 카페 같이 인증",
+    "description": "카페 앞에서 같이 인증해요.",
+    "questDate": "2026-11-11",
+    "recruitUntil": "2026-11-11",
+    "capacity": 4,
+    "showCreatorProfile": true
+  }
+}

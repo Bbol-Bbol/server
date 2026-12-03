@@ -1,0 +1,13 @@
+{
+  "endpoint": "DELETE /user-quests/{userQuestId}",
+  "case": "error-USERQUEST403",
+  "httpStatus": 403,
+  "code": "USERQUEST403",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

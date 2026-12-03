@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/users/me/user-quests",
+  "auth": true,
+  "query": {
+    "role": "CREATED",
+    "active": true,
+    "cursor": 9000000000000000000,
+    "size": 20
+  },
+  "requiredQuery": []
+}

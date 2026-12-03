@@ -1,0 +1,13 @@
+{
+  "endpoint": "DELETE /user-quests/{userQuestId}/members/{userId}",
+  "case": "error-USERQUEST4007",
+  "httpStatus": 400,
+  "code": "USERQUEST4007",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

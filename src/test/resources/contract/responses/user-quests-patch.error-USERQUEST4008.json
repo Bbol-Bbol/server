@@ -1,0 +1,13 @@
+{
+  "endpoint": "PATCH /user-quests/{userQuestId}",
+  "case": "error-USERQUEST4008",
+  "httpStatus": 400,
+  "code": "USERQUEST4008",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}
