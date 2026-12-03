@@ -21,6 +21,8 @@ data class MeResponse(
 	val loginType: String,
 	val onboardingCompleted: Boolean,
 	val createdAt: LocalDateTime?,
+	/** 프로필 색(`#RRGGBB`). 아직 고르지 않았으면 null이고 앱이 기본색으로 그린다. */
+	val profileColor: String?,
 ) {
 	companion object {
 		fun from(user: User) = MeResponse(
@@ -30,6 +32,7 @@ data class MeResponse(
 			loginType = user.loginType.name,
 			onboardingCompleted = user.onboardingCompleted,
 			createdAt = user.createdAt?.truncatedTo(ChronoUnit.SECONDS),
+			profileColor = user.profileColor,
 		)
 	}
 }

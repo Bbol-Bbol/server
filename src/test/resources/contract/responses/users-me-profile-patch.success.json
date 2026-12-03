@@ -1,0 +1,14 @@
+{
+  "endpoint": "PATCH /users/me/profile",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.profileColor": "string",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

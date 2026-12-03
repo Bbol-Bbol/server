@@ -58,7 +58,7 @@ class SwaggerConfig {
 		/** 화면에 나오는 API 묶음의 순서와 설명 */
 		private val TAGS = listOf(
 			ApiTags.AUTH to "가입, 로그인(이메일·카카오), 토큰 재발급, 로그아웃, 이메일 인증, 비밀번호 재설정, 중복 확인",
-			ApiTags.USER to "내 정보, 닉네임 변경, 온보딩, 회원 탈퇴",
+			ApiTags.USER to "내 정보, 닉네임 변경, 프로필, 온보딩, 회원 탈퇴",
 			ApiTags.PLACE to "장소 카테고리, 주변 장소, 장소 상세, 추천 장소",
 			ApiTags.QUEST to "퀘스트 수락, 포기, 진행 중인 퀘스트 목록",
 			ApiTags.COMPLETION to "도착 인증과 포인트 적립, 인증 사진, 활동 일지",

@@ -180,6 +180,7 @@ class ContractGoldenTest {
 		val login = ContractSupport.request("auth-login")
 		val me = ContractSupport.request("users-me")
 		val patch = ContractSupport.request("users-me-patch")
+		val profile = ContractSupport.request("users-me-profile-patch")
 		val email = ContractSupport.request("auth-email-availability")
 		val nick = ContractSupport.request("auth-nickname-availability")
 		val cats = ContractSupport.request("place-categories")
@@ -238,7 +239,19 @@ class ContractGoldenTest {
 			nullUserId = u.id!!
 			nullToken = jwt.createAccessToken(nullUserId)
 			val b = send(me, nullToken)
-			golden(me, "success", 200, "COMMON200", a, b)
+			// 프로필 색을 고른 뒤: profileColor에 값이 있는 표본(a는 고르기 전이라 null)
+			val colored = send(profile, token)
+			check(colored.status == 200) { "프로필 색 준비 실패: ${colored.status} ${colored.body}" }
+			val c = send(me, token)
+			golden(me, "success", 200, "COMMON200", a, b, c)
+		}
+
+		step("users-me-profile-patch") {
+			golden(profile, "success", 200, "COMMON200", send(profile, token))
+			golden(
+				profile, "error-COMMON400", 400, "COMMON400",
+				send(profile, token, "{}"), send(profile, token, setBody(profile.bodyJson()!!, "profileColor", "red")),
+			)
 		}
 
 		step("users-me-onboarding") {

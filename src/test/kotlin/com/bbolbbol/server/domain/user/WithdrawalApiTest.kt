@@ -32,7 +32,7 @@ class WithdrawalApiTest : AuthFlowTest() {
 	fun clearRecorder() = recorder.userIds.clear()
 
 	@Test
-	@DisplayName("탈퇴 성공: 200, 명세 문구, data null. 행은 남고 개인정보(이메일, 닉네임, 비밀번호, 카카오 ID, 연령대, 성별)는 지워지며 withdrawn_at은 Clock 시각")
+	@DisplayName("탈퇴 성공: 200, 명세 문구, data null. 행은 남고 개인정보(이메일, 닉네임, 비밀번호, 카카오 ID, 연령대, 성별)와 프로필 색은 지워지며 withdrawn_at은 Clock 시각")
 	fun withdrawErasesPersonalData() {
 		val s = registerEmailUser("bye@example.com", "탈퇴맨")
 		patchJson(
@@ -41,6 +41,8 @@ class WithdrawalApiTest : AuthFlowTest() {
 			s.bearer,
 		).andExpect(status().isOk)
 		assertThat(count("SELECT COUNT(*) FROM user_interests")).isEqualTo(2)
+		patchJson("/users/me/profile", mapOf("profileColor" to "#DCEAFF"), s.bearer).andExpect(status().isOk)
+		assertThat(jdbc.queryForObject("SELECT profile_color FROM users WHERE id = ?", String::class.java, s.userId)).isEqualTo("#DCEAFF")
 
 		deleteAuth("/users/me", s.bearer)
 			.andExpect(status().isOk)
@@ -50,11 +52,11 @@ class WithdrawalApiTest : AuthFlowTest() {
 			.andExpect(jsonPath("$.data").value(nullValue()))
 
 		val row = jdbc.queryForMap(
-			"SELECT email, nickname, password_hash, kakao_id, age_group, gender, status, withdrawn_at, onboarding_completed FROM users WHERE id = ?",
+			"SELECT email, nickname, password_hash, kakao_id, age_group, gender, profile_color, status, withdrawn_at, onboarding_completed FROM users WHERE id = ?",
 			s.userId,
 		)
 		assertThat(row["status"]).isEqualTo("WITHDRAWN")
-		for (erased in listOf("email", "nickname", "password_hash", "kakao_id", "age_group", "gender")) {
+		for (erased in listOf("email", "nickname", "password_hash", "kakao_id", "age_group", "gender", "profile_color")) {
 			assertThat(row[erased]).`as`(erased).isNull()
 		}
 		assertThat(row["withdrawn_at"].toString().replace(' ', 'T')).startsWith("2026-11-10T12:00:00")
