@@ -4,6 +4,7 @@ import com.bbolbbol.server.domain.place.entity.HotType
 import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
+import com.bbolbbol.server.domain.place.service.RecommendationProperties
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.security.jwt.JwtProvider
 import com.bbolbbol.server.support.AllUsersActiveConfig
@@ -43,6 +44,7 @@ class PlaceRecommendationApiIntegrationTest {
 	@Autowired lateinit var jdbc: JdbcTemplate
 	@Autowired lateinit var userService: UserService
 	@Autowired lateinit var em: EntityManager
+	@Autowired lateinit var recommendationProperties: RecommendationProperties
 	private lateinit var fx: DbFixture
 
 	private val lat = 37.5759
@@ -127,6 +129,19 @@ class PlaceRecommendationApiIntegrationTest {
 		assertEquals(100L, first.get("distance").asLong())
 		assertTrue(first.get("reason").asString().isNotBlank())
 		assertEquals(listOf("CURATED" to "뽈뽈 추천"), first.get("badges").toList().map { it.get("type").asString() to it.get("label").asString() })
+	}
+
+	@Test
+	@DisplayName("반경: application.yml 기본값 2km/3km, 2km 안에서 채우면 2km 밖은 안 나오고 못 채우면 3km 안까지, 3km 밖은 끝까지 안 나온다")
+	fun radius() {
+		assertEquals(RecommendationProperties(radiusM = 2000, fallbackRadiusM = 3000), recommendationProperties)
+		save("CAFE", "2.5km추천", 0.0225, HotType.CURATED)
+		save("CAFE", "3.5km추천", 0.0315, HotType.CURATED)
+		fun mine(size: Int) = authed("$url&size=$size").curated().map { it.get("name").asString() }.filter { it.endsWith("추천") }
+		// 2km 안 뽈뽈 추천이 3곳(0.1km, 0.5km, 1.5km)이라 size 3은 2km 안에서 채운다
+		assertEquals(listOf("가까운추천", "중간추천", "멀리추천"), mine(3))
+		// size 10은 2km 안에서 못 채워 3km 안까지 본다(거리순 그대로). 3.5km는 빠진다.
+		assertEquals(listOf("가까운추천", "중간추천", "멀리추천", "2.5km추천"), mine(10))
 	}
 
 	@Test
