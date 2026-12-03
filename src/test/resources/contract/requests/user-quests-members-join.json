@@ -1,0 +1,7 @@
+{
+  "method": "POST",
+  "path": "/user-quests/{userQuestId}/members",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

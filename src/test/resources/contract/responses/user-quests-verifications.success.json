@@ -1,0 +1,18 @@
+{
+  "endpoint": "POST /user-quests/{userQuestId}/verifications",
+  "case": "success",
+  "httpStatus": 201,
+  "code": "COMMON201",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.earnedPoint": "integer",
+    "$.data.remainingCount": "integer",
+    "$.data.succeeded": "boolean",
+    "$.data.totalPoint": "integer",
+    "$.data.verifiedAt": "datetime",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

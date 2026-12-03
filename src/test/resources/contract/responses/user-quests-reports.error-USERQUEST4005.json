@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /user-quests/{userQuestId}/reports",
+  "case": "error-USERQUEST4005",
+  "httpStatus": 400,
+  "code": "USERQUEST4005",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

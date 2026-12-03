@@ -1,0 +1,24 @@
+{
+  "endpoint": "GET /user-quests/place-candidates",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.candidates": "array",
+    "$.data.candidates[]": "object",
+    "$.data.candidates[].address": "string",
+    "$.data.candidates[].category": "string|null",
+    "$.data.candidates[].distance": "integer|null",
+    "$.data.candidates[].kakaoCategory": "string",
+    "$.data.candidates[].kakaoPlaceId": "string",
+    "$.data.candidates[].lat": "decimal",
+    "$.data.candidates[].lng": "decimal",
+    "$.data.candidates[].name": "string",
+    "$.data.candidates[].placeId": "integer|null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

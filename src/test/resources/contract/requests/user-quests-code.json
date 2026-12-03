@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/user-quests/codes/{shareCode}",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

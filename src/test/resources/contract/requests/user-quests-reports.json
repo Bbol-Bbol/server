@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/user-quests/{userQuestId}/reports",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "body": {
+    "reason": "SPAM"
+  }
+}

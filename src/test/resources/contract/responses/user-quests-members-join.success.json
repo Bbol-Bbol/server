@@ -1,0 +1,16 @@
+{
+  "endpoint": "POST /user-quests/{userQuestId}/members",
+  "case": "success",
+  "httpStatus": 201,
+  "code": "COMMON201",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.capacity": "integer",
+    "$.data.memberCount": "integer",
+    "$.data.userQuestId": "integer",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

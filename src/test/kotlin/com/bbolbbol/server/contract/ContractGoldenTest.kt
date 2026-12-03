@@ -7,6 +7,7 @@ import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import com.bbolbbol.server.domain.user.service.UserService
+import com.bbolbbol.server.domain.userquest.UserQuestTestBase
 import com.bbolbbol.server.global.security.jwt.JwtProvider
 import com.bbolbbol.server.support.AcceptingVerifierConfig
 import com.bbolbbol.server.support.ImageTestSupport
@@ -69,6 +70,7 @@ class ContractGoldenTest {
 	private var cafeId = 0L
 	private var dormantId = 0L
 	private var otherNickname = "계약타인"
+	private var otherUserId = 0L
 	private var otherCompletionId = 0L
 
 	@BeforeEach
@@ -77,6 +79,7 @@ class ContractGoldenTest {
 		verifier.consumed.clear()
 		cleanUp()
 		val other = userService.createEmailUser("contract-other@example.com", "x", otherNickname)
+		otherUserId = other.id!!
 		// 도착 인증은 온보딩 완료자만 가능하다(COMPLETION4031). 계약 테스트 사용자는 지원되는 경로로 온보딩을 마친다.
 		val otherBearer = "Bearer " + jwt.createAccessToken(other.id!!)
 		val onb = mvc.perform(
@@ -112,14 +115,14 @@ class ContractGoldenTest {
 		jdbc.update("DELETE FROM users WHERE email LIKE 'contract-%' OR nickname LIKE '계약%' OR nickname LIKE '새이름%'")
 	}
 
-	private fun newPlace(code: String, name: String, road: String?, phone: String?, radius: Int, dLat: Double, hot: HotType?): Long {
+	private fun newPlace(code: String, name: String, road: String?, phone: String?, radius: Int, dLat: Double, hot: HotType?, kakaoId: String? = null): Long {
 		val c = categories.findAll().first { it.code == code }
 		val n = seq.incrementAndGet()
 		val p = places.saveAndFlush(
 			Place(
 				category = c, name = name, address = "서울 종로구 $name 1", roadAddress = road, phone = phone,
 				lat = baseLat + dLat, lng = baseLng, radiusM = radius, notifyRadiusM = radius + 100, rewardPoint = null,
-				kakaoPlaceId = "contract-$n", kakaoPlaceUrl = "https://example.com/contract-$n",
+				kakaoPlaceId = kakaoId ?: "contract-$n", kakaoPlaceUrl = "https://example.com/contract-$n",
 				hotType = hot, active = true,
 			),
 		)
@@ -194,6 +197,14 @@ class ContractGoldenTest {
 		return mapper.writeValueAsString(n)
 	}
 
+	/** 본문에서 키를 빼고([remove]) 값을 바꾸거나 넣는다([set]). */
+	private fun editBody(body: String, remove: List<String> = emptyList(), set: Map<String, Any?> = emptyMap()): String {
+		val n = mapper.readTree(body) as ObjectNode
+		remove.forEach { n.remove(it) }
+		for ((key, value) in set) n.set(key, mapper.valueToTree<JsonNode>(value))
+		return mapper.writeValueAsString(n)
+	}
+
 	/** 표본들의 상태/코드가 기대와 같은지 확인하고, 합친 shape를 골든과 비교한다. */
 	private fun golden(endpoint: String, id: String, case: String, status: Int, code: String, vararg samples: Res) {
 		for (s in samples) {
@@ -243,6 +254,19 @@ class ContractGoldenTest {
 		val rankUsers = ContractSupport.request("rankings-users")
 		val rankPlaces = ContractSupport.request("rankings-places")
 		val rankStreaks = ContractSupport.request("rankings-streaks")
+		val candidates = ContractSupport.request("user-quests-place-candidates")
+		val uqCreate = ContractSupport.request("user-quests-create")
+		val uqList = ContractSupport.request("user-quests-list")
+		val uqDetail = ContractSupport.request("user-quests-detail")
+		val uqCode = ContractSupport.request("user-quests-code")
+		val uqPatch = ContractSupport.request("user-quests-patch")
+		val uqDelete = ContractSupport.request("user-quests-delete")
+		val uqJoin = ContractSupport.request("user-quests-members-join")
+		val uqLeave = ContractSupport.request("user-quests-members-me-delete")
+		val uqKick = ContractSupport.request("user-quests-members-kick")
+		val uqVerify = ContractSupport.request("user-quests-verifications")
+		val uqReport = ContractSupport.request("user-quests-reports")
+		val uqMine = ContractSupport.request("users-me-user-quests")
 
 		var token = ""
 		var nullUserId = 0L
@@ -250,6 +274,16 @@ class ContractGoldenTest {
 		var firstCompletionId = 0L
 		var revisitCompletionId = 0L
 		var cafeCompletionId = 0L
+		var linkedPlaceId = 0L // 카카오 장소 id가 18619553인 뽈뽈 장소(장소 검색 결과의 placeId 표본)
+		var mainUserId = 0L
+		var otherToken = ""
+		var thirdUserId = 0L
+		var thirdToken = ""
+		var q1 = 0L
+		var q1Code = ""
+		var q2 = 0L
+		var q2Code = ""
+		var q3 = 0L
 
 		step("auth-signup") {
 			val ok = send(signup, null)
@@ -475,9 +509,210 @@ class ContractGoldenTest {
 			golden(rankStreaks, "error-COMMON400", 400, "COMMON400", send(rankStreaks, token, query = mapOf("size" to "0")))
 		}
 
+		// ---- 사용자 퀘스트(만들기, 같이 인증). 시계는 11/11 12:00(오늘)에 멈춰 있다. token의 사용자가 만든 사람이고 계약타인, 계약셋째가 참여한다.
+		//   세 퀘스트 모두 오늘(11/11) 수행하고 오늘 모집이 끝난다(오늘까지 참여할 수 있고 오늘 인증할 수 있다)
+		//   Q1 카페(카카오 새 장소, 정원 4): 참여, 취소, 인증, 내보내기, 신고
+		//   Q2 뽈뽈 장소(정원 2, 만든 사람 정보 끔): 둘이 인증해 성공(두 번째 인증에서 성공)
+		//   Q3 편의점(카카오 새 장소, 카테고리 없음, 정원 3): 수정, 모집 끝남, 수행일 지남, 삭제
+		//   CONTR1(insertUserQuestBonus가 넣은 퀘스트, 만든 사람 혼자): 모집 실패
+		// 에러 표본이 이 흐름의 상태(성공, 모집 끝남, 수행일 지남)에 기대므로 순서를 바꾸지 않는다.
+
+		val missing = 999_999_999L
+		fun uq(id: Long, vararg more: Pair<String, Any>): Map<String, Any> = mapOf<String, Any>("userQuestId" to id) + more
+		fun placeBody(placeId: Long, vararg set: Pair<String, Any?>): String =
+			editBody(uqCreate.bodyJson()!!, remove = listOf("kakaoPlaceId", "placeName", "lat", "lng"), set = mapOf("placeId" to placeId) + set)
+		fun verifyBody(vararg set: Pair<String, Any?>): String = editBody(uqVerify.bodyJson()!!, set = mapOf(*set))
+		fun joined(bearer: String, id: Long): Res =
+			send(uqJoin, bearer, vars = uq(id)).also { check(it.status == 201) { "참여 준비 실패: HTTP ${it.status} ${it.body}" } }
+
+		step("user-quests-place-candidates") {
+			// 이미 뽈뽈에 있는 장소(같은 카카오 장소 id)는 placeId가 채워진다
+			linkedPlaceId = newPlace("HERITAGE", "계약경복궁", null, null, 300, 0.0, null, kakaoId = "18619553")
+			val cafes = send(candidates, token) // 좌표를 보냄: distance가 채워진다
+			val noCategory = send(candidates, token, query = mapOf("query" to "편의점")) // 좌표 없음: distance null, 카테고리 없음: category null
+			val linked = send(candidates, token, query = candidates.query() + ("query" to "경복궁"))
+			golden(candidates, "success", 200, "COMMON200", cafes, noCategory, linked)
+			golden(candidates, "error-COMMON400", 400, "COMMON400", send(candidates, token, query = candidates.query() - "query"))
+			golden(candidates, "error-KAKAO502", 502, "KAKAO502", send(candidates, token, query = mapOf("query" to "DEV-KAKAO-DOWN")))
+		}
+
+		step("user-quests-create") {
+			mainUserId = jwt.getUserIdFromAccessToken(token)!!
+			otherToken = jwt.createAccessToken(otherUserId)
+			thirdUserId = userService.createEmailUser("contract-third@example.com", "x", "계약셋째").id!!
+			thirdToken = jwt.createAccessToken(thirdUserId)
+			val base = uqCreate.bodyJson()!!
+			// 입력, 금칙어, 장소 오류는 하루 만들기 한도(3개)를 쓰지 않는다
+			golden(uqCreate, "error-COMMON400", 400, "COMMON400", send(uqCreate, token, uqCreate.bodyWithout("title")))
+			golden(uqCreate, "error-USERQUEST4002", 400, "USERQUEST4002", send(uqCreate, token, setBody(base, "title", "${UserQuestTestBase.PROFANITY} 모집")))
+			golden(uqCreate, "error-PLACE404", 404, "PLACE404", send(uqCreate, token, placeBody(missing)))
+			val abroad = editBody(base, set = mapOf("kakaoPlaceId" to "FAKE-1004", "placeName" to "해운대 해수욕장", "lat" to 35.1587, "lng" to 129.1604))
+			golden(uqCreate, "error-USERQUEST4003", 400, "USERQUEST4003", send(uqCreate, token, abroad))
+			golden(uqCreate, "error-KAKAO502", 502, "KAKAO502", send(uqCreate, token, setBody(base, "placeName", "DEV-KAKAO-DOWN")))
+			// 성공 표본: 카카오 새 장소(카테고리 있음), 뽈뽈 장소(만든 사람 정보 끔, 설명 빈 문자열), 카카오 새 장소(카테고리 없음)
+			val first = send(uqCreate, token)
+			val second = send(uqCreate, token, placeBody(linkedPlaceId, "capacity" to 2, "showCreatorProfile" to false, "description" to ""))
+			val convenience = editBody(
+				base,
+				set = mapOf("kakaoPlaceId" to "FAKE-1002", "placeName" to "뽈뽈 편의점 종각점", "lat" to 37.5702, "lng" to 126.9830, "capacity" to 3, "title" to "종각 편의점 간식 인증"),
+			)
+			val third = send(uqCreate, token, convenience)
+			golden(uqCreate, "success", 201, "COMMON201", first, second, third)
+			golden(uqCreate, "error-USERQUEST429", 429, "USERQUEST429", send(uqCreate, token))
+			q1 = first.data("userQuestId").asLong()
+			q1Code = first.data("shareCode").asString()
+			q2 = second.data("userQuestId").asLong()
+			q2Code = second.data("shareCode").asString()
+			q3 = third.data("userQuestId").asLong()
+		}
+
+		step("user-quests-rate-limit") {
+			// 카카오 호출 제한(사용자별 1분 창, 시계가 멈춰 있어 창이 끝나지 않는다): 다른 흐름의 횟수와 섞이지 않게 새 사용자로 센다
+			val limited = jwt.createAccessToken(userService.createEmailUser("contract-rate@example.com", "x", "계약제한").id!!)
+			repeat(30) { check(send(candidates, limited).status == 200) { "장소 검색 준비 실패" } }
+			golden(candidates, "error-USERQUEST4291", 429, "USERQUEST4291", send(candidates, limited))
+			val abroad = editBody(uqCreate.bodyJson()!!, set = mapOf("kakaoPlaceId" to "FAKE-1004", "placeName" to "해운대 해수욕장", "lat" to 35.1587, "lng" to 129.1604))
+			repeat(10) { check(send(uqCreate, limited, abroad).status == 400) { "카카오 장소 확인 준비 실패" } }
+			golden(uqCreate, "error-USERQUEST4291", 429, "USERQUEST4291", send(uqCreate, limited))
+		}
+
+		step("user-quests-list") {
+			val all = send(uqList, token)
+			val page = send(uqList, token, query = mapOf("size" to "1")) // 좌표 없음(distance null)이고 다음 쪽이 있다(nextCursor)
+			val viewer = send(uqList, otherToken)
+			golden(uqList, "success", 200, "COMMON200", all, page, viewer)
+			golden(uqList, "error-COMMON400", 400, "COMMON400", send(uqList, token, query = uqList.query() + ("size" to "0")))
+			val created = send(uqMine, token) // 진행 중 목록(active=true, 홈이 쓴다)
+			val createdAll = send(uqMine, token, query = uqMine.query() - "active") // active를 보내지 않으면 끝난 것까지 모두
+			val createdPage = send(uqMine, token, query = mapOf("size" to "1"))
+			val none = send(uqMine, otherToken) // 만든 퀘스트가 없는 사용자: items가 빈 배열
+			golden(uqMine, "success", 200, "COMMON200", created, createdAll, createdPage, none)
+			golden(uqMine, "error-COMMON400", 400, "COMMON400", send(uqMine, token, query = uqMine.query() + ("size" to "0")))
+		}
+
+		step("user-quests-members-join") {
+			golden(uqJoin, "success", 201, "COMMON201", joined(otherToken, q1), joined(otherToken, q2))
+			golden(uqJoin, "error-USERQUEST4091", 409, "USERQUEST4091", send(uqJoin, otherToken, vars = uq(q1)))
+			golden(uqJoin, "error-USERQUEST4092", 409, "USERQUEST4092", send(uqJoin, thirdToken, vars = uq(q2))) // Q2는 정원 2가 찼다
+			golden(uqJoin, "error-USERQUEST404", 404, "USERQUEST404", send(uqJoin, otherToken, vars = uq(missing)))
+			// 참여 취소: 인증하기 전에는 취소할 수 있고 다시 참여할 수 있다
+			golden(uqLeave, "success", 200, "COMMON200", send(uqLeave, otherToken, vars = uq(q1)))
+			golden(uqLeave, "error-USERQUEST4041", 404, "USERQUEST4041", send(uqLeave, otherToken, vars = uq(q1)))
+			golden(uqLeave, "error-USERQUEST4005", 400, "USERQUEST4005", send(uqLeave, token, vars = uq(q1)))
+			golden(uqLeave, "error-USERQUEST404", 404, "USERQUEST404", send(uqLeave, token, vars = uq(missing)))
+			joined(otherToken, q1)
+			joined(thirdToken, q1)
+		}
+
+		step("user-quests-verifications") {
+			val atQ1 = verifyBody("lat" to 37.5725, "lng" to 126.9765) // Q1(광화문 카페) 위치. 기본 본문은 Q2(뽈뽈 장소) 위치다
+			val partial = send(uqVerify, otherToken, atQ1, vars = uq(q1)) // Q1의 첫 인증: 아직 성공하지 않는다(remainingCount 1)
+			val firstOfTwo = send(uqVerify, token, vars = uq(q2))
+			val second = send(uqVerify, otherToken, vars = uq(q2)) // 두 번째 인증이면 성공(succeeded true, 100점)
+			check(second.data("succeeded").asBoolean()) { "두 번째 인증으로 성공해야 한다: ${second.body}" }
+			golden(uqVerify, "success", 201, "COMMON201", partial, firstOfTwo, second)
+			golden(uqVerify, "error-USERQUEST4093", 409, "USERQUEST4093", send(uqVerify, otherToken, atQ1, vars = uq(q1)))
+			golden(uqVerify, "error-USERQUEST4041", 404, "USERQUEST4041", send(uqVerify, thirdToken, vars = uq(q2))) // 참여자가 아니다
+			golden(uqVerify, "error-USERQUEST404", 404, "USERQUEST404", send(uqVerify, token, vars = uq(missing)))
+			golden(
+				uqVerify, "error-COMPLETION4003", 400, "COMPLETION4003",
+				send(uqVerify, token, verifyBody("lat" to 37.5725, "lng" to 126.9765, "isMockLocation" to true), vars = uq(q1)),
+			)
+			golden(
+				uqVerify, "error-COMPLETION4002", 400, "COMPLETION4002",
+				send(uqVerify, token, verifyBody("lat" to 37.5725, "lng" to 126.9765, "accuracy" to 1000.0), vars = uq(q1)),
+			)
+			golden(uqVerify, "error-COMPLETION4001", 400, "COMPLETION4001", send(uqVerify, token, verifyBody("lat" to 37.5825, "lng" to 126.9765), vars = uq(q1)))
+			golden(uqVerify, "error-COMMON400", 400, "COMMON400", send(uqVerify, token, uqVerify.bodyWithout("accuracy"), vars = uq(q1)))
+		}
+
+		step("user-quests-members-kick") {
+			golden(uqKick, "error-USERQUEST403", 403, "USERQUEST403", send(uqKick, otherToken, vars = uq(q1, "userId" to thirdUserId)))
+			golden(uqKick, "success", 200, "COMMON200", send(uqKick, token, vars = uq(q1, "userId" to thirdUserId)))
+			golden(uqKick, "error-USERQUEST4041", 404, "USERQUEST4041", send(uqKick, token, vars = uq(q1, "userId" to thirdUserId)))
+			golden(uqKick, "error-USERQUEST4005", 400, "USERQUEST4005", send(uqKick, token, vars = uq(q1, "userId" to mainUserId)))
+			golden(uqKick, "error-USERQUEST4006", 400, "USERQUEST4006", send(uqKick, token, vars = uq(q1, "userId" to otherUserId))) // 이미 인증한 참여자
+			golden(uqKick, "error-USERQUEST404", 404, "USERQUEST404", send(uqKick, token, vars = uq(missing, "userId" to thirdUserId)))
+			golden(uqLeave, "error-USERQUEST4006", 400, "USERQUEST4006", send(uqLeave, otherToken, vars = uq(q1))) // 인증한 뒤에는 취소할 수 없다
+		}
+
+		step("user-quests-patch") {
+			joined(otherToken, q3)
+			joined(thirdToken, q3)
+			val body = uqPatch.bodyJson()!!
+			golden(uqPatch, "error-USERQUEST403", 403, "USERQUEST403", send(uqPatch, otherToken, vars = uq(q3)))
+			golden(uqPatch, "error-USERQUEST404", 404, "USERQUEST404", send(uqPatch, token, vars = uq(missing)))
+			golden(uqPatch, "error-COMMON400", 400, "COMMON400", send(uqPatch, token, "{}", vars = uq(q3)))
+			golden(uqPatch, "error-USERQUEST4002", 400, "USERQUEST4002", send(uqPatch, token, setBody(body, "title", "${UserQuestTestBase.PROFANITY} 모집"), vars = uq(q3)))
+			golden(uqPatch, "error-USERQUEST4004", 400, "USERQUEST4004", send(uqPatch, token, setBody(body, "capacity", 2), vars = uq(q3))) // 참여자 3명보다 적게는 못 줄인다
+			golden(uqPatch, "error-USERQUEST4094", 409, "USERQUEST4094", send(uqPatch, token, vars = uq(q2))) // Q2는 성공해서 끝났다
+			val patchedCafe = send(uqPatch, token, editBody(body, set = mapOf("showCreatorProfile" to true)), vars = uq(q1)) // 카테고리가 있는 장소, 만든 사람 정보를 켠 채로
+			val patchedStore = send(uqPatch, token, vars = uq(q3)) // 카테고리가 없는 장소, 만든 사람 정보를 끔
+			golden(uqPatch, "success", 200, "COMMON200", patchedCafe, patchedStore)
+		}
+
+		step("user-quests-reports") {
+			golden(uqReport, "success", 201, "COMMON201", send(uqReport, otherToken, vars = uq(q1)))
+			golden(uqReport, "error-USERQUEST4095", 409, "USERQUEST4095", send(uqReport, otherToken, vars = uq(q1)))
+			golden(uqReport, "error-USERQUEST4005", 400, "USERQUEST4005", send(uqReport, token, vars = uq(q1))) // 만든 사람은 자기 퀘스트를 신고할 수 없다
+			golden(uqReport, "error-USERQUEST404", 404, "USERQUEST404", send(uqReport, otherToken, vars = uq(missing)))
+			golden(uqReport, "error-COMMON400", 400, "COMMON400", send(uqReport, otherToken, "{}", vars = uq(q1)))
+		}
+
+		step("user-quests-detail") {
+			val byCreator = send(uqDetail, token, vars = uq(q1)) // 만든 사람이 봄: members[].userId가 모두 채워진다
+			val byMember = send(uqDetail, otherToken, vars = uq(q1)) // 참여자가 봄: 내 줄만 userId가 있다
+			val succeeded = send(uqDetail, otherToken, vars = uq(q2)) // 성공한 퀘스트(succeededAt 있음), 만든 사람 정보를 꺼서 연령대와 성별이 null
+			val uncategorized = send(uqDetail, token, vars = uq(q3)) // 카테고리가 없는 장소(category null)
+			val byOutsider = send(uqDetail, thirdToken, vars = uq(q1)) // 참여하지 않은 사람: 진행 중인 퀘스트는 보이지만 members는 빈 배열
+			golden(uqDetail, "success", 200, "COMMON200", byCreator, byMember, succeeded, uncategorized, byOutsider)
+			// 성공했거나 끝났거나 모집에 실패한 퀘스트는 참여자에게만 보인다: 참여하지 않은 사람은 404
+			golden(uqDetail, "error-USERQUEST404", 404, "USERQUEST404", send(uqDetail, thirdToken, vars = uq(q2)))
+			val byCode = send(uqCode, token, vars = mapOf("shareCode" to q1Code))
+			val lowerCase = send(uqCode, otherToken, vars = mapOf("shareCode" to q2Code.lowercase())) // 대소문자를 구분하지 않는다
+			golden(uqCode, "success", 200, "COMMON200", byCode, lowerCase)
+			golden(
+				uqCode, "error-USERQUEST404", 404, "USERQUEST404",
+				send(uqCode, token, vars = mapOf("shareCode" to "ZZZZZZ")), send(uqCode, thirdToken, vars = mapOf("shareCode" to q2Code)),
+			)
+		}
+
+		step("user-quests-terminal-states") {
+			// Q2는 성공해서 끝났다: 참여, 취소, 내보내기는 USERQUEST4094
+			golden(uqJoin, "error-USERQUEST4094", 409, "USERQUEST4094", send(uqJoin, thirdToken, vars = uq(q2)))
+			golden(uqLeave, "error-USERQUEST4094", 409, "USERQUEST4094", send(uqLeave, otherToken, vars = uq(q2)))
+			golden(uqKick, "error-USERQUEST4094", 409, "USERQUEST4094", send(uqKick, token, vars = uq(q2, "userId" to otherUserId)))
+			// 시계를 옮기면 토큰이 모두 만료되므로 날짜는 DB 값을 바꿔 만든다.
+			// Q3의 모집 마감을 어제로 옮긴다(수행일은 오늘, 참여자 3명이라 모집 실패는 아니다): 참여, 취소, 내보내기, 마감일 수정은 USERQUEST4007
+			check(jdbc.update("UPDATE user_quests SET recruit_until = '2026-11-10' WHERE id = ?", q3) == 1)
+			val joinClosed = send(uqJoin, jwt.createAccessToken(userService.createEmailUser("contract-fourth@example.com", "x", "계약넷째").id!!), vars = uq(q3))
+			val leaveClosed = send(uqLeave, otherToken, vars = uq(q3))
+			val kickClosed = send(uqKick, token, vars = uq(q3, "userId" to thirdUserId))
+			golden(uqPatch, "error-USERQUEST4007", 400, "USERQUEST4007", send(uqPatch, token, vars = uq(q3))) // 마감일을 보내면 막힌다
+			// 모집 실패: CONTR1(만든 사람 혼자)의 모집 마감을 어제로 옮긴다. 인증과 수정은 USERQUEST4008
+			val contr1 = jdbc.queryForObject("SELECT id FROM user_quests WHERE share_code = 'CONTR1'", Long::class.java)!!
+			check(jdbc.update("UPDATE user_quests SET recruit_until = '2026-11-10' WHERE id = ?", contr1) == 1)
+			golden(uqVerify, "error-USERQUEST4008", 400, "USERQUEST4008", send(uqVerify, token, vars = uq(contr1)))
+			val patchFailed = send(uqPatch, token, vars = uq(contr1))
+			// Q3의 수행일을 어제로 옮긴다(수행일 지남): 인증은 USERQUEST4001, 수정은 USERQUEST4008, 참여와 취소와 내보내기는 USERQUEST4007
+			check(jdbc.update("UPDATE user_quests SET quest_date = '2026-11-10', recruit_until = '2026-11-09' WHERE id = ?", q3) == 1)
+			golden(uqVerify, "error-USERQUEST4001", 400, "USERQUEST4001", send(uqVerify, token, vars = uq(q3)))
+			golden(uqPatch, "error-USERQUEST4008", 400, "USERQUEST4008", patchFailed, send(uqPatch, token, vars = uq(q3)))
+			golden(uqJoin, "error-USERQUEST4007", 400, "USERQUEST4007", joinClosed, send(uqJoin, jwt.createAccessToken(userService.createEmailUser("contract-fifth@example.com", "x", "계약다섯째").id!!), vars = uq(q3)))
+			golden(uqLeave, "error-USERQUEST4007", 400, "USERQUEST4007", leaveClosed, send(uqLeave, otherToken, vars = uq(q3)))
+			golden(uqKick, "error-USERQUEST4007", 400, "USERQUEST4007", kickClosed, send(uqKick, token, vars = uq(q3, "userId" to thirdUserId)))
+		}
+
+		step("user-quests-delete") {
+			golden(uqDelete, "error-USERQUEST403", 403, "USERQUEST403", send(uqDelete, otherToken, vars = uq(q1)))
+			golden(uqDelete, "success", 200, "COMMON200", send(uqDelete, token, vars = uq(q3))) // 수행일이 지난 퀘스트도 삭제할 수 있다
+			golden(uqDelete, "error-USERQUEST404", 404, "USERQUEST404", send(uqDelete, token, vars = uq(q3)), send(uqDelete, token, vars = uq(missing)))
+			golden(uqDetail, "error-USERQUEST404", 404, "USERQUEST404", send(uqDetail, token, vars = uq(missing)), send(uqDetail, token, vars = uq(q3))) // 삭제한 퀘스트도 404
+		}
+
 		step("AUTH401: 토큰 없이 인증 엔드포인트 호출") {
 			val samples = ContractSupport.requestIds().filter { it !in ContractSupport.authFlowIds }.map { ContractSupport.request(it) }.filter { it.auth }.map { spec ->
-				val r = send(spec, null, vars = mapOf("placeId" to heritageId, "completionId" to cafeCompletionId))
+				val r = send(spec, null, vars = mapOf("placeId" to heritageId, "completionId" to cafeCompletionId, "userQuestId" to 1L, "userId" to 1L, "shareCode" to "ABCDEF"))
 				if (r.status != 401 || r.code != "AUTH401") {
 					throw AssertionError("[${spec.method} ${spec.path}] 토큰 없이 호출했는데 AUTH401이 아니다: HTTP ${r.status} ${r.body}")
 				}
@@ -517,7 +752,7 @@ class ContractGoldenTest {
 		val tests = mutableListOf<DynamicTest>()
 		val u = userService.createEmailUser("contract-required@example.com", "x", "계약필수")
 		val token = jwt.createAccessToken(u.id!!)
-		val vars = mapOf("placeId" to heritageId, "completionId" to cafeId)
+		val vars = mapOf("placeId" to heritageId, "completionId" to cafeId, "userQuestId" to 1L, "userId" to 1L, "shareCode" to "ABCDEF")
 
 		fun expect400(spec: RequestSpec, what: String, r: Res, field: String) {
 			val fields = r.node.get("data")?.get("errors")?.let { e -> with(ContractSupport) { e.items() } }?.map { it.get("field").asString() } ?: emptyList()

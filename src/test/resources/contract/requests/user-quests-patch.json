@@ -1,0 +1,15 @@
+{
+  "method": "PATCH",
+  "path": "/user-quests/{userQuestId}",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "requiredBody": [],
+  "body": {
+    "title": "수정한 퀘스트 제목",
+    "description": "수정한 설명이에요.",
+    "recruitUntil": "2026-11-11",
+    "capacity": 5,
+    "showCreatorProfile": false
+  }
+}

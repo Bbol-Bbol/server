@@ -1,0 +1,7 @@
+{
+  "method": "DELETE",
+  "path": "/user-quests/{userQuestId}/members/me",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

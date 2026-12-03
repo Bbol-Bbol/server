@@ -1,0 +1,13 @@
+{
+  "endpoint": "GET /user-quests/place-candidates",
+  "case": "error-USERQUEST4291",
+  "httpStatus": 429,
+  "code": "USERQUEST4291",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}
