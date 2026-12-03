@@ -29,8 +29,4 @@ interface PlaceRepository : JpaRepository<Place, Long> {
 
 	@Query("select p from Place p join fetch p.category where p.id = :id and p.active = true")
 	fun findActiveById(@Param("id") id: Long): Optional<Place>
-
-	/** 활성 장소 전체(추천 후보). category를 fetch join한다. */
-	@Query("select p from Place p join fetch p.category where p.active = true")
-	fun findAllActive(): List<Place>
 }

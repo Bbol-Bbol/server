@@ -29,6 +29,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun --args='--server.port=8099'
 - 집계용 계정 `crowd01@example.com` ~ `crowd12@example.com`(비밀번호는 위와 같음): 20대 남성 4명, 20대 여성 3명, 30대 남성 3명, 30대 여성 2명. 서버를 띄운 날 기준 최근 20일 안의 인증 27건이 있다.
 - 그래서 `GET /places/recommendations`에서 demo1에게는 `AGE_GENDER`(20대 남성에게 인기: 차마시는뜰, 광장시장, 통인시장), `INTEREST`(카페, 유적지), `AGE`, `GENDER`, `CURATED` 구역이 모두 나온다.
 - 인기는 최근 30일 동안 서로 다른 사용자 3명 이상이 인증한 곳만 친다. 집계용 계정은 랭킹에도 나온다.
+- 추천 후보는 요청 좌표(`lat`, `lng`)에서 2km 안 장소다. 어떤 구역이 2km 안에서 `size`개를 못 채우면 그 구역만 3km 안까지 보고, 3km 안에도 없으면 그 구역은 빠진다. 시연 위치에 맞춰 바꾸려면 환경변수 `RECOMMEND_RADIUS_M`(기본 2000), `RECOMMEND_FALLBACK_RADIUS_M`(기본 3000)을 넣고 서버를 다시 띄운다.
 
 ## 회원가입 확인용 개발 토큰
 signup의 `verificationToken`에 `<고정값>:<가입할 이메일>`을 넣는다. 고정값은 `application-local.yml`의 `bbolbbol.local.verification-token`(개발용 가짜 값 `DEV-ONLY-FAKE-verification-token`)이다.

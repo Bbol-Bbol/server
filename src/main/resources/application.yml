@@ -57,6 +57,13 @@ storage:
   local:
     base-dir: ${STORAGE_LOCAL_DIR:./uploads}
 
+bbolbbol:
+  recommendation:
+    # 추천(GET /places/recommendations) 후보 반경(m). 모든 구역을 radius-m 안 장소로 고르고,
+    # 어떤 구역이 size개를 못 채우면 그 구역만 fallback-radius-m 안에서 다시 고른다
+    radius-m: ${RECOMMEND_RADIUS_M:2000}
+    fallback-radius-m: ${RECOMMEND_FALLBACK_RADIUS_M:3000}
+
 logging:
   level:
     # 제약 위반 메시지(Key (email)=(a@b.com) 등)에 개인정보가 들어 있어 Hibernate가 직접 로그에 찍지 않게 한다.
