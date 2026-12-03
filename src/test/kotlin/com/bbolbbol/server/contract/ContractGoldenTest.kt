@@ -12,6 +12,7 @@ import com.bbolbbol.server.support.AcceptingVerifierConfig
 import com.bbolbbol.server.support.ImageTestSupport
 import com.bbolbbol.server.support.MutableClockConfig
 import com.bbolbbol.server.support.MutableClockConfig.MutableClock
+import com.bbolbbol.server.support.UserQuestTestCleanup
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DynamicTest
@@ -100,6 +101,8 @@ class ContractGoldenTest {
 	@AfterEach
 	fun cleanUp() {
 		val ids = "SELECT id FROM users WHERE email LIKE 'contract-%' OR nickname LIKE '계약%' OR nickname LIKE '새이름%'"
+		UserQuestTestCleanup.deleteInvolving(jdbc, ids)
+		for (id in createdPlaces) UserQuestTestCleanup.deleteForPlace(jdbc, id)
 		jdbc.update("DELETE FROM quest_acceptances WHERE user_id IN ($ids)")
 		jdbc.update("DELETE FROM point_histories WHERE user_id IN ($ids)")
 		jdbc.update("DELETE FROM completions WHERE user_id IN ($ids)")

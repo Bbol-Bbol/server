@@ -8,6 +8,7 @@ import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.security.jwt.JwtProvider
 import com.bbolbbol.server.support.MutableClockConfig
 import com.bbolbbol.server.support.MutableClockConfig.MutableClock
+import com.bbolbbol.server.support.UserQuestTestCleanup
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -71,6 +72,8 @@ class RecommendationCompletionIntegrationTest {
 
 	@AfterEach
 	fun cleanUp() {
+		UserQuestTestCleanup.deleteInvolving(jdbc, userId)
+		createdPlaces.forEach { UserQuestTestCleanup.deleteForPlace(jdbc, it) }
 		jdbc.update("DELETE FROM point_histories WHERE user_id = ?", userId)
 		jdbc.update("DELETE FROM completions WHERE user_id = ?", userId)
 		createdPlaces.forEach { jdbc.update("DELETE FROM places WHERE id = ?", it) }

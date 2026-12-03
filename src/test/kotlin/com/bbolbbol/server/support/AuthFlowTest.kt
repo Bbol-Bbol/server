@@ -51,6 +51,7 @@ abstract class AuthFlowTest {
 	@BeforeEach
 	fun resetState() {
 		clock.setKst("2026-11-10T12:00:00")
+		UserQuestTestCleanup.deleteAll(jdbc)
 		jdbc.update("DELETE FROM user_interests")
 		jdbc.update("DELETE FROM users")
 		emailStore.clearAll()

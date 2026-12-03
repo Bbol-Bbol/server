@@ -3,6 +3,7 @@ package com.bbolbbol.server.contract
 import com.bbolbbol.server.contract.ContractSupport.Golden
 import com.bbolbbol.server.contract.ContractSupport.RequestSpec
 import com.bbolbbol.server.support.AuthFlowTest
+import com.bbolbbol.server.support.UserQuestTestCleanup
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -26,6 +27,7 @@ class ContractAuthFlowTest : AuthFlowTest() {
 
 	@AfterEach
 	fun removeUsers() {
+		UserQuestTestCleanup.deleteAll(jdbc)
 		jdbc.update("DELETE FROM user_interests")
 		jdbc.update("DELETE FROM users")
 	}

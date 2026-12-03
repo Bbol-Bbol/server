@@ -94,14 +94,19 @@ class DbFixture(
 		)!!
 	}
 
-	/** FK 순서대로 지운다: 수락 기록(quest_acceptances)과 포인트 내역, 완료 기록을 먼저 지워야 장소와 사용자를 지울 수 있다. */
+	/**
+	 * FK 순서대로 지운다: 사용자 퀘스트(userquest)와 수락 기록(quest_acceptances), 포인트 내역, 완료 기록을 먼저 지워야 장소와 사용자를 지울 수 있다.
+	 * 사용자 퀘스트는 이 도우미의 사용자가 만들었거나 참여, 신고한 것과 이 도우미의 장소를 가리키는 것을 지운다.
+	 */
 	fun cleanUp() {
 		for (id in users) {
+			UserQuestTestCleanup.deleteInvolving(jdbc, id)
 			jdbc.update("DELETE FROM quest_acceptances WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM point_histories WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM completions WHERE user_id = ?", id)
 		}
-		// 이 도우미가 만들지 않은 사용자(API로 가입한 사용자)가 이 도우미의 장소를 수락했을 수도 있다
+		// 이 도우미가 만들지 않은 사용자(API로 가입한 사용자)가 이 도우미의 장소를 수락했거나 퀘스트로 골랐을 수도 있다
+		for (id in placeIds) UserQuestTestCleanup.deleteForPlace(jdbc, id)
 		for (id in placeIds) jdbc.update("DELETE FROM quest_acceptances WHERE place_id = ?", id)
 		for (id in placeIds) jdbc.update("DELETE FROM places WHERE id = ?", id)
 		for (id in users) jdbc.update("DELETE FROM users WHERE id = ?", id)
