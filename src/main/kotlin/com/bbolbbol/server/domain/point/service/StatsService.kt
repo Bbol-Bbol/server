@@ -20,8 +20,9 @@ import java.time.YearMonth
 /**
  * GET /users/me/stats. 기준은 포인트 적립 시각(point_histories.earned_at, 한국 시간)이다(Gray Area A5).
  * - completionCount: 기간에 적립된 QUEST_COMPLETE 행 수(완료 하나에 하나). 사진 보너스 행은 세지 않는다.
- * - totalPoint: 기간에 적립된 모든 점수(사진 보너스 포함). 보너스는 업로드한 시각에 적립되므로 인증 다음 날로 넘어갈 수 있다.
+ * - totalPoint: 기간에 적립된 모든 점수(사진 보너스, 사용자 퀘스트 성공 보너스 포함). 보너스는 업로드한 시각에 적립되므로 인증 다음 날로 넘어갈 수 있다.
  * - placeCount: QUEST_COMPLETE 행의 서로 다른 장소 수.
+ * - categories: 장소가 있는 줄만 카테고리로 묶는다. 사용자 퀘스트 성공 보너스는 장소가 없어서 총점과 기간 막대(timeline)에는 들어가지만 카테고리 집계에서는 뺀다.
  * 한 사용자의 기간 행만 읽어서 메모리에서 묶는다(사용자당 연 수백 행 수준). 장소 카테고리는 한 번에 조회한다.
  */
 @Service
@@ -45,7 +46,7 @@ class StatsService(
 		val previousRows = pointService.entries(userId, previousRange.start.atStartOfDay(), previousRange.endExclusive.atStartOfDay())
 
 		val quests = rows.filter { it.type == PointType.QUEST_COMPLETE }
-		val categoryByPlace = placeQueryService.briefs(rows.map { it.placeId }).mapValues { it.value.categoryCode }
+		val categoryByPlace = placeQueryService.briefs(rows.mapNotNull { it.placeId }).mapValues { it.value.categoryCode }
 
 		return StatsResponse(
 			period = period.name,
@@ -53,7 +54,7 @@ class StatsService(
 			endDate = range.end,
 			completionCount = quests.size,
 			totalPoint = rows.sumOf { it.point.toLong() },
-			placeCount = quests.map { it.placeId }.toSet().size,
+			placeCount = quests.mapNotNull { it.placeId }.toSet().size,
 			previous = StatsPrevious(
 				completionCount = previousRows.count { it.type == PointType.QUEST_COMPLETE },
 				totalPoint = previousRows.sumOf { it.point.toLong() },
@@ -63,9 +64,9 @@ class StatsService(
 		)
 	}
 
-	/** 횟수 많은 순(같으면 점수 많은 순, 그다음 코드 순). 장소를 찾지 못하면 빈 코드("")로 묶는다. */
+	/** 횟수 많은 순(같으면 점수 많은 순, 그다음 코드 순). 장소를 찾지 못하면 빈 코드("")로 묶고, 장소가 없는 줄(사용자 퀘스트 보너스)은 뺀다. */
 	private fun categories(rows: List<PointEntryRow>, categoryByPlace: Map<Long, String>): List<StatsCategory> =
-		rows.groupBy { categoryByPlace[it.placeId] ?: "" }
+		rows.filter { it.placeId != null }.groupBy { categoryByPlace[it.placeId!!] ?: "" }
 			.map { (code, list) ->
 				StatsCategory(code, list.count { it.type == PointType.QUEST_COMPLETE }, list.sumOf { it.point.toLong() })
 			}

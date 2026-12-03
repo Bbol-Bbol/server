@@ -20,10 +20,10 @@ interface CompletionPointRow {
 	val total: Long
 }
 
-/** 통계용 한 줄(적립 시각, 장소, 종류, 점수). */
+/** 통계용 한 줄(적립 시각, 장소, 종류, 점수). placeId는 사용자 퀘스트 성공 보너스 줄에서는 null이다. */
 interface PointEntryRow {
 	val earnedAt: LocalDateTime
-	val placeId: Long
+	val placeId: Long?
 	val type: PointType
 	val point: Int
 }

@@ -25,7 +25,7 @@ class RankingController(private val rankingService: RankingService) {
 	@Operation(
 		operationId = "userRankings",
 		summary = "사용자 포인트 랭킹",
-		description = "기간 동안 받은 포인트(사진 보너스 포함) 순위입니다. 기준은 적립 시각(한국 시간)입니다.\n\n" +
+		description = "기간 동안 받은 포인트(사진 보너스와 사용자 퀘스트 성공 보너스 포함) 순위입니다. 기준은 적립 시각(한국 시간)입니다.\n\n" +
 			"- `period`: 필수. `DAY`(오늘), `WEEK`(이번 주, 월~일), `MONTH`(이번 달)\n" +
 			"- `size`: 기본 50, 1~100\n" +
 			"- 같은 점수는 같은 순위이고 다음 순위는 건너뜁니다(1, 2, 2, 4). 같은 순위 안에서는 도착 인증 횟수가 많은 순입니다. `completionCount`는 기간 동안의 도착 인증 횟수입니다.\n" +
