@@ -73,6 +73,20 @@ class User private constructor(
 	var gender: Gender? = null
 		protected set
 
+	/**
+	 * 프로필 색(`#RRGGBB`, 대문자). null = 아직 고르지 않음. 색 목록과 발바닥 그림은 앱에 있고 서버는 값만 저장한다.
+	 * 읽기 전용(updatable = false)이다. 닉네임 변경과 온보딩 저장은 읽어 둔 엔티티로 행 전체를 다시 쓰므로,
+	 * 그 사이 바뀐 값이 옛 값으로 덮이지 않게 UserRepository의 전용 UPDATE로만 바꾼다(탈퇴할 때도 전용 UPDATE로 지운다).
+	 */
+	@Column(name = "profile_color", updatable = false)
+	var profileColor: String? = null
+		protected set
+
+	/** 프로필 사진의 저장 key(FileStorage). null = 사진 없음. profileColor와 같은 이유로 읽기 전용이고 전용 UPDATE로만 바꾼다. */
+	@Column(name = "profile_image_key", updatable = false)
+	var profileImageKey: String? = null
+		protected set
+
 	/** 마지막 변경 시각 + 30일. 한 번도 안 바꿨으면 null(바로 변경 가능). */
 	fun nextNicknameChangeableAt(): LocalDateTime? =
 		nicknameChangedAt?.plusDays(NICKNAME_CHANGE_INTERVAL_DAYS)
