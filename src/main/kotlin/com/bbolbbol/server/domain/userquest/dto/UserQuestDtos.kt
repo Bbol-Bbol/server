@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.validation.constraints.DecimalMax
 import jakarta.validation.constraints.DecimalMin
 import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -215,4 +216,15 @@ data class UserQuestVerifyResponse(
 	val earnedPoint: Int,
 	val totalPoint: Long,
 	val remainingCount: Int,
+)
+
+/**
+ * POST /user-quests/{id}/reports 요청. reason은 SPAM(광고, 도배), ABUSE(욕설, 혐오), INAPPROPRIATE(부적절한 내용),
+ * DANGEROUS_PLACE(위험한 장소), OTHER 중 하나다. 잘못된 값이 Jackson 역직렬화 오류(필드명 없는 COMMON400)가 아니라 data.errors에
+ * 필드명이 담긴 COMMON400이 되도록 enum 대신 문자열과 @Pattern으로 받는다(온보딩 요청과 같은 방식).
+ */
+data class UserQuestReportRequest(
+	@field:NotNull(message = "reason은 필수입니다.")
+	@field:Pattern(regexp = "SPAM|ABUSE|INAPPROPRIATE|DANGEROUS_PLACE|OTHER", message = "신고 사유 값이 올바르지 않습니다.")
+	val reason: String?,
 )

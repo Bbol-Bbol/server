@@ -15,6 +15,7 @@ import java.time.LocalDate
  *   퀘스트는 참여자(만든 사람 포함)에게만 보인다. 끝난 퀘스트를 아이디나 초대 코드로 누구나 읽을 수 있으면 참여자의 닉네임, 인증 여부, 성공 시각이 새어 나가기 때문이다.
  * - 쓰기([visibleForUpdate]: 참여, 취소, 내보내기, 인증, 수정, 삭제): 삭제했거나, 숨겼는데 참여자가 아니면 404다. 성공했거나 끝난 퀘스트는 그대로 열어서
  *   서비스가 상태에 맞는 에러(USERQUEST4094, USERQUEST4007, USERQUEST4008, USERQUEST4001 등)를 돌려준다(앱이 "이미 끝남" 안내에 쓴다).
+ * - 신고([readableForUpdate]): 잠그는 것은 쓰기와 같지만 읽기 규칙을 쓴다. 볼 수 없는 퀘스트를 신고해 숨김 수를 채울 수 없게 하려는 것이다.
  */
 @Component
 class UserQuestLoader(
@@ -28,9 +29,15 @@ class UserQuestLoader(
 
 	/**
 	 * 쓰기용: 퀘스트 행을 먼저 잠그고(FOR UPDATE) 쓰기 규칙으로 읽는다. 잠그는 쿼리라 쓰기 트랜잭션에서만 불러야 하고, 아니면 [UserQuestLocks]가
-	 * 예외를 던진다. 참여, 취소, 내보내기, 인증, 수정, 삭제는 모두 이 메서드로 시작해서 "잠그고 읽고 검사하고 바꾼다".
+	 * 예외를 던진다. 참여, 취소, 내보내기, 인증, 수정, 삭제는 모두 이 메서드로 시작해서(신고는 [readableForUpdate]) "잠그고 읽고 검사하고 바꾼다".
 	 */
 	fun visibleForUpdate(id: Long, userId: Long): UserQuest = checkWrite(locks.lockQuest(id), userId)
+
+	/**
+	 * 잠그고 읽기 규칙으로 읽는다(신고). 볼 수 없는 퀘스트(성공했거나 끝났는데 참여자가 아님 등)는 바꿀 수도 없게 해야 할 때 쓴다.
+	 * [visibleForUpdate]처럼 퀘스트 행을 먼저 잠그므로 쓰기 트랜잭션에서만 부른다. today는 한국 시간 기준 오늘이다.
+	 */
+	fun readableForUpdate(id: Long, userId: Long, today: LocalDate): UserQuest = checkRead(locks.lockQuest(id), userId, today)
 
 	/** 초대 코드로 찾기(대소문자 무시, 읽기 규칙). 잘못된 코드도 USERQUEST404다. */
 	fun visibleByShareCode(shareCode: String, userId: Long, today: LocalDate): UserQuest =

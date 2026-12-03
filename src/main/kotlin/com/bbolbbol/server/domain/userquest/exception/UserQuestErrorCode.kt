@@ -33,7 +33,7 @@ enum class UserQuestErrorCode(
 	/** NOT IN SPEC: 정원을 지금 참여한 사람 수보다 적게 줄이려 했다. 팀 확인 필요. */
 	CAPACITY_BELOW_MEMBERS(HttpStatus.BAD_REQUEST, "USERQUEST4004", "정원은 지금 참여한 사람 수보다 적게 정할 수 없습니다."),
 
-	/** NOT IN SPEC: 만든 사람은 할 수 없는 일이다(참여 취소, 자기를 내보내기). 팀 확인 필요. */
+	/** NOT IN SPEC: 만든 사람은 할 수 없는 일이다(참여 취소, 자기 퀘스트 신고, 자기를 내보내기). 팀 확인 필요. */
 	CREATOR_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "USERQUEST4005", "만든 사람은 할 수 없는 일입니다."),
 
 	/** NOT IN SPEC: 이미 인증한 참여자는 참여를 취소하거나 내보낼 수 없다. 팀 확인 필요. */
@@ -62,6 +62,9 @@ enum class UserQuestErrorCode(
 	 * 인증에는 쓰지 않는다. 팀 확인 필요.
 	 */
 	ALREADY_SUCCEEDED(HttpStatus.CONFLICT, "USERQUEST4094", "이미 성공한 퀘스트입니다."),
+
+	/** NOT IN SPEC: 이미 신고한 퀘스트다. 팀 확인 필요. */
+	ALREADY_REPORTED(HttpStatus.CONFLICT, "USERQUEST4095", "이미 신고한 퀘스트입니다."),
 
 	/** NOT IN SPEC: 하루에 만들 수 있는 퀘스트 수를 넘었다(삭제한 퀘스트도 센다). 팀 확인 필요. */
 	DAILY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "USERQUEST429", "오늘 만들 수 있는 퀘스트 수를 넘었습니다. 내일 다시 만들어 주세요."),
