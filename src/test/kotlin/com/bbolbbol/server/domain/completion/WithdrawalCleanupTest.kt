@@ -10,6 +10,7 @@ import com.bbolbbol.server.support.DbFixture
 import com.bbolbbol.server.support.ImageTestSupport
 import com.bbolbbol.server.support.MutableClockConfig
 import com.bbolbbol.server.support.RecordingEmailConfig
+import com.bbolbbol.server.support.UserQuestTestCleanup
 import com.bbolbbol.server.support.WithdrawalListenersConfig
 import com.bbolbbol.server.support.arr
 import org.assertj.core.api.Assertions.assertThat
@@ -59,6 +60,7 @@ class WithdrawalCleanupTest : AuthFlowTest() {
 	@AfterEach
 	fun tearDown() {
 		Mockito.reset(storage)
+		UserQuestTestCleanup.deleteAll(jdbc)
 		jdbc.update("DELETE FROM point_histories")
 		jdbc.update("DELETE FROM completions")
 		fx.cleanUp()

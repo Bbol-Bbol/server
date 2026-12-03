@@ -2,6 +2,7 @@ package com.bbolbbol.server.domain.user
 
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.security.jwt.JwtProvider
+import com.bbolbbol.server.support.UserQuestTestCleanup
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.matchesPattern
 import org.junit.jupiter.api.BeforeEach
@@ -38,6 +39,7 @@ class UserMeApiTest {
 
 	@BeforeEach
 	fun setUp() {
+		UserQuestTestCleanup.deleteAll(jdbc)
 		jdbc.update("DELETE FROM user_interests")
 		jdbc.update("DELETE FROM users")
 		val u = userService.createEmailUser(

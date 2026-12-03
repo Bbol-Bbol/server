@@ -3,6 +3,7 @@ package com.bbolbbol.server.domain.auth
 import com.bbolbbol.server.domain.auth.repository.RefreshTokenStore
 import com.bbolbbol.server.global.security.jwt.JwtProvider
 import com.bbolbbol.server.support.AcceptingVerifierConfig
+import com.bbolbbol.server.support.UserQuestTestCleanup
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.BeforeEach
@@ -40,6 +41,7 @@ class AuthApiTest {
 
 	@BeforeEach
 	fun clean() {
+		UserQuestTestCleanup.deleteAll(jdbc)
 		jdbc.update("DELETE FROM user_interests")
 		jdbc.update("DELETE FROM users")
 		verifier.consumed.clear()
