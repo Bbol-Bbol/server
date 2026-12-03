@@ -314,6 +314,27 @@ class ProfileImageApiTest : AuthFlowTest() {
 	}
 
 	@Test
+	@DisplayName("FILE4001: 한 변이 16,384px을 넘는 사진은 가로든 세로든 화소 수가 적어도 거절하고 기존 사진은 그대로다. 한도와 같은 변은 받는다")
+	fun tooLongSideKeepsExistingPhoto() {
+		val s = registerEmailUser("image17@example.com", "사진긴변")
+		val url = uploadOk(s)
+		val key = imageKey(s.userId)!!
+
+		for ((width, height) in listOf(16_385 to 1, 1 to 16_385)) {
+			upload(s.bearer, ImageTestSupport.png(width, height), "image/png", "long.png")
+				.andExpect(status().isBadRequest)
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("FILE4001"))
+			assertThat(imageKey(s.userId)).describedAs("${width}x$height").isEqualTo(key)
+			assertThat(newFiles()).describedAs("${width}x$height").containsExactly(fileName(key))
+		}
+		assertThat(meImageUrl(s)).isEqualTo(url)
+
+		upload(s.bearer, ImageTestSupport.png(16_384, 1), "image/png", "edge.png").andExpect(status().isCreated)
+		assertThat(imageKey(s.userId)).isNotEqualTo(key)
+	}
+
+	@Test
 	@DisplayName("FILE503: 사진 처리 요청이 몰리면(디코딩 한도가 모두 찼으면) 503이고 기존 사진은 그대로다. 한도가 풀리면 다시 올릴 수 있다")
 	fun busyIsFile503() {
 		val s = registerEmailUser("image8@example.com", "사진혼잡")
