@@ -109,9 +109,9 @@ class LocalSeedTest {
 		fun earned(email: String) = count(
 			"SELECT COALESCE(SUM(c.earned_point), 0) FROM completions c JOIN users u ON u.id = c.user_id WHERE u.email = '$email'",
 		)
-		// V920의 demo 7건 + V921의 집계용 사용자(crowd) 27건
-		assertThat(count("SELECT COUNT(*) FROM completions")).isEqualTo(34)
-		assertThat(count("SELECT COUNT(*) FROM point_histories")).isEqualTo(34)
+		// V920의 demo 7건 + V921의 집계용 사용자(crowd) 종로 27건 + V922의 crowd 동작구 20건
+		assertThat(count("SELECT COUNT(*) FROM completions")).isEqualTo(54)
+		assertThat(count("SELECT COUNT(*) FROM point_histories")).isEqualTo(54)
 		assertThat(sum("demo1@example.com")).isEqualTo(1050).isEqualTo(earned("demo1@example.com"))
 		assertThat(sum("demo4@example.com")).isEqualTo(750).isEqualTo(earned("demo4@example.com"))
 		assertThat(
@@ -140,6 +140,19 @@ class LocalSeedTest {
 			.andExpect(jsonPath("$.data.sections[0].title").value("20대 남성에게 인기"))
 			.andExpect(jsonPath("$.data.sections[0].places[0].name").value("차마시는뜰(한옥 찻집)"))
 			.andExpect(jsonPath("$.data.sections[0].places[0].badges[*].label").value(org.hamcrest.Matchers.contains("20대 남성 인기", "20대 인기", "남성 인기", "카페")))
+	}
+
+	@Test
+	@DisplayName("동작구 추천 시드: 흑석동에서도 demo1에게 인기 구역이 나오고, 3km 안에 유적지가 없어 유적지 구역은 빠진다")
+	fun dongjakRecommendationSeed() {
+		// 중앙대 근처. 종로의 인기 장소(V921)는 반경 밖이라 동작구 인기 기록(V922)으로만 채워진다
+		mvc.perform(get("/places/recommendations?lat=37.5050&lng=126.9570"))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.sections[*].type").value(org.hamcrest.Matchers.contains("AGE_GENDER", "INTEREST", "AGE", "GENDER", "CURATED")))
+			.andExpect(jsonPath("$.data.sections[0].title").value("20대 남성에게 인기"))
+			.andExpect(jsonPath("$.data.sections[0].places[0].name").value("블루포트 중앙대학교점"))
+			.andExpect(jsonPath("$.data.sections[0].places[0].badges[*].label").value(org.hamcrest.Matchers.contains("20대 남성 인기", "20대 인기", "남성 인기", "카페")))
+			.andExpect(jsonPath("$.data.sections[1].title").value("카페 추천"))
 	}
 
 	companion object {

@@ -24,10 +24,11 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun --args='--server.port=8099'
 
 로그인: `POST /auth/login` `{"email":"demo1@example.com","password":"demo1234!"}`
 
-## 추천 시연 데이터 (V921)
+## 추천 시연 데이터 (V921, V922)
 - demo1: 20대 남성, 관심 카테고리 카페·유적지. demo4: 30대 여성, 관심 카테고리 공원.
-- 집계용 계정 `crowd01@example.com` ~ `crowd12@example.com`(비밀번호는 위와 같음): 20대 남성 4명, 20대 여성 3명, 30대 남성 3명, 30대 여성 2명. 서버를 띄운 날 기준 최근 20일 안의 인증 27건이 있다.
-- 그래서 `GET /places/recommendations`에서 demo1에게는 `AGE_GENDER`(20대 남성에게 인기: 차마시는뜰, 광장시장, 통인시장), `INTEREST`(카페, 유적지), `AGE`, `GENDER`, `CURATED` 구역이 모두 나온다.
+- 집계용 계정 `crowd01@example.com` ~ `crowd12@example.com`(비밀번호는 위와 같음): 20대 남성 4명, 20대 여성 3명, 30대 남성 3명, 30대 여성 2명. 서버를 띄운 날 기준 최근 20일 안의 인증이 종로 27건(V921), 동작구 20건(V922) 있다.
+- 그래서 `GET /places/recommendations`에서 demo1에게는 경복궁 근처에서 `AGE_GENDER`(20대 남성에게 인기: 차마시는뜰, 광장시장, 통인시장), `INTEREST`(카페, 유적지), `AGE`, `GENDER`, `CURATED` 구역이 모두 나온다.
+- 흑석동(중앙대 근처)에서는 `AGE_GENDER`(블루포트 중앙대학교점, 고구동산, 카공족 중앙대정문점), `INTEREST`(카페), `AGE`, `GENDER`, `CURATED`가 나온다. 3km 안에 유적지가 없어 유적지 구역은 빠진다.
 - 인기는 최근 30일 동안 서로 다른 사용자 3명 이상이 인증한 곳만 친다. 집계용 계정은 랭킹에도 나온다.
 - 추천 후보는 요청 좌표(`lat`, `lng`)에서 2km 안 장소다. 어떤 구역이 2km 안에서 `size`개를 못 채우면 그 구역만 3km 안까지 보고, 3km 안에도 없으면 그 구역은 빠진다. 시연 위치에 맞춰 바꾸려면 환경변수 `RECOMMEND_RADIUS_M`(기본 2000), `RECOMMEND_FALLBACK_RADIUS_M`(기본 3000)을 넣고 서버를 다시 띄운다.
 
