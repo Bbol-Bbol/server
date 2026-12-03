@@ -68,6 +68,12 @@ class UserQueryService internal constructor(
 		}
 	}
 
+	/** (userquest 추가) ids 중 활성 사용자. 탈퇴한 사용자와 없는 사용자는 빠진다. 큰 목록은 나눠서 조회한다. */
+	fun filterActive(userIds: Collection<Long>): Set<Long> =
+		userIds.toSet().chunked(CHUNK).flatMap { chunk ->
+			userRepository.findAllByIdIn(chunk).filter { it.isActive() }.map { it.id!! }
+		}.toSet()
+
 	/**
 	 * (userquest 추가) 퀘스트 제목, 설명에 금칙어가 들어 있는지. 닉네임 금칙어 목록에서 닉네임 전용(사칭 방지) 낱말을 빼고,
 	 * 공백과 줄바꿈을 넘어 이어 붙이지 않고 비교한다([ForbiddenWordFilter.containsForbiddenWordInContent]). null이면 false.

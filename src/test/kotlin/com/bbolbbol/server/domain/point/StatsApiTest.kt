@@ -212,4 +212,43 @@ class StatsApiTest {
 	fun unauthorized() {
 		statsRaw("?period=WEEK", token = null).andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH401"))
 	}
+
+	@Test
+	@DisplayName("사용자 퀘스트 성공 보너스는 총점과 기간 막대의 점수에는 들어가고 완료 횟수, 장소 수, 카테고리 집계에는 들어가지 않는다. 이전 기간 총점에도 들어간다")
+	fun userQuestBonusCountsInTotalsOnly() {
+		fx.completion(me, cafe, at("2026-11-09T10:00:00"), 100) // 이번 주 월요일 인증 100점
+		fx.userQuestBonus(me, fx.userQuest(me, "이번주 퀘스트"), at("2026-11-10T09:00:00")) // 화요일 보너스 100점
+		fx.userQuestBonus(me, fx.userQuest(me, "지난주 퀘스트"), at("2026-11-04T09:00:00")) // 지난주 수요일 보너스 100점
+
+		val d = stats("period=WEEK")
+		assertThat(d.at("/completionCount").asInt()).isEqualTo(1)
+		assertThat(d.at("/totalPoint").asLong()).isEqualTo(200)
+		assertThat(d.at("/placeCount").asInt()).isEqualTo(1)
+		assertThat(d.at("/previous/completionCount").asInt()).isZero()
+		assertThat(d.at("/previous/totalPoint").asLong()).isEqualTo(100)
+		val categories = d.at("/categories").arr()
+		assertThat(categories.map { it.at("/category").asText() }).describedAs("보너스는 카테고리 집계에서 빠진다").containsExactly("CAFE")
+		assertThat(categories[0].at("/count").asInt()).isEqualTo(1)
+		assertThat(categories[0].at("/point").asLong()).isEqualTo(100)
+		val t = d.at("/timeline")
+		assertThat(Triple(t.at("/0/label").asText(), t.at("/0/count").asInt(), t.at("/0/point").asLong())).isEqualTo(Triple("2026-11-09", 1, 100L))
+		assertThat(Triple(t.at("/1/label").asText(), t.at("/1/count").asInt(), t.at("/1/point").asLong())).isEqualTo(Triple("2026-11-10", 0, 100L))
+
+		val month = stats("period=MONTH")
+		assertThat(month.at("/totalPoint").asLong()).isEqualTo(300)
+		assertThat(month.at("/completionCount").asInt()).isEqualTo(1)
+		assertThat(month.at("/categories").size()).isEqualTo(1)
+	}
+
+	@Test
+	@DisplayName("보너스만 받은 기간도 총점이 있고 categories는 비어 있다")
+	fun onlyBonusPeriod() {
+		fx.userQuestBonus(me, fx.userQuest(me, "보너스만"), at("2026-11-11T09:00:00"))
+		val d = stats("period=WEEK")
+		assertThat(d.at("/totalPoint").asLong()).isEqualTo(100)
+		assertThat(d.at("/completionCount").asInt()).isZero()
+		assertThat(d.at("/placeCount").asInt()).isZero()
+		assertThat(d.at("/categories").size()).isZero()
+		assertThat(d.at("/timeline").size()).isEqualTo(7)
+	}
 }

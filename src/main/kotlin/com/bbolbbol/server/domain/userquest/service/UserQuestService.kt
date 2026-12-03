@@ -20,7 +20,8 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /**
- * 사용자 퀘스트의 조회, 수정, 삭제. user_quests는 이 도메인(userquest)의 서비스만 읽고 쓴다(만들기는 [UserQuestCreationService]).
+ * 사용자 퀘스트의 조회, 수정, 삭제. user_quests는 이 도메인(userquest)의 서비스만 읽고 쓴다(만들기는 [UserQuestCreationService],
+ * 참여와 인증은 [UserQuestParticipationService]).
  *
  * 보이는 퀘스트(읽기): 삭제하지 않았고, 숨겼거나 성공했거나 수행일이 지났거나 모집에 실패한 퀘스트는 참여자(만든 사람 포함)에게만 보인다([UserQuestLoader]).
  * 공개 목록에는 모집 중(오늘 <= 모집 마감일)이고 성공하지 않은 퀘스트만 나온다. 아이디나 초대 코드로 읽을 때는 위의 보임 규칙을 따른다(참여자가 아니면 USERQUEST404).
