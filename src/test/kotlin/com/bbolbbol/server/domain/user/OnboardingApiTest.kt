@@ -14,7 +14,7 @@ class OnboardingApiTest : AuthFlowTest() {
 
 	@Autowired lateinit var userService: UserService
 
-	private val skip = mapOf("ageGroup" to "UNDISCLOSED", "gender" to "UNDISCLOSED")
+	private val profile = mapOf("ageGroup" to "TWENTIES", "gender" to "MALE")
 
 	@Test
 	@DisplayName("조회(온보딩 전): 200, 명세 문구, ageGroup/gender는 null, interests는 빈 배열, onboardingCompleted=false, 키는 정확히 4개")
@@ -38,14 +38,14 @@ class OnboardingApiTest : AuthFlowTest() {
 		val s = registerEmailUser("ob2@example.com", "온보딩이")
 		val res = patchJson(
 			"/users/me/onboarding",
-			mapOf("ageGroup" to "TWENTIES", "gender" to "UNDISCLOSED", "interests" to listOf("CAFE", "LIBRARY")),
+			mapOf("ageGroup" to "TWENTIES", "gender" to "FEMALE", "interests" to listOf("CAFE", "LIBRARY")),
 			s.bearer,
 		)
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.message").value("온보딩 정보가 저장되었습니다."))
 			.andExpect(jsonPath("$.data.nickname").value("온보딩이"))
 			.andExpect(jsonPath("$.data.ageGroup").value("TWENTIES"))
-			.andExpect(jsonPath("$.data.gender").value("UNDISCLOSED"))
+			.andExpect(jsonPath("$.data.gender").value("FEMALE"))
 			.andExpect(jsonPath("$.data.interests[0]").value("CAFE"))
 			.andExpect(jsonPath("$.data.interests[1]").value("LIBRARY"))
 			.andExpect(jsonPath("$.data.onboardingCompleted").value(true))
@@ -60,10 +60,15 @@ class OnboardingApiTest : AuthFlowTest() {
 	}
 
 	@Test
-	@DisplayName("건너뛰기: 연령대와 성별을 둘 다 UNDISCLOSED로 보내면 완료, interests 없이도 된다")
-	fun skipOnboarding() {
+	@DisplayName("연령대와 성별만 보내도 완료, interests 없이도 된다. UNDISCLOSED(비공개)는 COMMON400")
+	fun minimalOnboardingAndNoUndisclosed() {
 		val s = registerEmailUser("ob3@example.com", "건너뛰기")
-		patchJson("/users/me/onboarding", skip, s.bearer).andExpect(status().isOk)
+		patchJson("/users/me/onboarding", mapOf("ageGroup" to "UNDISCLOSED", "gender" to "MALE"), s.bearer)
+			.andExpect(status().isBadRequest).andExpect(jsonPath("$.data.errors[0].field").value("ageGroup"))
+		patchJson("/users/me/onboarding", mapOf("ageGroup" to "TWENTIES", "gender" to "UNDISCLOSED"), s.bearer)
+			.andExpect(status().isBadRequest).andExpect(jsonPath("$.data.errors[0].field").value("gender"))
+		assertThat(userService.isOnboardingCompleted(s.userId)).isFalse()
+		patchJson("/users/me/onboarding", profile, s.bearer).andExpect(status().isOk)
 			.andExpect(jsonPath("$.data.onboardingCompleted").value(true))
 			.andExpect(jsonPath("$.data.interests").isEmpty)
 	}
@@ -99,11 +104,11 @@ class OnboardingApiTest : AuthFlowTest() {
 	@DisplayName("모든 ageGroup, gender 값이 저장된다")
 	fun allEnumValues() {
 		val s = registerEmailUser("ob6@example.com", "전체값")
-		for (age in listOf("TEENS", "TWENTIES", "THIRTIES", "FORTIES", "FIFTIES_PLUS", "UNDISCLOSED")) {
+		for (age in listOf("TEENS", "TWENTIES", "THIRTIES", "FORTIES", "FIFTIES_PLUS")) {
 			patchJson("/users/me/onboarding", mapOf("ageGroup" to age, "gender" to "MALE"), s.bearer)
 				.andExpect(status().isOk).andExpect(jsonPath("$.data.ageGroup").value(age))
 		}
-		for (g in listOf("MALE", "FEMALE", "UNDISCLOSED")) {
+		for (g in listOf("MALE", "FEMALE")) {
 			patchJson("/users/me/onboarding", mapOf("gender" to g), s.bearer)
 				.andExpect(status().isOk).andExpect(jsonPath("$.data.gender").value(g))
 		}
@@ -113,13 +118,13 @@ class OnboardingApiTest : AuthFlowTest() {
 	@DisplayName("interests: 최대 3개, 없는 코드는 COMMON400(저장 안 함), 빈 배열은 모두 삭제, 통째 교체, 순서 유지, 중복 제거")
 	fun interests() {
 		val s = registerEmailUser("ob7@example.com", "관심사맨")
-		patchJson("/users/me/onboarding", skip + mapOf("interests" to listOf("CAFE", "PARK", "MUSEUM", "MOVIE")), s.bearer)
+		patchJson("/users/me/onboarding", profile + mapOf("interests" to listOf("CAFE", "PARK", "MUSEUM", "MOVIE")), s.bearer)
 			.andExpect(status().isBadRequest).andExpect(jsonPath("$.data.errors[0].field").value("interests"))
-		patchJson("/users/me/onboarding", skip + mapOf("interests" to listOf("CAFE", "NOPE")), s.bearer)
+		patchJson("/users/me/onboarding", profile + mapOf("interests" to listOf("CAFE", "NOPE")), s.bearer)
 			.andExpect(status().isBadRequest).andExpect(jsonPath("$.data.errors[0].field").value("interests"))
 		assertThat(userService.isOnboardingCompleted(s.userId)).isFalse()
 
-		patchJson("/users/me/onboarding", skip + mapOf("interests" to listOf("LIBRARY", "CAFE", "PARK")), s.bearer)
+		patchJson("/users/me/onboarding", profile + mapOf("interests" to listOf("LIBRARY", "CAFE", "PARK")), s.bearer)
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.data.interests[0]").value("LIBRARY"))
 			.andExpect(jsonPath("$.data.interests[2]").value("PARK"))
@@ -155,7 +160,7 @@ class OnboardingApiTest : AuthFlowTest() {
 	@DisplayName("이메일 가입자가 보낸 nickname은 무시한다(완료 전후 모두, 형식이 틀려도 400이 아님)")
 	fun emailUserNicknameIgnored() {
 		val s = registerEmailUser("ob9@example.com", "원래닉네임")
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "바꾸려는닉네임"), s.bearer).andExpect(status().isOk)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "바꾸려는닉네임"), s.bearer).andExpect(status().isOk)
 			.andExpect(jsonPath("$.data.nickname").value("원래닉네임"))
 		patchJson("/users/me/onboarding", mapOf("nickname" to "!!잘못된!!"), s.bearer).andExpect(status().isOk)
 			.andExpect(jsonPath("$.data.nickname").value("원래닉네임"))
@@ -169,12 +174,12 @@ class OnboardingApiTest : AuthFlowTest() {
 	@DisplayName("카카오 가입자의 첫 온보딩은 nickname이 필수다(누락, 형식 오류는 COMMON400이고 저장하지 않는다)")
 	fun kakaoNicknameRequired() {
 		val s = kakaoUser("101")
-		patchJson("/users/me/onboarding", skip, s.bearer).andExpect(status().isBadRequest)
+		patchJson("/users/me/onboarding", profile, s.bearer).andExpect(status().isBadRequest)
 			.andExpect(jsonPath("$.data.errors[0].field").value("nickname"))
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "가"), s.bearer).andExpect(status().isBadRequest)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "가"), s.bearer).andExpect(status().isBadRequest)
 			.andExpect(jsonPath("$.data.errors[0].field").value("nickname"))
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "공 백"), s.bearer).andExpect(status().isBadRequest)
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "열한글자닉네임입니다요"), s.bearer).andExpect(status().isBadRequest)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "공 백"), s.bearer).andExpect(status().isBadRequest)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "열한글자닉네임입니다요"), s.bearer).andExpect(status().isBadRequest)
 		assertThat(userService.isOnboardingCompleted(s.userId)).isFalse()
 		assertThat(jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String::class.java, s.userId)).isNull()
 	}
@@ -183,7 +188,7 @@ class OnboardingApiTest : AuthFlowTest() {
 	@DisplayName("카카오 가입자 첫 온보딩: 닉네임을 저장하고 완료 처리, 30일 변경 제한에는 포함하지 않아 바로 PATCH /users/me로 바꿀 수 있다")
 	fun kakaoFirstOnboardingSetsNickname() {
 		val s = kakaoUser("102")
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "뽈뽈탐험가", "interests" to listOf("MUSEUM")), s.bearer)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "뽈뽈탐험가", "interests" to listOf("MUSEUM")), s.bearer)
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.data.nickname").value("뽈뽈탐험가"))
 			.andExpect(jsonPath("$.data.onboardingCompleted").value(true))
@@ -196,19 +201,19 @@ class OnboardingApiTest : AuthFlowTest() {
 	fun kakaoNicknameRules() {
 		registerEmailUser("holder@example.com", "Holder1")
 		val s = kakaoUser("103")
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "관리자님"), s.bearer).andExpect(status().isBadRequest)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "관리자님"), s.bearer).andExpect(status().isBadRequest)
 			.andExpect(jsonPath("$.code").value("USER4001"))
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "holder1"), s.bearer).andExpect(status().isConflict)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "holder1"), s.bearer).andExpect(status().isConflict)
 			.andExpect(jsonPath("$.code").value("USER4092"))
 		assertThat(userService.isOnboardingCompleted(s.userId)).isFalse()
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "Holder2"), s.bearer).andExpect(status().isOk)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "Holder2"), s.bearer).andExpect(status().isOk)
 	}
 
 	@Test
 	@DisplayName("카카오 가입자도 온보딩을 마친 뒤에는 nickname을 보내도 무시한다")
 	fun kakaoNicknameIgnoredAfterCompletion() {
 		val s = kakaoUser("104")
-		patchJson("/users/me/onboarding", skip + mapOf("nickname" to "처음닉네임"), s.bearer).andExpect(status().isOk)
+		patchJson("/users/me/onboarding", profile + mapOf("nickname" to "처음닉네임"), s.bearer).andExpect(status().isOk)
 		patchJson("/users/me/onboarding", mapOf("gender" to "MALE", "nickname" to "다른닉네임"), s.bearer).andExpect(status().isOk)
 			.andExpect(jsonPath("$.data.nickname").value("처음닉네임"))
 	}
@@ -219,11 +224,11 @@ class OnboardingApiTest : AuthFlowTest() {
 	@DisplayName("AUTH401: 두 API 모두 토큰이 없거나 탈퇴한 사용자면 거절")
 	fun requiresAuth() {
 		getAuth("/users/me/onboarding").andExpect(status().isUnauthorized).andExpect(jsonPath("$.code").value("AUTH401"))
-		patchJson("/users/me/onboarding", skip).andExpect(status().isUnauthorized)
+		patchJson("/users/me/onboarding", profile).andExpect(status().isUnauthorized)
 		val s = registerEmailUser("ob10@example.com", "곧탈퇴")
 		deleteAuth("/users/me", s.bearer).andExpect(status().isOk)
 		getAuth("/users/me/onboarding", s.bearer).andExpect(status().isUnauthorized)
-		patchJson("/users/me/onboarding", skip, s.bearer).andExpect(status().isUnauthorized)
+		patchJson("/users/me/onboarding", profile, s.bearer).andExpect(status().isUnauthorized)
 	}
 
 	@Test

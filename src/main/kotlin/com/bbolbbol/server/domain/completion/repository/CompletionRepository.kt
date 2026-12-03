@@ -1,6 +1,8 @@
 package com.bbolbbol.server.domain.completion.repository
 
 import com.bbolbbol.server.domain.completion.entity.Completion
+import com.bbolbbol.server.domain.user.entity.AgeGroup
+import com.bbolbbol.server.domain.user.entity.Gender
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -25,6 +27,12 @@ interface PlaceCompletionCount {
 interface PlaceRankingRow {
 	val placeId: Long
 	val total: Long
+	val users: Long
+}
+
+/** 그룹별 인기 장소용: 기간 내 장소별로 인증한 서로 다른 사용자 수. */
+interface PlaceGroupUsersRow {
+	val placeId: Long
 	val users: Long
 }
 
@@ -101,6 +109,34 @@ interface CompletionRepository : JpaRepository<Completion, Long> {
 		@Param("allPlaces") allPlaces: Boolean,
 		@Param("placeIds") placeIds: Collection<Long>,
 	): List<PlaceRankingRow>
+
+	/**
+	 * since 이후 인증 기록을 장소별로 묶어 서로 다른 사용자 수를 센다. 활성 사용자 중 연령대·성별이 맞는 사람만 센다
+	 * (anyAge/anyGender가 true면 그 조건은 보지 않는다). 사용자 정보는 user 도메인이라 User 엔티티를 서브쿼리로만 읽는다.
+	 */
+	@Query(
+		"""
+		select c.placeId as placeId, count(distinct c.userId) as users
+		from Completion c
+		where c.completedAt >= :since
+		  and c.userId in (
+		    select u.id from User u
+		    where u.status = com.bbolbbol.server.domain.user.entity.UserStatus.ACTIVE
+		      and (:anyAge = true or u.ageGroup = :ageGroup)
+		      and (:anyGender = true or u.gender = :gender)
+		  )
+		group by c.placeId
+		having count(distinct c.userId) >= :minUsers
+		""",
+	)
+	fun countUsersByPlaceInGroup(
+		@Param("since") since: LocalDateTime,
+		@Param("anyAge") anyAge: Boolean,
+		@Param("ageGroup") ageGroup: AgeGroup,
+		@Param("anyGender") anyGender: Boolean,
+		@Param("gender") gender: Gender,
+		@Param("minUsers") minUsers: Long,
+	): List<PlaceGroupUsersRow>
 
 	@Query("select distinct c.userId as userId, c.completionDate as day from Completion c order by c.userId, c.completionDate")
 	fun participationDays(): List<ParticipationDay>

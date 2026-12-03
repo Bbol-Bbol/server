@@ -101,8 +101,9 @@ class UserController(
 		summary = "온보딩 저장",
 		description = "온보딩 정보를 저장합니다. 보낸 필드만 바꿉니다.\n\n" +
 			"- 첫 온보딩에서는 `ageGroup`과 `gender`가 필수이고, 카카오 가입자는 `nickname`도 필수입니다. 다 저장되면 `onboardingCompleted`가 true가 됩니다.\n" +
-			"- `ageGroup`: `TEENS`, `TWENTIES`, `THIRTIES`, `FORTIES`, `FIFTIES_PLUS`, `UNDISCLOSED`\n" +
-			"- `gender`: `MALE`, `FEMALE`, `UNDISCLOSED`\n" +
+			"- `ageGroup`: `TEENS`, `TWENTIES`, `THIRTIES`, `FORTIES`, `FIFTIES_PLUS`\n" +
+			"- `gender`: `MALE`, `FEMALE`\n" +
+			"- `UNDISCLOSED`(비공개)는 더 받지 않습니다(COMMON400). 추천에 쓰려고 연령대와 성별을 꼭 고르게 바꿨습니다. 예전에 저장된 `UNDISCLOSED`는 조회 응답에 그대로 나옵니다.\n" +
 			"- `nickname`은 카카오 가입자의 첫 온보딩에서만 받고 그 밖에는 무시합니다(변경은 `PATCH /users/me`). 이때 정한 닉네임은 30일 변경 제한에 들어가지 않습니다.\n" +
 			"- `interests`를 보내면 목록을 통째로 바꿉니다(빈 배열이면 모두 지움). 최대 3개이고 `GET /place-categories`의 코드만 쓸 수 있습니다.",
 	)

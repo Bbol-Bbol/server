@@ -404,8 +404,12 @@ class QuestApiIntegrationTest {
 
 	private fun getJson(url: String, id: Long = userId): JsonNode = json(call(get(url), auth(id)).andExpect(status().isOk))
 
-	private fun acceptedFlags(url: String, id: Long): Map<Long, Boolean> =
-		getJson(url, id).at("/data/places").toList().associate { it.at("/placeId").asLong() to it.at("/isAccepted").asBoolean() }
+	/** 장소 목록(data.places)과 추천(data.sections[].places)을 모두 읽는다 */
+	private fun acceptedFlags(url: String, id: Long): Map<Long, Boolean> {
+		val data = getJson(url, id).at("/data")
+		val places = if (data.has("sections")) data.get("sections").flatMap { it.get("places").toList() } else data.get("places").toList()
+		return places.associate { it.at("/placeId").asLong() to it.at("/isAccepted").asBoolean() }
+	}
 
 	private fun acceptedInList(id: Long = userId) = acceptedFlags("/places?lat=37.58&lng=126.98&radius=500", id)
 

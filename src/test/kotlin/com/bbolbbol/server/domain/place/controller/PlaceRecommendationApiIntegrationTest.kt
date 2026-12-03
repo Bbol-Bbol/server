@@ -4,8 +4,12 @@ import com.bbolbbol.server.domain.place.entity.HotType
 import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
+import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.security.jwt.JwtProvider
 import com.bbolbbol.server.support.AllUsersActiveConfig
+import com.bbolbbol.server.support.DbFixture
+import jakarta.persistence.EntityManager
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -13,12 +17,15 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -33,6 +40,10 @@ class PlaceRecommendationApiIntegrationTest {
 	@Autowired lateinit var jwt: JwtProvider
 	@Autowired lateinit var places: PlaceRepository
 	@Autowired lateinit var categories: PlaceCategoryRepository
+	@Autowired lateinit var jdbc: JdbcTemplate
+	@Autowired lateinit var userService: UserService
+	@Autowired lateinit var em: EntityManager
+	private lateinit var fx: DbFixture
 
 	private val lat = 37.5759
 	private val lng = 126.9768
@@ -53,6 +64,7 @@ class PlaceRecommendationApiIntegrationTest {
 
 	@BeforeEach
 	fun fixtures() {
+		fx = DbFixture(jdbc, userService, places, categories)
 		save("CAFE", "중간추천", 0.0045, HotType.CURATED)
 		save("PARK", "가까운추천", 0.0009, HotType.CURATED, reward = 300)
 		save("CAFE", "멀리추천", 0.0135, HotType.CURATED)
@@ -60,8 +72,16 @@ class PlaceRecommendationApiIntegrationTest {
 		save("CAFE", "폐업추천", 0.0002, HotType.CURATED, active = false)
 	}
 
-	private fun authed(u: String): ResultActionsDsl =
-		mvc.get(u) { header("Authorization", "Bearer ${jwt.createAccessToken(7L)}") }
+	@AfterEach
+	fun cleanUp() = fx.cleanUp()
+
+	/** 기본 사용자 7은 DB에 없어서 온보딩 정보가 없다(뽈뽈 추천 구역만 나온다) */
+	private fun authed(u: String, userId: Long = 7L): ResultActionsDsl =
+		mvc.get(u) { header("Authorization", "Bearer ${jwt.createAccessToken(userId)}") }
+
+	/** 뽈뽈 추천 구역의 장소 목록 */
+	private fun ResultActionsDsl.curated(): List<JsonNode> =
+		body().at("/data/sections").toList().single { it.get("type").asString() == "CURATED" }.get("places").toList()
 
 	private fun ResultActionsDsl.body() =
 		mapper.readTree(andReturn().response.getContentAsString(Charsets.UTF_8))
@@ -75,7 +95,8 @@ class PlaceRecommendationApiIntegrationTest {
 			jsonPath("$.success") { value(true) }
 			jsonPath("$.code") { value("COMMON200") }
 		}
-		val ps = r.body().at("/data/places").toList()
+		assertEquals(listOf("CURATED"), r.body().at("/data/sections").toList().map { it.get("type").asString() })
+		val ps = r.curated()
 		// 테스트 프로파일에 시드가 없다면 3곳, 있어도 우리가 만든 곳의 상대 순서는 거리순이다.
 		val mine = ps.map { it.get("name").asString() }.filter { it.endsWith("추천") }
 		assertEquals(listOf("가까운추천", "중간추천", "멀리추천"), mine)
@@ -84,13 +105,15 @@ class PlaceRecommendationApiIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("JSON 키: 장소 요약 필드 + reason, isHot/isCompleted/isAccepted 키 고정")
+	@DisplayName("JSON 키: 구역은 type/title/category/places, 장소는 장소 요약 필드 + reason + badges, isHot/isCompleted/isAccepted 키 고정")
 	fun exactKeys() {
-		val first = authed("$url&size=10").body().at("/data/places").first { it.get("name").asString() == "가까운추천" }
+		val section = authed("$url&size=10").body().at("/data/sections/0")
+		assertEquals(listOf("type", "title", "category", "places"), section.propertyNames().toList())
+		val first = section.get("places").first { it.get("name").asString() == "가까운추천" }
 		assertEquals(
 			listOf(
 				"placeId", "name", "category", "lat", "lng", "distance", "radius", "notifyRadius", "rewardPoint",
-				"expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted", "reason",
+				"expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted", "reason", "badges",
 			),
 			first.propertyNames().toList(),
 		)
@@ -103,25 +126,69 @@ class PlaceRecommendationApiIntegrationTest {
 		assertEquals(250, first.get("notifyRadius").asInt())
 		assertEquals(100L, first.get("distance").asLong())
 		assertTrue(first.get("reason").asString().isNotBlank())
+		assertEquals(listOf("CURATED" to "뽈뽈 추천"), first.get("badges").toList().map { it.get("type").asString() to it.get("label").asString() })
 	}
 
 	@Test
-	@DisplayName("size 기본 5 이하, size=1이면 1개")
+	@DisplayName("구역마다 size 기본 3 이하, size=1이면 1개")
 	fun sizeLimits() {
-		assertTrue(authed(url).body().at("/data/places").size() <= 5)
-		assertEquals(1, authed("$url&size=1").body().at("/data/places").size())
+		assertTrue(authed(url).curated().size <= 3)
+		assertEquals(1, authed("$url&size=1").curated().size)
 	}
 
 	@Test
-	@DisplayName("추천 후보가 없으면 빈 배열")
+	@DisplayName("추천 후보가 없으면 빈 sections")
 	fun empty() {
 		places.deleteAll()
 		places.flush()
 		authed(url).andExpect {
 			status { isOk() }
-			jsonPath("$.data.places") { isArray() }
-			jsonPath("$.data.places") { isEmpty() }
+			jsonPath("$.data.sections") { isArray() }
+			jsonPath("$.data.sections") { isEmpty() }
 		}
+	}
+
+	@Test
+	@DisplayName("온보딩 정보로 구역을 나눈다: 최근 30일 그룹별 3명 이상 인증한 곳이 인기, 관심 카테고리 구역, 배지는 목록과 상세가 같다")
+	fun personalizedSections() {
+		val me = fx.user()
+		jdbc.update("UPDATE users SET age_group = 'TWENTIES', gender = 'MALE' WHERE id = ?", me)
+		jdbc.update("INSERT INTO user_interests (user_id, category_code, sort_order) VALUES (?, 'PARK', 0)", me)
+		val hot = save("CAFE", "인기카페", 0.0030, null).id!!
+		val few = save("CAFE", "두명카페", 0.0031, null).id!!
+		val old = save("CAFE", "옛날카페", 0.0032, null).id!!
+		fun visitor(age: String, gender: String) = fx.user().also {
+			jdbc.update("UPDATE users SET age_group = ?, gender = ? WHERE id = ?", age, gender, it)
+		}
+		val recent = LocalDateTime.now().minusDays(2)
+		repeat(3) { val u = visitor("TWENTIES", "MALE"); fx.completion(u, hot, recent); fx.completion(u, old, recent.minusDays(40)) }
+		repeat(2) { fx.completion(visitor("TWENTIES", "MALE"), few, recent) }
+		val withdrawn = visitor("TWENTIES", "MALE") // 탈퇴한 사람은 세지 않는다
+		jdbc.update("UPDATE users SET status = 'WITHDRAWN' WHERE id = ?", withdrawn)
+		fx.completion(withdrawn, few, recent)
+		repeat(3) { fx.completion(visitor("TWENTIES", "FEMALE"), few, recent) } // 20대는 5명, 남성은 2명
+		// 사용자는 JPA로 만들고 연령대·성별은 jdbc로 바꿨으므로, 캐시된 엔티티 대신 DB 값을 읽게 비운다
+		em.flush()
+		em.clear()
+
+		val sections = authed("$url&size=10", me).body().at("/data/sections").toList()
+		fun section(type: String) = sections.filter { it.get("type").asString() == type }
+		fun names(s: JsonNode): List<String> = s.get("places").toList().map { it.get("name").asString() }
+		assertEquals(listOf("AGE_GENDER", "INTEREST", "AGE", "GENDER", "CURATED"), sections.map { it.get("type").asString() }.distinct())
+		assertEquals("20대 남성에게 인기", section("AGE_GENDER").single().get("title").asString())
+		assertEquals(listOf("인기카페"), names(section("AGE_GENDER").single()).filter { it.endsWith("카페") })
+		assertEquals(listOf("두명카페", "인기카페"), names(section("AGE").single()).filter { it.endsWith("카페") }) // 5명 > 3명
+		assertEquals(listOf("인기카페"), names(section("GENDER").single()).filter { it.endsWith("카페") })
+		assertEquals("PARK", section("INTEREST").single().get("category").asString())
+		assertEquals(listOf("가까운추천"), names(section("INTEREST").single()).filter { it.endsWith("추천") })
+
+		val badge = section("AGE_GENDER").single().get("places").first { it.get("placeId").asLong() == hot }.get("badges")
+		val expected = listOf("AGE_GENDER_POPULAR" to "20대 남성 인기", "AGE_POPULAR" to "20대 인기", "GENDER_POPULAR" to "남성 인기")
+		assertEquals(expected, badge.toList().map { it.get("type").asString() to it.get("label").asString() })
+		val detail = authed("/places/$hot", me).body().at("/data/badges")
+		assertEquals(expected, detail.toList().map { it.get("type").asString() to it.get("label").asString() })
+		// 근거가 없는 장소의 상세 배지는 빈 배열
+		assertEquals(0, authed("/places/$old", me).body().at("/data/badges").size())
 	}
 
 	@Test

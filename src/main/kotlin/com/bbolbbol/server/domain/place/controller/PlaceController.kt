@@ -67,11 +67,21 @@ class PlaceController(
 	/** /places/{placeId}보다 구체적인 경로라 "recommendations"가 placeId로 해석되지 않는다. */
 	@Operation(
 		summary = "추천 장소",
-		description = "뽈뽈이 고른 추천 장소(`CURATED`)를 반경 제한 없이 이 순서로 돌려줍니다: 오늘 인증하지 않은 곳 → 아직 안 가본 곳 → 가까운 순(같으면 id 순).\n\n" +
+		description = "온보딩 정보(연령대, 성별, 관심 카테고리)와 최근 30일 인증 기록으로 추천 장소를 구역(`sections`)별로 돌려줍니다. 반경 제한은 없습니다.\n\n" +
 			"- `lat`, `lng`: 필수(거리 계산용). 위도 -90~90, 경도 -180~180\n" +
-			"- `size`: 기본 5, 1~10\n" +
-			"- 응답은 주변 장소 목록과 같은 필드(`isAccepted` 포함)에 추천 이유 문장(`reason`)이 더해집니다. 수락 여부는 추천 순서에 쓰지 않습니다.\n\n" +
-			"**Notion과 다른 점**: 온보딩 정보(관심 카테고리, 연령대, 성별)와 점수는 추천에 쓰지 않습니다. 후보가 `CURATED` 장소뿐이라 `isHot`은 항상 true입니다. `isAccepted`는 Notion에 없는 필드입니다.",
+			"- `size`: 구역마다 담을 장소 수. 기본 3, 1~10\n\n" +
+			"**구역(`sections[].type`)** 순서대로, 장소가 없는 구역은 빠집니다.\n" +
+			"1. `AGE_GENDER`: 내 연령대+성별 사용자가 많이 인증한 곳(예: \"20대 남성에게 인기\")\n" +
+			"2. `INTEREST`: 관심 카테고리마다 한 구역(고른 순서). `category`에 카테고리 코드가 들어갑니다. 다른 구역은 `category`가 null입니다.\n" +
+			"3. `AGE`: 내 연령대 사용자가 많이 인증한 곳\n" +
+			"4. `GENDER`: 내 성별 사용자가 많이 인증한 곳\n" +
+			"5. `CURATED`: 뽈뽈이 고른 장소\n\n" +
+			"- 인기는 최근 30일 동안 그 그룹의 서로 다른 사용자 3명 이상이 인증한 장소만 칩니다. 연령대나 성별이 없거나 비공개면 해당 인기 구역이 빠집니다.\n" +
+			"- 구역 안 순서: 인기 구역은 오늘 인증하지 않은 곳 → 인증한 사용자가 많은 순 → 가까운 순, 나머지 구역은 오늘 인증하지 않은 곳 → 아직 안 가본 곳 → 가까운 순(같으면 id 순)\n" +
+			"- 한 장소가 여러 구역에 나올 수 있습니다.\n" +
+			"- 장소 필드는 주변 장소 목록과 같고(`isAccepted` 포함) 추천 이유 문장(`reason`)과 배지(`badges`)가 더해집니다.\n" +
+			"- `badges[]`: 그 장소가 해당하는 추천 근거 전부. `type`은 `AGE_GENDER_POPULAR`, `AGE_POPULAR`, `GENDER_POPULAR`, `INTEREST`, `CURATED`이고 `label`은 화면에 그대로 보여줄 글자입니다(예: \"20대 남성 인기\", \"카페\", \"뽈뽈 추천\"). 어느 구역에 있든 같은 장소면 배지가 같습니다.\n\n" +
+			"**Notion과 다른 점**: 응답이 `places` 목록이 아니라 `sections`입니다. `isAccepted`, `badges`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400")
 	@GetMapping("/places/recommendations")
@@ -89,8 +99,9 @@ class PlaceController(
 			"- `expectedPoint`: 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반)\n" +
 			"- `photoBonusAvailable`: 첫 방문이고 오늘 아직 인증하지 않았으면 true(사진 보너스 50점을 받을 수 있음)\n" +
 			"- `completedCount`, `myLastCompletedAt`: 내가 이 장소를 인증한 횟수와 마지막 인증 시각\n" +
-			"- `isAccepted`: 진행 중인 퀘스트면 true(오늘 수락했고 아직 인증하지 않음). 수락은 `POST /places/{placeId}/quest`로 합니다.\n\n" +
-			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`는 Notion에 없는 필드입니다.",
+			"- `isAccepted`: 진행 중인 퀘스트면 true(오늘 수락했고 아직 인증하지 않음). 수락은 `POST /places/{placeId}/quest`로 합니다.\n" +
+			"- `badges`: 추천 목록(`GET /places/recommendations`)과 같은 추천 근거 배지. 해당하는 근거가 없으면 빈 배열입니다.\n\n" +
+			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`, `badges`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}")
