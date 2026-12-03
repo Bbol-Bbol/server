@@ -31,6 +31,7 @@ class ErrorCodeTest {
 		val expected = mapOf(
 			"AUTH401" to 401, "AUTH403" to 403, "COMMON400" to 400, "COMMON404" to 404,
 			"COMMON405" to 405, "COMMON415" to 415, "COMMON500" to 500, "FILE4001" to 400, "FILE413" to 413,
+			"FILE503" to 503,
 		)
 		assertEquals(expected, all.associate { it.code to it.status.value() })
 	}

@@ -128,6 +128,7 @@ class OpenApiDocsTest {
 		val created = operations().filter { (it.node["responses"] as Map<*, *>).containsKey("201") }
 		assertThat(created.map { it.name }).containsExactlyInAnyOrder(
 			"POST /auth/signup",
+			"POST /users/me/profile-image",
 			"POST /places/{placeId}/quest",
 			"POST /places/{placeId}/completions",
 			"POST /completions/{completionId}/photo",

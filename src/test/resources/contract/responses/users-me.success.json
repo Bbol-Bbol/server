@@ -13,6 +13,7 @@
     "$.data.nickname": "string|null",
     "$.data.onboardingCompleted": "boolean",
     "$.data.profileColor": "string|null",
+    "$.data.profileImageUrl": "string|null",
     "$.data.userId": "integer",
     "$.message": "string",
     "$.success": "boolean"

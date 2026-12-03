@@ -1,0 +1,14 @@
+{
+  "endpoint": "POST /users/me/profile-image",
+  "case": "success",
+  "httpStatus": 201,
+  "code": "COMMON201",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.profileImageUrl": "string",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

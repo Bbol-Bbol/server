@@ -82,7 +82,7 @@ class UserMeApiTest {
 	fun exactJsonKeys() {
 		val meKeys = dataKeys(mvc.perform(get("/users/me").header("Authorization", auth)))
 		assertThat(meKeys).containsExactlyInAnyOrder(
-			"userId", "email", "nickname", "loginType", "onboardingCompleted", "createdAt", "profileColor",
+			"userId", "email", "nickname", "loginType", "onboardingCompleted", "createdAt", "profileColor", "profileImageUrl",
 		)
 		val patchKeys = dataKeys(patchNickname("{\"nickname\":\"키검사\"}", auth))
 		assertThat(patchKeys).containsExactlyInAnyOrder("nickname", "nextChangeableAt")
