@@ -28,12 +28,28 @@ object PhotoSanitizer {
 
 	/**
 	 * 디코딩 전에 헤더의 크기로 검사해서 거대한 이미지(decompression bomb)가 메모리를 먹지 못하게 한다.
-	 * 1600만 화소(약 4600x3450)는 요즘 폰 카메라 기본 해상도(12MP)보다 크고, 디코드당 힙이 최대 약 50~64MB다.
+	 * 1600만 화소(약 4600x3450)는 요즘 폰 카메라 기본 해상도(12MP)보다 크다.
 	 * 이보다 큰 사진은 앱이 줄여서 올려야 한다(인증 사진 명세도 긴 변 1920px 권장).
+	 *
+	 * 디코드당 힙은 읽어 낸 화소 수로 정해진다. 긴 변이 maxSide의 2배 이상이면 건너뛰며 읽으므로, 가장 많이 드는 경우는 긴 변이
+	 * 그 바로 아래인 정사각형이다(maxSide 1920이면 3839x3839). JDK 21에서 재 보면 JPEG는 약 50~64MB, 8비트 RGBA PNG는 약 64~96MB,
+	 * 16비트 RGBA PNG는 화소당 8바이트라 약 130~190MB다. 이 계산은 한 변 한도([MAX_DIMENSION])가 같이 있어야 성립한다
+	 * (화소 수만 보면 한 변이 아주 긴 이미지가 훨씬 많은 힙을 쓴다).
 	 */
 	const val MAX_PIXELS = 16_000_000L
 
-	/** 동시에 디코딩할 수 있는 요청 수. 요청 스레드에서 동기로 돌리므로 힙(약 64MB x 개수)을 이 숫자로 제한한다. */
+	/**
+	 * 한 변(너비, 높이)의 한도(px). 화소 수가 [MAX_PIXELS] 이하여도 한 변이 이보다 긴 이미지는 디코딩하지 않고 거절한다.
+	 *
+	 * JDK의 PNG 디코더는 건너뛰며 읽어도(subsampling) 행 버퍼를 원본 너비만큼 잡는다(PNGImageReader.decodePass. 16비트 RGBA면 너비 x 24바이트).
+	 * 16,000,000 x 1짜리 16비트 RGBA PNG는 화소가 모두 0이면 파일이 약 120KB라 크기 한도와 화소 한도를 통과하는데, 디코딩에 힙을 약 370MB 쓴다
+	 * (JDK 21 측정. 동시 디코딩 3개면 1.1GB). 반대로 1 x 16,000,000은 힙은 적게 쓰지만 줄 수만큼 도느라 4초쯤 permit을 쥔다.
+	 * 한 변을 16,384로 막으면 행 버퍼는 최대 약 0.4MB이고, 같은 화소 수의 16,384 x 976은 약 7MB, 0.3초로 끝난다.
+	 * 이 한도에 걸리는 것은 화소 한도 안에서는 다른 변이 976px 이하인(가로세로 비율 약 17:1 이상) 띠 모양뿐이라 보통 사진은 영향이 없다.
+	 */
+	const val MAX_DIMENSION = 16_384
+
+	/** 동시에 디코딩할 수 있는 요청 수. 요청 스레드에서 동기로 돌리므로 힙(디코드당 사용량 x 개수, [MAX_PIXELS] 설명 참고)을 이 숫자로 제한한다. */
 	const val MAX_CONCURRENT_DECODES = 3
 
 	/** 테스트에서 permit을 점유해 동시성 한도를 확인한다. */
@@ -76,10 +92,11 @@ object PhotoSanitizer {
 					val format = reader.formatName.lowercase()
 					if (format !in ALLOWED_FORMATS) throw invalid()
 					reader.setInput(input, true, true)
-					// 헤더만 읽은 크기 검사: permit을 잡기 전, 디코딩 전에 거절한다.
+					// 헤더만 읽은 크기 검사: permit을 잡기 전, 디코딩 전에 거절한다. 화소 수와 한 변 길이를 둘 다 본다.
 					val width = reader.getWidth(0)
 					val height = reader.getHeight(0)
-					if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) throw invalid()
+					if (width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION) throw invalid()
+					if (width.toLong() * height > MAX_PIXELS) throw invalid()
 					// 긴 변이 maxSide의 2배 이상이면 읽는 단계에서 건너뛰며 읽어(subsampling) 메모리를 줄인다.
 					val step = maxOf(1, maxOf(width, height) / maxSide)
 					val param = reader.defaultReadParam.apply { if (step > 1) setSourceSubsampling(step, step, 0, 0) }
