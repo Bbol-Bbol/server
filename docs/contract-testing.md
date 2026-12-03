@@ -24,11 +24,17 @@
 ## 서버 골든 규칙 추가분
 - 요청 골든의 `requiredBody`: 빠지면 COMMON400이어야 하는 본문 키. 없으면 본문 키 전부, PATCH처럼 전부 선택이면 `[]`(예: 온보딩 저장).
 - `multipart`: JSON 본문이 없는 업로드(`completions-photo`, `users-me-profile-image`)는 파트 이름, 허용 content-type, 최대 크기로 계약을 적는다. 서버 테스트가 파트 누락, 다른 파트 이름, 비이미지, 허용 밖 타입(gif), 10MB 초과를 에러 골든(FILE4001, FILE413)으로 만든다.
-- 서버 테스트는 둘로 나뉜다: `ContractGoldenTest`(조회, 프로필 색·사진, 퀘스트 수락·포기·목록, 도착 인증, 사진, 통계, 랭킹, 온보딩)와 `ContractAuthFlowTest`(이메일 인증, 비밀번호 재설정, 재발급, 로그아웃, 카카오, 탈퇴: 상태를 바꾸는 흐름이라 `AuthFlowTest` 틀을 쓴다). 담당 id는 `ContractSupport.authFlowIds`.
+- 서버 테스트는 둘로 나뉜다: `ContractGoldenTest`(조회, 프로필 색·사진, 퀘스트 수락·포기·목록, 도착 인증, 사진, 통계, 랭킹, 온보딩, 사용자 퀘스트)와 `ContractAuthFlowTest`(이메일 인증, 비밀번호 재설정, 재발급, 로그아웃, 카카오, 탈퇴: 상태를 바꾸는 흐름이라 `AuthFlowTest` 틀을 쓴다). 담당 id는 `ContractSupport.authFlowIds`.
 - 도착 인증은 온보딩을 마친 사용자만 된다(COMPLETION4031). 계약 테스트의 사용자는 `PATCH /users/me/onboarding`으로 온보딩을 마친다. 새 도착 인증 표본을 만들 때도 같다.
+
+- 사용자 퀘스트(만들기, 같이 인증) 골든 13개(`user-quests-*`, `users-me-user-quests`)는 한 흐름으로 만든다(`ContractGoldenTest`의 `user-quests-*` 단계). 계약 사용자 셋(token의 사용자가 만든 사람, 계약타인, 계약셋째)이 퀘스트 3개(카페, 뽈뽈 장소, 편의점)를 만들고 참여, 취소, 인증, 내보내기, 수정, 신고, 삭제를 거치므로 **단계 순서를 바꾸면 에러 표본(성공으로 끝남 USERQUEST4094, 모집 끝남 USERQUEST4007, 모집 실패·수행일 지남 USERQUEST4008, 수행일 아님 USERQUEST4001 등)이 깨진다**. 세 퀘스트는 모두 오늘 수행하고 오늘 모집이 끝난다. 모집 끝남, 모집 실패(만든 사람 혼자인 `CONTR1`), 수행일 지남은 시계를 옮기지 않고(토큰이 만료된다) DB의 `recruit_until`·`quest_date`를 바꿔 만든다. 내 목록 요청 골든은 홈이 보내는 `active=true`이고, 성공 표본에는 `active`를 뺀 호출(끝난 것까지 모두)도 넣었다. 카카오 검색은 test 프로파일의 `FakeKakaoLocalClient`(고정 데이터)를 쓰고 키와 네트워크는 쓰지 않는다. 하루 3개 한도 때문에 만들기 성공 표본은 3개이고 4번째가 USERQUEST429 표본이다. 카카오 호출 제한(USERQUEST4291, 장소 검색 분당 30회, 카카오 장소로 만들기 분당 10회)은 시계가 멈춰 있어 창이 끝나지 않으므로 다른 단계와 섞이지 않게 새 사용자(계약제한)로 `user-quests-rate-limit` 단계에서 만든다(골든은 장소 검색과 만들기에 하나씩).
+- 이 골든은 서버 응답을 기준으로 만들었다(앱에는 아직 이 기능이 없다). 에러 코드 번호(USERQUEST*)는 명세에 없는 임시 번호라 정해지면 바뀔 수 있다.
 
 ## 알아 둘 한계
 - 값은 비교하지 않는다. 문구(message), enum 값 목록(`hotType`, `type`, `loginType`), 정수 폭(Int/Long), 시각의 시간대 의미는 계약에 넣지 않았다. 시각은 문자열 모양(`yyyy-MM-ddTHH:mm:ss`, 시간대 없음)만 본다.
 - 표본에 한 번도 나오지 않은 변형(예: 항상 null인 `photoUrl`)은 타입을 알 수 없어 `null`로만 기록된다. 값이 생기면 골든이 바뀌어 테스트가 알려 준다.
 - 앱이 모르는 키를 무시하도록 만들어져 있으면(예: kotlinx-serialization의 `ignoreUnknownKeys`) 서버가 키를 추가해도 런타임에는 깨지지 않는다. 그때는 이 테스트가 키 추가를 알려 주는 장치가 된다.
 - 서버에서 지원하지만 앱이 보내지 않는 쿼리(예: `excludeCompletedToday`)는 요청 골든에 넣지 않는다. 앱이 쓰기 시작하면 골든에 추가한다.
+- 사용자 퀘스트 공개 목록(`GET /user-quests`)은 `hasNext`가 true이면 `items`가 `size`보다 적거나 비어 있어도 `nextCursor`로 이어 받는다(반경 필터로 거른 뒤 한 쪽을 못 채우고 읽기를 멈출 수 있다). 골든은 모양만 보므로 이 동작은 `UserQuestReadApiTest`의 `publicListScanLimit`가 확인하고, 앱은 `hasNext`만 보고 이어 받는다.
+- 사용자 퀘스트의 상세(`GET /user-quests/{id}`, 초대 코드 찾기)는 성공했거나 끝났거나 모집에 실패한(`CANCELLED`) 퀘스트를 참여자에게만 보여 주고(참여자가 아니면 `USERQUEST404`), 참여하지 않은 사람에게는 진행 중인 퀘스트도 `members`를 빈 배열로 준다. 골든의 `members[]` 키는 참여자 표본에서, 빈 배열은 참여하지 않은 사람의 표본에서 나온다.
+- 사용자 퀘스트의 수정(PATCH) 성공 응답은 표본 퀘스트가 모두 카카오 새 장소라 `placeId`와 `succeededAt`이 null로만 기록된다. 두 필드의 전체 모양은 상세 골든(`user-quests-detail.success.json`)을 본다. 만들기 요청 골든(`user-quests-create.json`)은 카카오 장소로 만드는 본문이고, 뽈뽈 장소로 만들 때는 `kakaoPlaceId`, `placeName`, `lat`, `lng` 대신 `placeId`를 보낸다.
