@@ -97,6 +97,12 @@ if [[ "$mode" == "refresh" ]]; then
 	echo "실제 사용자의 데이터와 실제 사용자가 걸린 파티 퀘스트는 그대로 둔다."
 	read -r -p "계속할까요? [y/N] " answer || answer=""
 	[[ "$answer" == "y" || "$answer" == "Y" ]] || die "취소했다"
+	# 지우기 전에 DB를 백업한다(VM 폴더 구조에서 backup.sh는 seed-demo의 한 단계 위). 백업이 실패하면 멈춘다
+	if [[ -x "$SCRIPT_DIR/../backup.sh" ]]; then
+		"$SCRIPT_DIR/../backup.sh" || die "백업에 실패해 새로고침을 하지 않았다"
+	else
+		die "$SCRIPT_DIR/../backup.sh가 없어 백업 없이 지우지 않는다"
+	fi
 	cat "$SCRIPT_DIR/clear-activity.sql" "$SCRIPT_DIR/03-activity.sql" | psql_in -1 -f -
 	echo "활동을 오늘 기준으로 다시 넣었다."
 	summary

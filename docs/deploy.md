@@ -86,6 +86,7 @@ sudo chown ubuntu:ubuntu /opt/bbolbbol
 git switch main && git pull
 DEPLOY_HOST=ubuntu@203.0.113.10 DEPLOY_KEY=~/.ssh/LightsailDefaultKey-ap-northeast-2.pem deploy/push-jar.sh
 ```
+> 이 배포 파일이 팀 main에 병합되기 전에는 `push-jar.sh`가 `feat/server-deploy` 브랜치에만 있다. 그동안은 `git switch main && git pull` 대신 `git switch feat/server-deploy && git fetch origin && git rebase origin/main`으로 팀 main 최신 위에 올린 뒤 실행한다(`push-jar.sh`는 `src`·Gradle 설정이 `origin/main`과 같은지만 본다).
 처음에는 VM에 `.env`가 없어서 올리기까지만 하고 "VM에 .env가 없다"며 멈춘다. 정상이다.
 
 ### 2.4 VM에서 `.env` 만들기
@@ -130,7 +131,10 @@ curl -i https://203-0-113-10.sslip.io/users/me                # 401
 4절대로 `load-demo.sh`를 한 번 돌린다.
 
 ### 2.7 백업 cron
-5절의 cron 한 줄을 넣는다.
+백업 폴더를 먼저 만든다(없으면 cron의 로그 리다이렉트가 실패해 백업이 아예 돌지 않는다). 그다음 5절의 cron 한 줄을 넣는다.
+```bash
+mkdir -p /opt/bbolbbol/backups
+```
 
 ## 3. 다시 배포
 팀 main에 새 기능이 병합되면 PC에서 같은 명령을 돌린다.
@@ -138,6 +142,7 @@ curl -i https://203-0-113-10.sslip.io/users/me                # 401
 git switch main && git pull
 DEPLOY_HOST=ubuntu@203.0.113.10 DEPLOY_KEY=~/.ssh/LightsailDefaultKey-ap-northeast-2.pem deploy/push-jar.sh
 ```
+> 이 배포 파일이 팀 main에 병합되기 전에는 `push-jar.sh`가 `feat/server-deploy` 브랜치에만 있다. 그동안은 `git switch main && git pull` 대신 `git switch feat/server-deploy && git fetch origin && git rebase origin/main`으로 팀 main 최신 위에 올린 뒤 실행한다(`push-jar.sh`는 `src`·Gradle 설정이 `origin/main`과 같은지만 본다).
 `push-jar.sh`가 하는 일:
 1. `src`, `build.gradle.kts`, `settings.gradle.kts`, `gradle/`이 `origin/main`과 다르거나 git이 모르는 새 파일이 있으면 멈춘다.
 2. `./gradlew bootJar`(테스트는 돌리지 않는다. 팀 main CI가 초록인지 먼저 본다).
@@ -171,14 +176,16 @@ cd /opt/bbolbbol
 - 데모 계정(`demo1@example.com`)이 이미 있으면 아무것도 하지 않고 멈춘다(두 번 넣지 않는다).
 - 장소, 계정, 활동이 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다. 장소 이름이나 계정이 빠져 줄이 조용히 사라지는 일이 없게 SQL이 개수를 확인하고 틀리면 멈춘다.
 - 끝나면 장소 수, 데모 계정 수, 활동 수를 보여 준다(처음이면 3735, 22, 109, 116, 6).
+- 공개 가입보다 먼저 넣는다. 가입한 사용자가 데모 닉네임(예: 뽈뽈이)을 먼저 쓰면 `uk_users_nickname`에 걸려 전체가 롤백된다.
+- 넣다가 오류가 나면 psql 오류 문맥과 `docker compose logs postgres`에 비밀번호 해시가 찍힐 수 있다. 그 출력은 공유하지 않는다.
 
 ### 4.2 활동 날짜 새로고침(`--refresh-activity`)
 데모 활동의 날짜는 **넣은 날 기준 상대값**이다(일간 랭킹은 "오늘", 주간은 "이번 주 월요일부터", "오늘 수행" 파티 퀘스트 등). 배포 날 넣은 데이터는 발표 날(12-12 이후)에는 낡는다. 발표 날 아침(또는 리허설 전)에 돌린다.
 ```bash
 cd /opt/bbolbbol
-./backup.sh                                   # 먼저 백업
 ./seed-demo/load-demo.sh --refresh-activity   # y로 확인
 ```
+- 지우기 전에 `backup.sh`를 스스로 먼저 돌리고, 백업이 실패하면 멈춘다.
 - 계정 행(닉네임, 프로필 색·사진, 관심사)은 그대로 둔다. `@example.com` 계정의 도착 인증, 포인트 내역, 퀘스트 수락, 그 계정들이 만든 파티 퀘스트(참여, 신고 포함)를 지우고 `03-activity.sql`을 오늘 기준으로 다시 넣는다. 한 트랜잭션이다.
 - **실제 사용자(`@example.com`이 아닌 계정)의 행은 건드리지 않는다.** 실제 사용자가 만든 파티 퀘스트, 그리고 데모 계정이 만들었어도 실제 사용자가 참여·신고했거나 실제 사용자 포인트 내역이 가리키는 파티 퀘스트는 남긴다. 남긴 퀘스트와 같은 초대 코드(예: 실제 사용자가 GBGJ23에 참여했다면 GBGJ23)는 다시 만들지 않고 알림(NOTICE)으로 보여 준다.
 - 시연 중 데모 계정으로 올린 인증 사진은 기록만 지워지고 파일은 `uploads` 볼륨에 남는다.
