@@ -4,6 +4,7 @@
 #   처음 한 번:          ./seed-demo/load-demo.sh
 #       장소(01, places가 비어 있을 때만) → 데모 계정(02) → 활동(03)을 한 트랜잭션으로 넣는다.
 #       데모 계정 비밀번호를 두 번 묻는다. 데모 계정(demo1@example.com)이 이미 있으면 아무것도 하지 않고 멈춘다.
+#   비밀번호 다시 정하기: ./seed-demo/load-demo.sh --reset-password  (데모 계정 비밀번호를 잊었을 때, 데이터는 그대로)
 #   활동 날짜 새로고침:  ./seed-demo/load-demo.sh --refresh-activity
 #       계정은 그대로 두고, @example.com 계정의 활동만 지운 뒤(clear-activity.sql) 오늘 기준으로 다시 넣는다(03). 한 트랜잭션이다.
 #       실제 사용자의 행과 실제 사용자가 걸린 파티 퀘스트는 건드리지 않는다. 발표 날 아침에 돌리면 일간·주간 랭킹과 "오늘 수행" 퀘스트가 그날에 맞는다.
@@ -31,6 +32,7 @@ usage() {
 사용법:
   load-demo.sh                     처음 한 번: 장소, 데모 계정, 활동을 넣는다(비밀번호를 묻는다)
   load-demo.sh --refresh-activity  데모 계정의 활동만 오늘 기준으로 다시 넣는다
+  load-demo.sh --reset-password    데모 계정(@example.com, 이메일 가입) 비밀번호만 새로 정한다(데이터는 그대로)
 EOF
 }
 
@@ -38,6 +40,7 @@ mode=init
 case "${1:-}" in
 	"") ;;
 	--refresh-activity) mode=refresh ;;
+	--reset-password) mode=reset ;;
 	-h | --help)
 		usage
 		exit 0
@@ -91,6 +94,54 @@ no_schema_msg="스키마가 아직 없다. app을 먼저 띄워 Flyway 마이그
 [[ "$(scalar "SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE version = '702' AND success)")" == "t" ]] || die "$no_schema_msg"
 demo_count="$(scalar "SELECT count(*) FROM users WHERE email = '$DEMO_EMAIL'")"
 
+# 앱 회원가입 규칙(PasswordPolicy)과 같다. 함수 안에서 검사해 비밀번호가 다른 프로세스의 명령줄 인자로 가지 않게 한다
+password_ok() {
+	local LC_ALL=C
+	local p="$1"
+	[[ ${#p} -ge 8 && ${#p} -le 20 ]] || return 1
+	[[ $p =~ ^[!-~]+$ ]] || return 1
+	[[ $p =~ [A-Za-z] ]] || return 1
+	[[ $p =~ [0-9] ]] || return 1
+	[[ $p =~ [^A-Za-z0-9] ]] || return 1
+}
+
+# 비밀번호를 두 번 받아 규칙을 확인하고 BCrypt 해시를 전역 pw_hash에 남긴다(평문은 지운다)
+make_hash() {
+	read -r -s -p "데모 계정 비밀번호(모든 데모·집계용 계정 공통): " pw1 || die "비밀번호를 읽지 못했다"
+	echo
+	read -r -s -p "한 번 더: " pw2 || die "비밀번호를 읽지 못했다"
+	echo
+	[[ "$pw1" == "$pw2" ]] || die "두 번 입력한 비밀번호가 다르다"
+	unset pw2
+	if ! password_ok "$pw1"; then
+		unset pw1
+		die "비밀번호 규칙(8~20자, 영문·숫자·특수문자 각 1개 이상, 공백 없는 ASCII)에 맞지 않는다"
+	fi
+
+	echo "BCrypt 해시를 일회용 컨테이너($HTPASSWD_IMAGE)에서 만든다..."
+	docker pull -q "$HTPASSWD_IMAGE" >/dev/null
+	# printf는 셸 내장 명령이라 비밀번호가 명령줄 인자로 보이지 않는다. htpasswd -i는 표준 입력에서 비밀번호를 읽는다
+	hash_line="$(printf '%s' "$pw1" | docker run --rm -i --network none "$HTPASSWD_IMAGE" htpasswd -n -i -B -C 10 demo)"
+	unset pw1
+	pw_hash="${hash_line#demo:}"
+	pw_hash="${pw_hash%%[[:space:]]*}"
+	unset hash_line
+	[[ "$pw_hash" =~ ^\$2[aby]\$10\$[./A-Za-z0-9]{53}$ ]] || die "htpasswd 결과가 BCrypt 형식이 아니다(값은 출력하지 않는다)"
+}
+
+if [[ "$mode" == "reset" ]]; then
+	[[ "$demo_count" != "0" ]] || die "데모 계정($DEMO_EMAIL)이 없다. 먼저 인자 없이 실행해 처음 넣기를 한다"
+	echo "@example.com 데모·집계용 계정(이메일 가입)의 비밀번호를 모두 새 값으로 바꾼다. 데이터는 그대로다."
+	make_hash
+	{
+		printf "\\\\set pw_hash '%s'\n" "$pw_hash"
+		echo "UPDATE users SET password_hash = :'pw_hash', updated_at = CURRENT_TIMESTAMP WHERE lower(email) LIKE '%@example.com' AND login_type = 'EMAIL';"
+	} | psql_in -1 -f -
+	unset pw_hash
+	echo "데모 계정 $(scalar "SELECT count(*) FROM users WHERE lower(email) LIKE '%@example.com' AND login_type = 'EMAIL'")개의 비밀번호를 바꿨다. 새 비밀번호는 시연할 사람에게 따로 전한다."
+	exit 0
+fi
+
 if [[ "$mode" == "refresh" ]]; then
 	[[ "$demo_count" != "0" ]] || die "데모 계정($DEMO_EMAIL)이 없다. 먼저 인자 없이 실행해 처음 넣기를 한다"
 	echo "@example.com 데모 계정의 도착 인증, 포인트 내역, 퀘스트 수락, 파티 퀘스트를 지우고 오늘 기준으로 다시 넣는다."
@@ -110,39 +161,9 @@ if [[ "$mode" == "refresh" ]]; then
 fi
 
 # 처음 넣기
-[[ "$demo_count" == "0" ]] || die "데모 계정($DEMO_EMAIL)이 이미 있어 멈춘다(두 번 넣지 않는다). 활동 날짜만 새로 고치려면 --refresh-activity"
+[[ "$demo_count" == "0" ]] || die "데모 계정($DEMO_EMAIL)이 이미 있어 멈춘다(두 번 넣지 않는다). 활동 날짜만 새로 고치려면 --refresh-activity, 비밀번호를 잊었으면 --reset-password"
+make_hash
 
-# 앱 회원가입 규칙(PasswordPolicy)과 같다. 함수 안에서 검사해 비밀번호가 다른 프로세스의 명령줄 인자로 가지 않게 한다
-password_ok() {
-	local LC_ALL=C
-	local p="$1"
-	[[ ${#p} -ge 8 && ${#p} -le 20 ]] || return 1
-	[[ $p =~ ^[!-~]+$ ]] || return 1
-	[[ $p =~ [A-Za-z] ]] || return 1
-	[[ $p =~ [0-9] ]] || return 1
-	[[ $p =~ [^A-Za-z0-9] ]] || return 1
-}
-
-read -r -s -p "데모 계정 비밀번호(모든 데모·집계용 계정 공통): " pw1 || die "비밀번호를 읽지 못했다"
-echo
-read -r -s -p "한 번 더: " pw2 || die "비밀번호를 읽지 못했다"
-echo
-[[ "$pw1" == "$pw2" ]] || die "두 번 입력한 비밀번호가 다르다"
-unset pw2
-if ! password_ok "$pw1"; then
-	unset pw1
-	die "비밀번호 규칙(8~20자, 영문·숫자·특수문자 각 1개 이상, 공백 없는 ASCII)에 맞지 않는다"
-fi
-
-echo "BCrypt 해시를 일회용 컨테이너($HTPASSWD_IMAGE)에서 만든다..."
-docker pull -q "$HTPASSWD_IMAGE" >/dev/null
-# printf는 셸 내장 명령이라 비밀번호가 명령줄 인자로 보이지 않는다. htpasswd -i는 표준 입력에서 비밀번호를 읽는다
-hash_line="$(printf '%s' "$pw1" | docker run --rm -i --network none "$HTPASSWD_IMAGE" htpasswd -n -i -B -C 10 demo)"
-unset pw1
-pw_hash="${hash_line#demo:}"
-pw_hash="${pw_hash%%[[:space:]]*}"
-unset hash_line
-[[ "$pw_hash" =~ ^\$2[aby]\$10\$[./A-Za-z0-9]{53}$ ]] || die "htpasswd 결과가 BCrypt 형식이 아니다(값은 출력하지 않는다)"
 
 places_count="$(scalar "SELECT count(*) FROM places")"
 if [[ "$places_count" == "0" ]]; then
