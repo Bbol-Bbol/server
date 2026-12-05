@@ -1,0 +1,5 @@
+# 이미지 빌드 컨텍스트에는 bootJar 결과만 보낸다(.env, 소스, 백업, 업로드 사진이 빌더로 가지 않게).
+# 저장소 루트(PC)와 VM의 /opt/bbolbbol(deploy/push-jar.sh가 만든 묶음) 양쪽에서 같은 파일을 쓴다.
+*
+!build/libs/server-0.0.1-SNAPSHOT.jar
+!app.jar

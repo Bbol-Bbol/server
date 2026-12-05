@@ -1,3 +1,8 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+# 실서버(Linux VM)에서 쓰는 파일은 Windows에서 받아도 LF로 둔다(CRLF면 bash 스크립트와 .env가 오작동한다)
+*.sh text eol=lf
+/Dockerfile text eol=lf
+/.dockerignore text eol=lf
+/deploy/** text eol=lf
