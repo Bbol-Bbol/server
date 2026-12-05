@@ -83,10 +83,10 @@ fi
 
 ssh_opts=(-i "$DEPLOY_KEY" -o IdentitiesOnly=yes)
 
-# 3. 올리기(.env는 묶음에 없으므로 VM의 .env는 그대로다)
+# 3. 올리기(.env는 묶음에 없으므로 VM의 .env는 그대로다). 글롭 *는 점으로 시작하는 파일을 빼므로 .dockerignore, .env.example은 따로 적는다
 echo "[3/4] 올리기: $DEPLOY_HOST:$REMOTE_DIR"
 ssh "${ssh_opts[@]}" "$DEPLOY_HOST" "mkdir -p '$REMOTE_DIR/seed-demo'"
-scp "${ssh_opts[@]}" -q -r "$BUNDLE"/* "$BUNDLE/.dockerignore" "$DEPLOY_HOST:$REMOTE_DIR/"
+scp "${ssh_opts[@]}" -q -r "$BUNDLE"/* "$BUNDLE/.dockerignore" "$BUNDLE/.env.example" "$DEPLOY_HOST:$REMOTE_DIR/"
 
 # 4. VM에서 백업 → app 다시 빌드·시작 → healthy 기다리기
 echo "[4/4] VM에서 다시 시작"
