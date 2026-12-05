@@ -99,9 +99,9 @@ class UserProfileService internal constructor(
 	}
 
 	/**
-	 * 재정리 점검(예약 실행은 하지 않는다): 탈퇴했는데 프로필 사진 key가 남은 사용자를 찾아 [cleanupWithdrawn]을 다시 실행한다.
-	 * 탈퇴 이벤트를 처리하다 서버가 죽었거나 파일 삭제가 실패한 경우를 복구한다. 수동으로 부르거나, 주기 실행이 필요하면
-	 * `@EnableScheduling`을 켜고 `@Scheduled` 메서드에서 부른다(기본으로는 꺼 둔다). 여러 번 불러도 결과가 같다.
+	 * 재정리 점검(매일 WithdrawalCleanupScheduler가 부른다): 탈퇴했는데 프로필 사진 key가 남은 사용자를 찾아 [cleanupWithdrawn]을 다시 실행한다.
+	 * 탈퇴 이벤트를 처리하다 서버가 죽었거나 파일 삭제가 실패한 경우를 복구한다. 예약 실행 시각은 bbolbbol.withdrawal-cleanup.cron이고,
+	 * 수동으로 불러도 된다. 여러 번 불러도 결과가 같다.
 	 */
 	fun cleanupWithdrawnUsers(): CleanupSummary {
 		val pending = userRepository.findWithdrawnIdsWithProfileImage()

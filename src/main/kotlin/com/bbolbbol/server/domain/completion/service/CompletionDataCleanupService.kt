@@ -65,10 +65,10 @@ class CompletionDataCleanupService(
 	}
 
 	/**
-	 * 재시도 점검(예약 실행은 하지 않는다): 탈퇴한 사용자 중 지울 개인정보가 남은 사용자만 골라 [cleanupUser]를 다시 실행한다.
+	 * 재시도 점검(매일 WithdrawalCleanupScheduler가 부른다): 탈퇴한 사용자 중 지울 개인정보가 남은 사용자만 골라 [cleanupUser]를 다시 실행한다.
 	 * 이벤트 처리 중 서버가 죽었거나 파일 삭제가 실패한 경우를 복구한다. 호출 방법:
-	 * - 수동: 관리용 코드나 테스트에서 이 메서드를 직접 호출.
-	 * - 주기 실행이 필요하면 `@EnableScheduling`을 켜고 `@Scheduled(cron = "0 30 4 * * *")` 메서드에서 호출한다(기본으로는 꺼 둔다).
+	 * - 예약: WithdrawalCleanupScheduler가 매일 04:30(bbolbbol.withdrawal-cleanup.cron)에 부른다.
+	 * - 수동: 관리용 코드나 테스트에서 이 메서드를 직접 호출해도 된다.
 	 * 여러 인스턴스에서 동시에 돌려도 멱등이라 결과는 같다(락은 없다).
 	 */
 	fun cleanupWithdrawnUsers(): Summary {

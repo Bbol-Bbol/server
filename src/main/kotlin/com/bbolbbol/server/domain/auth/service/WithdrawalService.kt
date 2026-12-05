@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service
  * 2) refresh token 삭제(모든 기기 로그아웃). 이미 발급한 access token은 UserStatusChecker가 AUTH401로 막는다.
  * 3) 카카오 사용자는 연결 끊기. 실패해도 탈퇴는 이미 끝났으므로 로그만 남기고 계속한다(결정: 되돌릴 수 없고 재시도 수단이 없다).
  * 4) UserWithdrawnEvent 발행(사진 삭제 등 다른 도메인의 정리). 리스너의 예외도 삼켜서 응답에 영향을 주지 않는다.
- * 2~4는 DB 커밋 뒤에 실행한다. 서버가 2와 4 사이에 죽으면 정리가 누락될 수 있다(아웃박스 같은 재시도 장치는 만들지 않았다).
+ * 2~4는 DB 커밋 뒤에 실행한다. 서버가 2와 4 사이에 죽거나 리스너가 실패해서 놓친 정리는 [WithdrawalCleanupScheduler]가 매일 다시 실행한다(아웃박스는 만들지 않았다).
  */
 @Service
 class WithdrawalService(
