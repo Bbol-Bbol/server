@@ -208,9 +208,9 @@ cd /opt/bbolbbol
 ### 5.1 백업
 `backup.sh`는 `pg_dump`(평문 SQL, `--no-owner --no-privileges`)를 gzip으로 묶어 `/opt/bbolbbol/backups/bbolbbol-YYYYmmdd-HHMMSS.sql.gz`에 남기고 최근 7개만 둔다(`KEEP=14 ./backup.sh`로 바꿀 수 있다). 덜 쓴 파일은 남기지 않는다.
 
-매일 새벽 4시 30분(VM 시간대를 2.2에서 Asia/Seoul로 바꿨다는 전제)에 돌린다. `ubuntu` 사용자로 `crontab -e`에 한 줄을 넣는다.
+매일 새벽 4시(VM 시간대를 2.2에서 Asia/Seoul로 바꿨다는 전제)에 돌린다. 서버의 탈퇴 정리 스케줄러(기본 04:30)와 겹치지 않게 30분 앞에 둔다. `ubuntu` 사용자로 `crontab -e`에 한 줄을 넣는다.
 ```
-30 4 * * * /opt/bbolbbol/backup.sh >> /opt/bbolbbol/backups/backup.log 2>&1
+0 4 * * * /opt/bbolbbol/backup.sh >> /opt/bbolbbol/backups/backup.log 2>&1
 ```
 - 백업 파일에는 개인정보(이메일, 비밀번호 해시, 인증 좌표)가 들어 있다. PC로 가져올 때(`scp -i <키> ubuntu@203.0.113.10:/opt/bbolbbol/backups/bbolbbol-*.sql.gz .`) 공유 폴더나 git에 두지 않는다(`.gitignore`가 `*.sql.gz`, `backups/`를 막는다).
 - 사진(`uploads` 볼륨)은 이 백업에 없다. 디스크째 남기려면 Lightsail 스냅숏을 쓰거나 아래처럼 묶는다.
@@ -246,7 +246,7 @@ curl -k https://localhost/actuator/health
 docker compose -f compose.prod.yml down -v   # 끝나면 컨테이너와 볼륨까지 지운다(리허설 전용, 실서버에서는 -v 금지)
 ```
 - `DOMAIN=localhost`면 Caddy가 Let's Encrypt 대신 **자기 내부 CA로 localhost 인증서**를 만든다. PC와 휴대폰이 그 CA를 믿지 않으므로 `curl -k`로 확인한다. Caddy가 "루트 인증서를 시스템 신뢰 저장소에 설치하지 못했다"고 경고할 수 있는데 컨테이너 안이라 그렇고 무시해도 된다.
-- 사진 주소는 `https://localhost/files/...`가 된다. 휴대폰은 PC의 localhost에 닿지 않으므로 휴대폰 확인은 실서버에서 한다.
+- 사진 주소는 local과 같은 상대 경로 `/files/...`다. 휴대폰은 PC의 localhost에 닿지 않으므로 휴대폰 확인은 실서버에서 한다.
 - `build/`는 git이 무시하므로 묶음 안의 `.env`도 올라가지 않는다. 그래도 리허설용 값만 쓴다.
 
 ## 7. 로그와 상태
@@ -302,7 +302,7 @@ free -h                                                         # 스왑 사용�
 | 가입 인증 | 개발용 고정 토큰도 받음 | 메일로 받은 코드만 |
 | 토큰 없는 요청 | 고정 사용자(userId 1)로 인증 | 401 |
 | JWT 키 | `application-local.yml`의 개발용 값 | `.env`의 `JWT_SECRET`(64자, HS512) |
-| 사진 | `./uploads`, 주소 `/files/...` | `uploads` 볼륨(`/data/uploads`), 주소 `https://<DOMAIN>/files/...` |
+| 사진 | `./uploads`, 주소 `/files/...` | `uploads` 볼륨(`/data/uploads`), 주소는 local과 같은 `/files/...`(상대 경로) |
 | 클라이언트 IP | 직접 접속 주소 | Caddy가 채운 `X-Forwarded-For`를 Tomcat이 믿음(8절) |
 | 시간대 | PC 시간대 | app·postgres 컨테이너 `TZ=Asia/Seoul`, 데모 SQL은 `SET TIME ZONE 'Asia/Seoul'` |
 | 데모 계정 | demo1~12, crowd01~12, 개발용 비밀번호(`docs/local-demo.md`) | demo1, demo4~12, crowd01~12. 비밀번호는 배포 때 정하고 문서에 없음 |
@@ -320,6 +320,6 @@ README "배포 전 확인" 항목은 이 구성에서 이렇게 처리된다.
 ## 11. 문제 해결
 - **인증서가 안 나온다**: `docker compose -f compose.prod.yml logs caddy`. Lightsail 방화벽에서 80, 443이 IPv4·IPv6 모두 열렸는지, `.env`의 `DOMAIN`이 지금 고정 IP와 맞는지(`nslookup 203-0-113-10.sslip.io`) 본다. Let's Encrypt 발급 횟수 제한이 있으니 `caddy-data` 볼륨을 지우지 않는다.
 - **app이 healthy가 안 된다**: `docker compose -f compose.prod.yml logs --tail 200 app`. "JWT_SECRET이 설정되지 않았거나 너무 짧음"이면 2.4. DB 인증 실패면 postgres를 처음 띄운 뒤 `DB_*`를 바꾼 것이다(볼륨의 계정은 처음 값 그대로).
-- **로그인은 되는데 사진이 안 보인다**: 응답의 `photoUrl`이 `https://<DOMAIN>/files/...`인지 본다. `/files/...`는 로그인이 필요하므로 앱의 이미지 로더가 `Authorization` 헤더를 붙여야 한다.
+- **로그인은 되는데 사진이 안 보인다**: 응답의 `photoUrl`이 상대 경로 `/files/...`인지 본다. 팀 앱(`PhotoLoader`)은 상대 경로일 때만 `SERVER_URL`을 앞에 붙이고 토큰을 붙여 받는다. `http`로 시작하는 주소는 외부 주소로 보고 토큰 없이 받으므로, `STORAGE_PUBLIC_BASE_URL`을 넣으면 `/files/**`가 401이 되어 사진이 안 보인다(2026-12-06 배포 중 발견).
 - **파티 퀘스트 장소 검색이 KAKAO502**: `.env`에 `KAKAO_REST_API_KEY`를 넣고 `docker compose -f compose.prod.yml up -d app`.
 - **메모리 부족**: 7절.

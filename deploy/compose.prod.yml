@@ -35,10 +35,12 @@ services:
       DB_PORT: "5432"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-      # 사진은 VM 디스크(uploads 볼륨)에 저장하고, 응답의 photoUrl은 https://<도메인>/files/... 로 만든다
+      # 사진은 VM 디스크(uploads 볼륨)에 저장한다. 응답의 photoUrl은 local과 같은 상대 경로(/files/...)로 둔다.
+      # 팀 앱(PhotoLoader)은 http로 시작하는 주소를 외부 주소로 보고 토큰 없이 받는다. /files/**는 로그인이 필요하므로
+      # 절대 주소(https://<도메인>/files/...)로 주면 401로 사진이 안 보인다. 그래서 STORAGE_PUBLIC_BASE_URL은 비워 둔다.
       STORAGE_TYPE: local
       STORAGE_LOCAL_DIR: /data/uploads
-      STORAGE_PUBLIC_BASE_URL: https://${DOMAIN:?.env에 DOMAIN을 넣으세요}
+      STORAGE_PUBLIC_BASE_URL: ""
     volumes:
       - uploads:/data/uploads
     depends_on:
