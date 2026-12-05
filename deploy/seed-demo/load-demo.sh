@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# 실서버 데모 데이터 넣기(PostgreSQL 17, Flyway 밖). VM의 /opt/bbolbbol에서 compose.prod.yml이 떠 있을 때 실행한다.
+#
+#   처음 한 번:          ./seed-demo/load-demo.sh
+#       장소(01, places가 비어 있을 때만) → 데모 계정(02) → 활동(03)을 한 트랜잭션으로 넣는다.
+#       데모 계정 비밀번호를 두 번 묻는다. 데모 계정(demo1@example.com)이 이미 있으면 아무것도 하지 않고 멈춘다.
+#   활동 날짜 새로고침:  ./seed-demo/load-demo.sh --refresh-activity
+#       계정은 그대로 두고, @example.com 계정의 활동만 지운 뒤(clear-activity.sql) 오늘 기준으로 다시 넣는다(03). 한 트랜잭션이다.
+#       실제 사용자의 행과 실제 사용자가 걸린 파티 퀘스트는 건드리지 않는다. 발표 날 아침에 돌리면 일간·주간 랭킹과 "오늘 수행" 퀘스트가 그날에 맞는다.
+#
+# 비밀번호 처리
+#   - read -s로 받고 화면, 파일, 명령줄 인자에 남기지 않는다. 이 스크립트에 set -x를 넣지 않는다.
+#   - BCrypt 해시는 일회용 컨테이너(httpd:2.4-alpine의 htpasswd -B -C 10, 네트워크 없음) 안에서 만든다. 비밀번호는 표준 입력으로만 넘긴다.
+#     htpasswd는 $2y$ 해시를 만든다. 서버의 BCryptPasswordEncoder(spring-security-crypto 7.1)는 $2a$, $2b$, $2y$를 모두 받는다
+#     (BCRYPT_PATTERN \$2(a|y|b)?\$, BCrypt.checkpw가 y를 올바른 알고리즘으로 검사). 강도 10은 서버 기본값과 같다.
+#   - 해시는 psql 표준 입력의 \set pw_hash 로 넘긴다(명령줄 인자나 파일에 남지 않는다). 02-users.sql이 :'pw_hash'로 쓴다.
+#   - 비밀번호 규칙은 앱 회원가입과 같다: 8~20자, 영문·숫자·특수문자 각 1개 이상, 공백 없는 ASCII.
+#
+# DB 접속은 postgres 컨테이너 안의 POSTGRES_USER, POSTGRES_DB를 쓴다(이 스크립트는 .env를 읽지 않는다).
+set -euo pipefail
+umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_DIR="$(dirname "$SCRIPT_DIR")"
+COMPOSE_FILE="$DEPLOY_DIR/compose.prod.yml"
+HTPASSWD_IMAGE="httpd:2.4-alpine"
+DEMO_EMAIL="demo1@example.com"
+
+usage() {
+	cat <<'EOF'
+사용법:
+  load-demo.sh                     처음 한 번: 장소, 데모 계정, 활동을 넣는다(비밀번호를 묻는다)
+  load-demo.sh --refresh-activity  데모 계정의 활동만 오늘 기준으로 다시 넣는다
+EOF
+}
+
+mode=init
+case "${1:-}" in
+	"") ;;
+	--refresh-activity) mode=refresh ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+die() {
+	echo "load-demo: $*" >&2
+	exit 1
+}
+
+[[ -f "$COMPOSE_FILE" ]] || die "$COMPOSE_FILE 이 없다. /opt/bbolbbol(compose.prod.yml이 있는 곳)의 seed-demo/에서 실행한다"
+for f in 01-places.sql 02-users.sql 03-activity.sql clear-activity.sql; do
+	[[ -f "$SCRIPT_DIR/$f" ]] || die "$SCRIPT_DIR/$f 이 없다"
+done
+
+compose() {
+	docker compose -f "$COMPOSE_FILE" "$@"
+}
+
+# postgres 컨테이너 안에서 psql을 돌린다. -X: ~/.psqlrc를 읽지 않음, ON_ERROR_STOP: 첫 오류에서 멈춤
+psql_in() {
+	compose exec -T postgres sh -c 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
+}
+
+# 값 하나를 읽는다. 표준 입력을 막아 두어 이 스크립트의 입력(비밀번호)을 docker가 먹지 않게 한다
+scalar() {
+	psql_in -tA -c "$1" </dev/null
+}
+
+summary() {
+	psql_in -c "
+SELECT '장소(places)' AS 항목, count(*) AS 개수 FROM places
+UNION ALL SELECT '데모 계정(@example.com)', count(*) FROM users WHERE lower(email) LIKE '%@example.com'
+UNION ALL SELECT '데모 도착 인증', count(*) FROM completions c JOIN users u ON u.id = c.user_id WHERE lower(u.email) LIKE '%@example.com'
+UNION ALL SELECT '데모 포인트 내역', count(*) FROM point_histories h JOIN users u ON u.id = h.user_id WHERE lower(u.email) LIKE '%@example.com'
+UNION ALL SELECT '데모가 만든 파티 퀘스트', count(*) FROM user_quests q JOIN users u ON u.id = q.creator_id WHERE lower(u.email) LIKE '%@example.com'
+UNION ALL SELECT '오늘(한국 시간) 데모 도착 인증', count(*) FROM completions c JOIN users u ON u.id = c.user_id
+    WHERE lower(u.email) LIKE '%@example.com' AND c.completion_date = (now() AT TIME ZONE 'Asia/Seoul')::date
+" </dev/null
+}
+
+# 0. DB가 떠 있고 Flyway가 스키마를 끝까지(V702 이상) 만들었는지 본다
+scalar "SELECT 1" >/dev/null 2>&1 || die "postgres 컨테이너에 붙지 못했다. 'docker compose -f compose.prod.yml up -d'로 먼저 띄운다"
+no_schema_msg="스키마가 아직 없다. app을 먼저 띄워 Flyway 마이그레이션(V702까지)이 끝난 뒤에 실행한다"
+[[ "$(scalar "SELECT to_regclass('public.flyway_schema_history') IS NOT NULL")" == "t" ]] || die "$no_schema_msg"
+[[ "$(scalar "SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE version = '702' AND success)")" == "t" ]] || die "$no_schema_msg"
+demo_count="$(scalar "SELECT count(*) FROM users WHERE email = '$DEMO_EMAIL'")"
+
+if [[ "$mode" == "refresh" ]]; then
+	[[ "$demo_count" != "0" ]] || die "데모 계정($DEMO_EMAIL)이 없다. 먼저 인자 없이 실행해 처음 넣기를 한다"
+	echo "@example.com 데모 계정의 도착 인증, 포인트 내역, 퀘스트 수락, 파티 퀘스트를 지우고 오늘 기준으로 다시 넣는다."
+	echo "실제 사용자의 데이터와 실제 사용자가 걸린 파티 퀘스트는 그대로 둔다."
+	read -r -p "계속할까요? [y/N] " answer || answer=""
+	[[ "$answer" == "y" || "$answer" == "Y" ]] || die "취소했다"
+	cat "$SCRIPT_DIR/clear-activity.sql" "$SCRIPT_DIR/03-activity.sql" | psql_in -1 -f -
+	echo "활동을 오늘 기준으로 다시 넣었다."
+	summary
+	exit 0
+fi
+
+# 처음 넣기
+[[ "$demo_count" == "0" ]] || die "데모 계정($DEMO_EMAIL)이 이미 있어 멈춘다(두 번 넣지 않는다). 활동 날짜만 새로 고치려면 --refresh-activity"
+
+# 앱 회원가입 규칙(PasswordPolicy)과 같다. 함수 안에서 검사해 비밀번호가 다른 프로세스의 명령줄 인자로 가지 않게 한다
+password_ok() {
+	local LC_ALL=C
+	local p="$1"
+	[[ ${#p} -ge 8 && ${#p} -le 20 ]] || return 1
+	[[ $p =~ ^[!-~]+$ ]] || return 1
+	[[ $p =~ [A-Za-z] ]] || return 1
+	[[ $p =~ [0-9] ]] || return 1
+	[[ $p =~ [^A-Za-z0-9] ]] || return 1
+}
+
+read -r -s -p "데모 계정 비밀번호(모든 데모·집계용 계정 공통): " pw1 || die "비밀번호를 읽지 못했다"
+echo
+read -r -s -p "한 번 더: " pw2 || die "비밀번호를 읽지 못했다"
+echo
+[[ "$pw1" == "$pw2" ]] || die "두 번 입력한 비밀번호가 다르다"
+unset pw2
+if ! password_ok "$pw1"; then
+	unset pw1
+	die "비밀번호 규칙(8~20자, 영문·숫자·특수문자 각 1개 이상, 공백 없는 ASCII)에 맞지 않는다"
+fi
+
+echo "BCrypt 해시를 일회용 컨테이너($HTPASSWD_IMAGE)에서 만든다..."
+docker pull -q "$HTPASSWD_IMAGE" >/dev/null
+# printf는 셸 내장 명령이라 비밀번호가 명령줄 인자로 보이지 않는다. htpasswd -i는 표준 입력에서 비밀번호를 읽는다
+hash_line="$(printf '%s' "$pw1" | docker run --rm -i --network none "$HTPASSWD_IMAGE" htpasswd -n -i -B -C 10 demo)"
+unset pw1
+pw_hash="${hash_line#demo:}"
+pw_hash="${pw_hash%%[[:space:]]*}"
+unset hash_line
+[[ "$pw_hash" =~ ^\$2[aby]\$10\$[./A-Za-z0-9]{53}$ ]] || die "htpasswd 결과가 BCrypt 형식이 아니다(값은 출력하지 않는다)"
+
+places_count="$(scalar "SELECT count(*) FROM places")"
+if [[ "$places_count" == "0" ]]; then
+	echo "장소, 데모 계정, 활동을 넣는다(장소가 3천여 곳이라 1분쯤 걸릴 수 있다)..."
+else
+	echo "places에 이미 ${places_count}곳이 있어 장소(01-places.sql)는 건너뛰고 데모 계정과 활동을 넣는다..."
+fi
+
+# 해시 글자는 [./A-Za-z0-9$]뿐이라 작은따옴표 안에 그대로 넣어도 안전하다(위에서 형식을 확인했다)
+{
+	printf "\\\\set pw_hash '%s'\n" "$pw_hash"
+	if [[ "$places_count" == "0" ]]; then
+		cat "$SCRIPT_DIR/01-places.sql"
+	fi
+	cat "$SCRIPT_DIR/02-users.sql" "$SCRIPT_DIR/03-activity.sql"
+} | psql_in -1 -f -
+unset pw_hash
+
+echo "데모 데이터를 넣었다. 데모 계정 비밀번호는 시연할 사람에게 따로 전한다(문서, 채팅, git에 쓰지 않는다)."
+summary
