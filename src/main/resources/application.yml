@@ -63,6 +63,14 @@ bbolbbol:
     # 어떤 구역이 size개를 못 채우면 그 구역만 fallback-radius-m 안에서 다시 고른다
     radius-m: ${RECOMMEND_RADIUS_M:2000}
     fallback-radius-m: ${RECOMMEND_FALLBACK_RADIUS_M:3000}
+  scheduling:
+    # @Scheduled 작업 전체 스위치(SchedulingConfig)
+    enabled: ${SCHEDULING_ENABLED:true}
+  withdrawal-cleanup:
+    # 탈퇴 후 정리 재시도(WithdrawalCleanupScheduler). 리스너가 놓친 사진, 좌표, 퀘스트 기록 정리를 다시 실행한다.
+    enabled: ${WITHDRAWAL_CLEANUP_ENABLED:true}
+    # 한국 시간 기준 cron(초 분 시 일 월 요일). 기본은 매일 04:30
+    cron: ${WITHDRAWAL_CLEANUP_CRON:0 30 4 * * *}
 
 logging:
   level:

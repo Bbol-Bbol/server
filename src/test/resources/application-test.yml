@@ -20,6 +20,13 @@ management:
     redis:
       enabled: false
 
+# 테스트 도중 예약 작업(탈퇴 후 정리 재시도 등)이 끼어들지 않게 끈다.
+bbolbbol:
+  scheduling:
+    enabled: false
+  withdrawal-cleanup:
+    enabled: false
+
 # DEV ONLY: 테스트용 가짜 키
 jwt:
   secret: dev-only-FAKE-test-secret-do-not-use-in-prod-0123456789

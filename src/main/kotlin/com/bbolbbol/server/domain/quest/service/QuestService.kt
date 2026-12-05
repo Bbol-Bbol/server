@@ -145,10 +145,10 @@ class QuestService(
 	}
 
 	/**
-	 * 재정리(수동 실행용, 예약 실행은 하지 않는다): 탈퇴한 모든 사용자의 수락 기록을 지우고 지운 행 수의 합계를 돌려준다.
+	 * 재정리(매일 WithdrawalCleanupScheduler가 부른다): 탈퇴한 모든 사용자의 수락 기록을 지우고 지운 행 수의 합계를 돌려준다.
 	 * 리스너가 놓친 경우(이벤트 미발행, 커밋과 발행 사이 서버 재시작, 리스너 실패, 탈퇴와 동시에 들어온 수락)를 복구한다.
 	 * 탈퇴한 사용자 id를 [CLEANUP_CHUNK]개씩 나눠 조건부 벌크 삭제로 지운다. 여러 번 불러도 결과가 같다(지울 것이 없으면 0).
-	 * 주기 실행이 필요하면 `@EnableScheduling`을 켜고 `@Scheduled` 메서드에서 호출한다(기본으로는 꺼 둔다).
+	 * 예약 실행 시각은 bbolbbol.withdrawal-cleanup.cron이다. 수동으로 불러도 된다.
 	 */
 	@Transactional
 	fun cleanupWithdrawnUsers(): Int {

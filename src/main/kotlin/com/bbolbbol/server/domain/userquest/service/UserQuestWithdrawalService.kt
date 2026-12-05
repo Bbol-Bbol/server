@@ -49,7 +49,7 @@ class UserQuestWithdrawalService(
 	}
 
 	/**
-	 * 재정리(수동 실행용, 예약 실행은 하지 않는다): 탈퇴한 모든 사용자를 [cleanupUser]로 다시 정리하고 바꾼 일의 수의 합계를 돌려준다.
+	 * 재정리(매일 WithdrawalCleanupScheduler가 부른다): 탈퇴한 모든 사용자를 [cleanupUser]로 다시 정리하고 바꾼 일의 수의 합계를 돌려준다.
 	 * 리스너가 놓친 경우(이벤트 미발행, 커밋과 발행 사이 서버 재시작, 리스너 실패)를 복구한다. 여러 번 불러도 결과가 같다.
 	 */
 	fun cleanupWithdrawnUsers(): Int {
