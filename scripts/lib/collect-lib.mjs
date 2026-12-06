@@ -1,6 +1,8 @@
 // 카카오 로컬 API 수집용 순수 함수 모음(네트워크 없음). collect-places.mjs와 테스트가 함께 쓴다.
 // 카카오 호출이 필요한 수집 루프(collectSelected)는 검색 함수를 인자로 받아 테스트에서 가짜 함수를 넣을 수 있게 했다.
 
+import { readFileSync } from 'node:fs';
+
 /**
  * 수집 지역 표. 지역을 더하려면 여기에 한 줄을 더한다.
  * 이름(키)은 --region 값과 출력 파일 이름(places-<이름>.json)에 쓰이므로 영문 소문자로 짓는다.
@@ -496,56 +498,19 @@ export const FRANCHISE_POLICIES = ['keep', 'cap1', 'exclude'];
 export const FRANCHISE_BASES = ['list', 'category'];
 
 /**
- * 흔한 체인 카페 브랜드. aliases는 이름(공백 무시) 앞부분이나 카카오 분류 끝 마디와 맞춰 본다(표기 변형 포함).
- * 3차례 분포표를 보고 더하거나 뺀다.
+ * 프랜차이즈 카페 판정 기준. 서버(사용자 퀘스트 장소 고르기)와 함께 쓰려고 src/main/resources/franchise-cafes.json에 둔다.
+ * 브랜드를 더하거나 뺄 때는 그 파일만 고친다(이 스크립트와 서버가 같은 기준을 읽는다).
  */
-export const FRANCHISE_BRANDS = [
-  { brand: '스타벅스', aliases: ['스타벅스'] },
-  { brand: '이디야커피', aliases: ['이디야커피', '이디야'] },
-  { brand: '메가MGC커피', aliases: ['메가MGC커피', '메가엠지씨커피', '메가커피'] },
-  { brand: '투썸플레이스', aliases: ['투썸플레이스', '투썸'] },
-  { brand: '빽다방', aliases: ['빽다방'] },
-  { brand: '컴포즈커피', aliases: ['컴포즈커피'] },
-  { brand: '할리스', aliases: ['할리스'] },
-  { brand: '폴바셋', aliases: ['폴바셋'] },
-  { brand: '커피빈', aliases: ['커피빈'] },
-  { brand: '파스쿠찌', aliases: ['파스쿠찌'] },
-  { brand: '엔제리너스', aliases: ['엔제리너스'] },
-  { brand: '탐앤탐스', aliases: ['탐앤탐스'] },
-  { brand: '더벤티', aliases: ['더벤티'] },
-  { brand: '매머드커피', aliases: ['매머드커피', '매머드익스프레스'] },
-  { brand: '공차', aliases: ['공차'] },
-  { brand: '블루보틀', aliases: ['블루보틀'] },
-  { brand: '커피에반하다', aliases: ['커피에반하다'] },
-  { brand: '감성커피', aliases: ['감성커피'] },
-  { brand: '하삼동커피', aliases: ['하삼동커피'] },
-  { brand: '텐퍼센트커피', aliases: ['텐퍼센트커피', '텐퍼센트스페셜티커피'] },
-  { brand: '바나프레소', aliases: ['바나프레소'] },
-  { brand: '더착한커피', aliases: ['더착한커피'] },
-  { brand: '드롭탑', aliases: ['드롭탑'] },
-  { brand: '요거프레소', aliases: ['요거프레소'] },
-  { brand: '셀렉토커피', aliases: ['셀렉토커피'] },
-  { brand: '커피나무', aliases: ['커피나무'] },
-  { brand: '카페게이트', aliases: ['카페게이트'] },
-  { brand: '우지커피', aliases: ['우지커피'] },
-  { brand: '카페베네', aliases: ['카페베네'] },
-  { brand: '커피베이', aliases: ['커피베이'] },
-  { brand: '더리터', aliases: ['더리터'] },
-  { brand: '달콤커피', aliases: ['달콤커피'] },
-  { brand: '토프레소', aliases: ['토프레소'] },
-  { brand: '커피스미스', aliases: ['커피스미스'] },
-  { brand: '만랩커피', aliases: ['만랩커피'] },
-  { brand: '카페봄봄', aliases: ['카페봄봄'] },
-  { brand: '스무디킹', aliases: ['스무디킹'] },
-  { brand: '쥬씨', aliases: ['쥬씨'] },
-];
+const FRANCHISE_CAFES = JSON.parse(readFileSync(new URL('../../src/main/resources/franchise-cafes.json', import.meta.url), 'utf8'));
+
+/** 흔한 체인 카페 브랜드. aliases는 이름(공백 무시) 앞부분이나 카카오 분류 끝 마디와 맞춰 본다(표기 변형 포함). 분포표를 보고 더하거나 뺀다. */
+export const FRANCHISE_BRANDS = FRANCHISE_CAFES.brands;
 
 /** 카카오 카페 분류의 브랜드가 아닌 하위 분류(끝 마디가 이것이면 브랜드 후보가 아니다). */
-export const GENERIC_CAFE_SEGMENTS = [
-  '음식점', '카페', '커피전문점', '테마카페', '디저트카페', '북카페', '갤러리카페', '애견카페', '고양이카페', '보드카페',
-  '만화카페', '키즈카페', '라이브카페', '룸카페', '사주카페', '스터디카페', '다방', '전통찻집', '찻집', '차', '생과일전문점',
-  '제과,베이커리', '아이스크림', '간식', '떡,한과', '도넛', '와플', '토스트',
-];
+export const GENERIC_CAFE_SEGMENTS = FRANCHISE_CAFES.genericCafeSegments;
+
+/** 끝 마디가 이 글자로 끝나도 브랜드 후보가 아니다(예: 한옥카페, 생과일전문점, 전통찻집). */
+export const GENERIC_CAFE_SUFFIXES = FRANCHISE_CAFES.genericCafeSuffixes;
 
 function compact(s) {
   return String(s ?? '').replace(/\s+/g, '').toLowerCase();
@@ -558,7 +523,7 @@ export function lastCategorySegment(kakaoCategory) {
 }
 
 function isGenericCafeSegment(segment) {
-  return GENERIC_CAFE_SEGMENTS.includes(segment) || /(카페|전문점|찻집)$/.test(segment);
+  return GENERIC_CAFE_SEGMENTS.includes(segment) || GENERIC_CAFE_SUFFIXES.some((suffix) => segment.endsWith(suffix));
 }
 
 /**

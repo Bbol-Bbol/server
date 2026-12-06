@@ -125,6 +125,7 @@ node scripts/collect-places.mjs --region seoul --sql --sql-out src/main/resource
 - 공원은 이름에 `어린이공원`·`소공원`이 들어가면 뺀다(도착 인증 대상으로 너무 작다).
 - **프랜차이즈 카페** `--franchise <keep|cap1|exclude>`: `keep` 그대로, `cap1` 1km 칸마다 프랜차이즈 카페 1곳까지(카페 상한 3 안), `exclude` 모두 뺀다. 카페 외 분류는 건드리지 않는다. 기본은 지역 표(`REGIONS`)의 값이고 없으면 `exclude`다. **모든 지역이 `exclude`**(서울 12-03 승인, 대형 프랜차이즈 카페 제외 결정으로 종로·동작까지 넓힘).
   - 판정은 브랜드 목록(`FRANCHISE_BRANDS`: 스타벅스, 이디야, 메가MGC커피, 투썸플레이스, 빽다방, 컴포즈커피 등)을 이름 앞부분이나 카카오 분류 끝 마디에서 찾는다.
+  - 브랜드 목록, 일반 하위 분류(`genericCafeSegments`), 일반 하위 분류 끝 글자(`genericCafeSuffixes`)는 `src/main/resources/franchise-cafes.json`에 있다. 서버(사용자 퀘스트 장소 고르기)도 같은 파일을 읽으므로 **브랜드를 더하거나 뺄 때는 이 파일만 고친다.**
   - `--franchise-basis category`면 목록에 없어도 카카오 분류 끝 마디가 일반 하위 분류(`카페`, `커피전문점`, `테마카페` 등)가 아닌 것을 브랜드 후보로 보고 함께 거른다. 기본은 지역 표의 값이고 없으면 `category`다. **모든 지역이 `category`**: 서울 실제 수집에서 카카오 분류 끝 마디에 브랜드가 붙는 것을 확인했다(예: `음식점 > 카페 > 커피전문점 > 메가MGC커피`, 만화카페 체인 벌툰·놀숲, 설빙).
   - `places-seoul-report.json`에 목록 브랜드별 개수, 목록 밖 브랜드 후보, 카페 분류 끝 마디 분포, 분류 제외 개수를 남긴다.
 - **기존 시드와 겹침 빼기**: `src/main/resources/db/seed-local/V900__seed_places.sql`(종로 33곳), `V902__seed_places_dongjak.sql`(동작구 24곳)의 `kakao_place_id`와 장소 이름을 읽어, id나 이름이 같은 후보를 뺀다. 종로 보정 결정 파일(`scripts/jongno-fix-decisions.json`, `--decisions`로 바꿈)에서 반영하기로 한 카카오 id도 뺀다. 채택하지 않은 보정 첫 결과(청와대 사랑채, 해온 등)는 빼지 않는다.
