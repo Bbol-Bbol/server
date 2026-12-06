@@ -4,24 +4,31 @@ import com.bbolbbol.server.domain.completion.service.CompletionService
 import com.bbolbbol.server.domain.place.exception.PlaceErrorCode
 import com.bbolbbol.server.domain.place.service.PlaceQueryService
 import com.bbolbbol.server.domain.review.dto.MyPlaceReview
+import com.bbolbbol.server.domain.review.dto.PlaceReviewItem
+import com.bbolbbol.server.domain.review.dto.PlaceReviewPage
+import com.bbolbbol.server.domain.review.dto.ReviewTagCountItem
+import com.bbolbbol.server.domain.review.dto.ReviewTagItem
 import com.bbolbbol.server.domain.review.entity.PlaceReview
 import com.bbolbbol.server.domain.review.entity.ReviewTag
 import com.bbolbbol.server.domain.review.exception.ReviewErrorCode
 import com.bbolbbol.server.domain.review.repository.PlaceReviewRepository
+import com.bbolbbol.server.domain.review.repository.ReviewTagCount
 import com.bbolbbol.server.domain.user.service.UserQueryService
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
 import com.bbolbbol.server.global.error.FieldError
 import com.bbolbbol.server.global.error.ValidationErrors
+import com.bbolbbol.server.global.infra.storage.FileStorage
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.LocalDateTime
 
 /**
- * 장소 한줄평 쓰기, 고치기, 지우기. 포인트는 주지 않는다.
+ * 장소 한줄평 목록, 쓰기, 고치기, 지우기. 포인트는 주지 않는다.
  * 쓰기 검사 순서(명세에 없어 정한 값): 입력 오류 COMMON400 -> 금칙어 REVIEW4001 -> 장소 없음 PLACE404
  * -> 그 장소 인증 기록 없음 REVIEW4031 -> 이미 씀 REVIEW409. 고치기는 입력 오류 -> 금칙어 -> 내 한줄평 없음 REVIEW404 순서다.
  * 쓴 뒤에는 인증 기록을 다시 보지 않는다(고치기, 지우기는 인증 기록과 상관없다).
@@ -35,8 +42,56 @@ class PlaceReviewService(
 	private val placeQueryService: PlaceQueryService,
 	private val completionService: CompletionService,
 	private val userQueryService: UserQueryService,
+	private val fileStorage: FileStorage,
 	private val clock: Clock,
 ) {
+
+	/**
+	 * 장소별 한줄평 목록(최신순, id 커서). 검사 순서: size, cursor 오류 COMMON400 -> 장소 없음 PLACE404.
+	 * 쓴 사람 프로필은 한 번에 읽고(N+1 없음), 키워드는 @BatchSize로 묶어 읽는다.
+	 * 키워드 개수는 많은 순이고 같으면 키워드 순서(분류 순서, 분류 안 선언 순서)다.
+	 */
+	fun list(viewerId: Long, placeId: Long, cursor: Long?, size: Int?): PlaceReviewPage {
+		val s = size ?: DEFAULT_SIZE
+		val errors = mutableListOf<FieldError>()
+		if (s < 1 || s > MAX_SIZE) errors += FieldError("size", "size는 1 이상 $MAX_SIZE 이하여야 합니다.")
+		if (cursor != null && cursor < 1) errors += FieldError("cursor", "cursor는 1 이상이어야 합니다.")
+		if (errors.isNotEmpty()) throw BusinessException(CommonErrorCode.INVALID_INPUT, ValidationErrors(errors))
+		placeQueryService.findSnapshot(placeId) ?: throw BusinessException(PlaceErrorCode.PLACE_NOT_FOUND)
+
+		val rows = reviews.findPage(placeId, cursor ?: Long.MAX_VALUE, Pageable.ofSize(s + 1))
+		val hasNext = rows.size > s
+		val pageRows = rows.take(s)
+		val profiles = userQueryService.publicProfiles(pageRows.map { it.userId }, withInterests = false)
+		val items = pageRows.map {
+			val profile = profiles.getValue(it.userId)
+			PlaceReviewItem(
+				reviewId = it.id!!,
+				nickname = profile.nickname,
+				profileColor = profile.profileColor,
+				profileImageUrl = profile.profileImageKey?.let(fileStorage::url),
+				content = it.content,
+				tags = ReviewTagItem.sorted(it.tags),
+				createdAt = it.createdAt,
+				updatedAt = it.updatedAt,
+				isMine = it.userId == viewerId,
+			)
+		}
+		val tagCounts = reviews.countTagsByPlaceId(placeId)
+			.sortedWith(compareByDescending<ReviewTagCount> { it.count }.thenBy { it.tag.ordinal })
+			.map { ReviewTagCountItem(it.tag.name, it.tag.label, it.tag.group.name, it.count) }
+		val mine = reviews.findByUserIdAndPlaceId(viewerId, placeId)
+
+		return PlaceReviewPage(
+			canWrite = mine == null && completionService.hasVisited(viewerId, placeId),
+			myReview = mine?.let(MyPlaceReview::of),
+			totalCount = reviews.countByPlaceId(placeId),
+			tagCounts = tagCounts,
+			items = items,
+			nextCursor = if (hasNext) items.last().reviewId else null,
+			hasNext = hasNext,
+		)
+	}
 
 	@Transactional
 	fun write(userId: Long, placeId: Long, content: String?, tagCodes: Collection<String>?): MyPlaceReview {
@@ -113,6 +168,9 @@ class PlaceReviewService(
 	companion object {
 		/** 내용 최대 글자 수(UTF-16 길이, 이모지는 2칸). DB 칸(VARCHAR(100))과 같다. */
 		const val MAX_CONTENT_LENGTH = 100
+
+		const val DEFAULT_SIZE = 20
+		const val MAX_SIZE = 50
 
 		/** place_reviews의 (user, place) 유니크 제약 이름(V703). H2와 PostgreSQL 모두 예외 메시지나 constraintName에 담긴다. */
 		const val UNIQUE_CONSTRAINT = "uk_place_reviews_user_place"

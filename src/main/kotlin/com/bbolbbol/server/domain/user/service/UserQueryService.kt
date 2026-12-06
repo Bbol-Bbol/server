@@ -16,6 +16,10 @@ data class PublicProfile(
 	val ageGroup: String?,
 	val gender: String?,
 	val interests: List<String>,
+	/** (review 추가) 프로필 색(`#RRGGBB`). 고르지 않았거나 탈퇴한 사용자면 null이다. */
+	val profileColor: String? = null,
+	/** (review 추가) 프로필 사진의 저장 key. 주소는 호출하는 쪽이 FileStorage로 만든다. 사진이 없거나 탈퇴한 사용자면 null이다. */
+	val profileImageKey: String? = null,
 )
 
 /**
@@ -63,6 +67,8 @@ class UserQueryService internal constructor(
 					ageGroup = user.ageGroup?.takeIf { it != AgeGroup.UNDISCLOSED }?.name,
 					gender = user.gender?.takeIf { it != Gender.UNDISCLOSED }?.name,
 					interests = interests[id].orEmpty(),
+					profileColor = user.profileColor,
+					profileImageKey = user.profileImageKey,
 				)
 			}
 		}

@@ -31,3 +31,34 @@ data class MyPlaceReview(
 		)
 	}
 }
+
+/** 장소별 한줄평 목록의 한 줄. 쓴 사람의 공개 프로필(닉네임, 색, 사진)을 함께 준다. 색과 사진은 고르지 않았으면 null이다. */
+data class PlaceReviewItem(
+	val reviewId: Long,
+	val nickname: String,
+	val profileColor: String?,
+	val profileImageUrl: String?,
+	val content: String?,
+	val tags: List<ReviewTagItem>,
+	val createdAt: LocalDateTime,
+	val updatedAt: LocalDateTime,
+	/** 보는 사람이 쓴 한줄평이면 true(앱이 수정, 삭제 버튼을 보인다). */
+	val isMine: Boolean,
+)
+
+/** 장소에서 이 키워드를 고른 한줄평 수. group은 큰 분류 코드(MOOD 등)다. */
+data class ReviewTagCountItem(val code: String, val name: String, val group: String, val count: Long)
+
+/**
+ * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이다.
+ * myReview는 보는 사람이 쓴 한줄평(없으면 null)이고, canWrite는 그 장소에 인증한 적이 있고 아직 안 썼을 때만 true다.
+ */
+data class PlaceReviewPage(
+	val canWrite: Boolean,
+	val myReview: MyPlaceReview?,
+	val totalCount: Long,
+	val tagCounts: List<ReviewTagCountItem>,
+	val items: List<PlaceReviewItem>,
+	val nextCursor: Long?,
+	val hasNext: Boolean,
+)
