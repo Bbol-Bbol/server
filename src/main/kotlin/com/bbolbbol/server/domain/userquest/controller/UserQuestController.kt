@@ -58,6 +58,7 @@ class UserQuestController(
 				"- 정렬: 내 위치가 서울 근처(서울시청에서 30km 안)면 가까운 순입니다. 위치를 안 보냈거나 서울에서 멀면 서울시청에서 20km 안을 카카오의 정확도 순으로 찾습니다.\n" +
 			"- `category`는 뽈뽈의 카테고리 코드(`GET /place-categories`)이고, 맞는 것이 없으면(편의점 등) null입니다. `kakaoCategory`는 카카오의 카테고리 경로 그대로입니다.\n" +
 			"- 이미 뽈뽈에 있는 장소(같은 카카오 장소 id)는 `placeId`가 채워집니다. 그 장소로 퀘스트를 만들면 그 장소의 좌표와 인증 반경을 씁니다.\n" +
+			"- 대형 프랜차이즈 카페(스타벅스, 투썸플레이스 등)는 퀘스트 장소가 아니라서 결과에서 뺍니다. 그래서 결과가 15곳보다 적을 수 있고, 브랜드 이름으로 검색하면 비어 있을 수 있습니다.\n" +
 			"- 카카오 검색에 실패하면 `KAKAO502`입니다.\n" +
 			"- 한 사람이 1분에 30번까지 검색할 수 있습니다. 넘으면 `USERQUEST4291`(HTTP 429)이고 1분이 지나면 다시 됩니다(입력 오류 `COMMON400`인 요청은 세지 않습니다).\n\n" +
 			"**Notion과 다른 점**: Notion에 없는 API입니다. 장소는 종로구만 한 번 수집하고 실시간 카카오 호출은 없다는 결정(Gray Area A2)과 달리, 서울 안의 장소를 실시간으로 검색합니다. " +
@@ -87,12 +88,12 @@ class UserQuestController(
 			"- 제목, 설명에 금칙어(욕설)가 있으면 `USERQUEST4002`이고, `data`는 `COMMON400`과 같은 모양(`{\"errors\":[{\"field\":\"title\",\"reason\":\"...\"}]}`)으로 걸린 칸(`title`, `description`)을 알려 줍니다. 어느 낱말인지는 알려 주지 않습니다. 공백과 줄바꿈으로 나눈 낱말마다 비교합니다.\n" +
 			"- 한 사람이 하루(한국 시간)에 3개까지 만들 수 있습니다(삭제한 퀘스트도 셉니다). 넘으면 `USERQUEST429`입니다.\n" +
 			"- `kakaoPlaceId`로 만들 때는 카카오로 장소를 확인하므로 한 사람이 1분에 10번까지 할 수 있습니다(실패한 요청도 셉니다). 넘으면 `USERQUEST4291`(HTTP 429)이고 1분이 지나면 다시 됩니다. `placeId`로 만들 때는 세지 않습니다.\n" +
-			"- 검사 순서: 입력(`COMMON400`) → 제목, 설명의 금칙어(`USERQUEST4002`) → 하루 한도(`USERQUEST429`) → 카카오 호출 제한(`USERQUEST4291`, `kakaoPlaceId`일 때만) → 장소(`PLACE404`, `USERQUEST4003`: 서울 밖이거나 카카오에서 확인 안 됨, `KAKAO502`)\n\n" +
+			"- 검사 순서: 입력(`COMMON400`) → 제목, 설명의 금칙어(`USERQUEST4002`) → 하루 한도(`USERQUEST429`) → 카카오 호출 제한(`USERQUEST4291`, `kakaoPlaceId`일 때만) → 장소(`PLACE404`, `USERQUEST4003`: 서울 밖이거나 카카오에서 확인 안 됨, `USERQUEST4009`: 대형 프랜차이즈 카페, `KAKAO502`)\n\n" +
 			"**Notion과 다른 점**: Notion에 없는 API이고, Gray Area A1(장소 = 퀘스트)과 다르게 사용자가 직접 만드는 새 퀘스트 종류입니다(장소를 퀘스트로 보는 기존 퀘스트와 따로 동작합니다). 에러 코드도 모두 임시로 정한 값입니다. 금칙어는 닉네임용 목록에서 사칭 방지 낱말(닉네임 전용)을 뺀 욕설만 봅니다.",
 	)
 	@ApiCreated
 	@ApiErrorCodes(
-		"COMMON400", "USERQUEST4002", "USERQUEST429", "USERQUEST4291", "PLACE404", "USERQUEST4003", "KAKAO502",
+		"COMMON400", "USERQUEST4002", "USERQUEST429", "USERQUEST4291", "PLACE404", "USERQUEST4003", "USERQUEST4009", "KAKAO502",
 		data = [ErrorData("USERQUEST4002", FORBIDDEN_WORD_DATA)],
 	)
 	@PostMapping("/user-quests")

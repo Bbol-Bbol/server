@@ -44,6 +44,7 @@ data class ResolvedPlace(
  * 사용자 퀘스트의 장소 고르기. 카카오 로컬 검색(서울 안만)으로 후보를 찾고, 퀘스트를 만들 때는 카카오에 다시 검색해 클라이언트가 보낸 장소가
  * 진짜인지 확인한 뒤 이름, 주소, 좌표는 클라이언트 값이 아니라 카카오 응답 값을 쓴다.
  * places에 같은 kakao_place_id의 활성 장소가 있으면 그 장소의 값(좌표, 반경, 이름)을 쓰고 placeId로 잇는다. 없으면 새 장소(placeId 없음)다.
+ * 대형 프랜차이즈 카페([FranchiseCafePolicy])는 퀘스트 장소가 아니다: 후보 검색에서 빼고, 카카오 장소로 만들 때도 USERQUEST4009로 거절한다.
  * 이 서비스는 DB에 아무것도 쓰지 않는다(검색한 장소를 일반 장소로 올리지 않는다). 카카오 호출 실패는 KAKAO502다.
  * 검색어와 좌표는 로그에 남기지 않는다.
  */
@@ -52,13 +53,15 @@ class PlaceCandidateService(
 	private val kakaoLocalClient: KakaoLocalClient,
 	private val placeQueryService: PlaceQueryService,
 	private val rateLimiter: UserQuestRateLimiter,
+	private val franchiseCafePolicy: FranchiseCafePolicy,
 ) {
 
 	/**
 	 * 후보 검색. query는 1~50자(앞뒤 공백은 뺀다), lat과 lng는 함께 주거나 함께 빼야 하고 주면 distance(m)가 채워진다.
 	 * 좌표가 서울 근처([UserQuestPolicy.isNearSeoul])면 그 좌표에서 가까운 순이다. 좌표가 없거나 서울에서 멀면 전국 정확도 순 15개에서 서울만 남기면
 	 * 결과가 비거나 적을 수 있어서, 카카오에 서울 중심 좌표와 반경 20km(카카오 최대)를 주어 서울 근처로 좁히고 정렬은 카카오의 정확도 순 그대로 둔다.
-	 * 결과는 서울 안의 장소만(주소가 "서울"로 시작) 최대 15곳이다. 이미 places에 있는 장소는 placeId가 채워진다.
+	 * 결과는 서울 안의 장소만(주소가 "서울"로 시작) 최대 15곳이고 대형 프랜차이즈 카페는 뺀다(그만큼 15곳보다 적을 수 있다).
+	 * 이미 places에 있는 장소는 placeId가 채워진다.
 	 * 입력이 맞으면 카카오를 부르기 전에 사용자별 호출 제한(분당 30회, 넘으면 USERQUEST4291)을 센다.
 	 */
 	fun search(userId: Long, query: String?, lat: Double?, lng: Double?): PlaceCandidateResponse {
@@ -72,10 +75,10 @@ class PlaceCandidateService(
 				size = KakaoLocalClient.MAX_SIZE, sortByDistance = false,
 			)
 		}
-		val inSeoul = docs.filter { UserQuestPolicy.isInSeoul(it.address, it.roadAddress) }
-		val existing = placeQueryService.findSnapshotsByKakaoIds(inSeoul.map { it.id })
+		val allowed = docs.filter { UserQuestPolicy.isInSeoul(it.address, it.roadAddress) && !franchiseCafePolicy.isFranchiseCafe(it) }
+		val existing = placeQueryService.findSnapshotsByKakaoIds(allowed.map { it.id })
 		return PlaceCandidateResponse(
-			inSeoul.map { doc ->
+			allowed.map { doc ->
 				PlaceCandidate(
 					kakaoPlaceId = doc.id,
 					name = doc.name,
@@ -94,7 +97,8 @@ class PlaceCandidateService(
 	/**
 	 * 카카오 장소로 퀘스트를 만들 때의 확인. nameHint(최대 [UserQuestPolicy.MAX_PLACE_NAME_HINT]자)의 앞 [MAX_QUERY_LENGTH]자를 검색어로, (lat, lng)를
 	 * 좌표 힌트로 [UserQuestPolicy.VERIFY_RADIUS_M] 안을 가까운 순으로 검색해 kakaoPlaceId가 같은 장소를 찾는다.
-	 * 못 찾거나 서울 밖이면 USERQUEST4003, 카카오 호출이 실패하면 KAKAO502다.
+	 * 못 찾거나 서울 밖이면 USERQUEST4003, 대형 프랜차이즈 카페면 USERQUEST4009, 카카오 호출이 실패하면 KAKAO502다.
+	 * 프랜차이즈 판정은 이미 places에 있는 장소로 잇기 전에 한다(카카오가 알려 준 이름과 분류로 본다).
 	 */
 	fun resolveKakao(kakaoPlaceId: String, nameHint: String, lat: Double, lng: Double): ResolvedPlace {
 		val docs = kakaoLocalClient.searchKeyword(
@@ -102,6 +106,7 @@ class PlaceCandidateService(
 		)
 		val doc = docs.firstOrNull { it.id == kakaoPlaceId } ?: throw BusinessException(UserQuestErrorCode.PLACE_NOT_VERIFIED)
 		if (!UserQuestPolicy.isInSeoul(doc.address, doc.roadAddress)) throw BusinessException(UserQuestErrorCode.PLACE_NOT_VERIFIED)
+		if (franchiseCafePolicy.isFranchiseCafe(doc)) throw BusinessException(UserQuestErrorCode.FRANCHISE_CAFE_NOT_ALLOWED)
 
 		placeQueryService.findSnapshotsByKakaoIds(listOf(doc.id))[doc.id]?.let { return ResolvedPlace.of(it) }
 		val category = KakaoCategoryMapper.map(doc.categoryName, doc.categoryGroupCode)

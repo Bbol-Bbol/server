@@ -4,6 +4,7 @@ import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import com.bbolbbol.server.domain.place.service.PlaceQueryService
+import com.bbolbbol.server.domain.userquest.service.FranchiseCafePolicy
 import com.bbolbbol.server.domain.userquest.service.PlaceCandidateService
 import com.bbolbbol.server.domain.userquest.service.UserQuestRateLimiter
 import com.bbolbbol.server.global.error.BusinessException
@@ -34,6 +35,7 @@ class PlaceCandidateServiceTest {
 	@Autowired lateinit var categories: PlaceCategoryRepository
 	@Autowired lateinit var jdbc: JdbcTemplate
 	@Autowired lateinit var rateLimiter: UserQuestRateLimiter
+	@Autowired lateinit var franchiseCafePolicy: FranchiseCafePolicy
 
 	private val created = mutableListOf<Long>()
 
@@ -142,6 +144,15 @@ class PlaceCandidateServiceTest {
 		assertThat(errorCode { service.resolveKakao("NO-SUCH-ID", "카페", 37.5725, 126.9765) }).isEqualTo("USERQUEST4003")
 	}
 
+	@Test
+	@DisplayName("카카오에서 확인한 장소가 대형 프랜차이즈 카페면 USERQUEST4009다. 같은 분류의 다른 카페와 스터디카페는 그대로 고를 수 있다")
+	fun franchiseCafeRejected() {
+		assertThat(errorCode { service.resolveKakao("1746397370", "스타벅스 중앙대점", 37.5069760639586, 126.958134851629) })
+			.isEqualTo("USERQUEST4009")
+		assertThat(service.resolveKakao("FAKE-1001", "뽈뽈 테스트 카페", 37.5725, 126.9765).categoryCode).isEqualTo("CAFE")
+		assertThat(service.resolveKakao("FAKE-1006", "스터디카페", 37.5700, 126.9850).categoryCode).isEqualTo("STUDY_CAFE")
+	}
+
 	/** 받은 검색 인자를 기록하고 정해 둔 문서를 돌려주는 카카오 클라이언트. */
 	private class RecordingClient(private val docs: List<KakaoPlaceDoc>) : KakaoLocalClient {
 		var query: String? = null
@@ -167,7 +178,7 @@ class PlaceCandidateServiceTest {
 	@DisplayName("재검색 검색어는 이름 힌트의 앞 50자만 쓰고(검색어 한도), 반경 2000m, 15개로 검색한다. 100자 이름 힌트도 장소를 확인한다")
 	fun searchQueryUsesFirstFiftyCharacters() {
 		val client = RecordingClient(listOf(doc("LONG-1")))
-		val recording = PlaceCandidateService(client, placeQueryService, rateLimiter)
+		val recording = PlaceCandidateService(client, placeQueryService, rateLimiter, franchiseCafePolicy)
 		val hint = "가".repeat(40) + "나".repeat(60) // 100자
 		val p = recording.resolveKakao("LONG-1", hint, 37.57, 126.97)
 		assertThat(p.kakaoPlaceId).isEqualTo("LONG-1")
@@ -181,7 +192,7 @@ class PlaceCandidateServiceTest {
 	@DisplayName("재검색 검색어를 자를 때 서로게이트 쌍(이모지)의 중간에서 끊지 않고, 앞뒤 공백은 뺀다")
 	fun searchQueryDoesNotSplitSurrogatePairs() {
 		val client = RecordingClient(listOf(doc("EMOJI-1")))
-		val recording = PlaceCandidateService(client, placeQueryService, rateLimiter)
+		val recording = PlaceCandidateService(client, placeQueryService, rateLimiter, franchiseCafePolicy)
 		val smile = "\uD83D\uDE00" // 한 글자처럼 보이지만 UTF-16으로는 두 칸
 		recording.resolveKakao("EMOJI-1", "가".repeat(49) + smile + "나", 37.57, 126.97)
 		assertThat(client.query).isEqualTo("가".repeat(49)) // 50번째 칸이 서로게이트 쌍의 앞 절반이라 그 앞에서 끊는다
@@ -197,7 +208,7 @@ class PlaceCandidateServiceTest {
 	@DisplayName("위치 없이 검색하면 카카오에 서울시청 좌표와 반경 20000m를 주고 거리순 정렬은 하지 않는다. distance는 null이다")
 	fun searchWithoutLocationIsNarrowedToSeoul() {
 		val client = RecordingClient(listOf(doc("SEOUL-1")))
-		val result = PlaceCandidateService(client, placeQueryService, rateLimiter).search(USER, "카페", null, null)
+		val result = PlaceCandidateService(client, placeQueryService, rateLimiter, franchiseCafePolicy).search(USER, "카페", null, null)
 		assertThat(client.lat).isEqualTo(37.5665)
 		assertThat(client.lng).isEqualTo(126.9780)
 		assertThat(client.radiusM).isEqualTo(20_000)
@@ -210,7 +221,7 @@ class PlaceCandidateServiceTest {
 	@DisplayName("위치가 서울시청에서 30km 밖이면(부산) 서울시청 중심 20000m로 찾고, distance는 내 위치 기준으로 채운다")
 	fun searchFarFromSeoulIsNarrowedToSeoul() {
 		val client = RecordingClient(listOf(doc("SEOUL-1")))
-		val result = PlaceCandidateService(client, placeQueryService, rateLimiter).search(USER, "카페", 35.1587, 129.1604)
+		val result = PlaceCandidateService(client, placeQueryService, rateLimiter, franchiseCafePolicy).search(USER, "카페", 35.1587, 129.1604)
 		assertThat(client.lat).isEqualTo(37.5665)
 		assertThat(client.lng).isEqualTo(126.9780)
 		assertThat(client.radiusM).isEqualTo(20_000)
@@ -223,7 +234,7 @@ class PlaceCandidateServiceTest {
 	@DisplayName("위치가 서울 근처(서울시청에서 30km 안)면 지금처럼 내 위치에서 가까운 순으로 찾는다(반경 없음)")
 	fun searchNearSeoulSortsByDistance() {
 		val client = RecordingClient(listOf(doc("SEOUL-1")))
-		val recording = PlaceCandidateService(client, placeQueryService, rateLimiter)
+		val recording = PlaceCandidateService(client, placeQueryService, rateLimiter, franchiseCafePolicy)
 		// 흑석동(동작구)과 서울시청에서 약 29km인 지점(서울시청 위도에서 경도만 동쪽으로)
 		for ((lat, lng) in listOf(37.5050 to 126.9570, 37.5665 to 127.3050)) {
 			val result = recording.search(USER, "카페", lat, lng)
@@ -245,7 +256,7 @@ class PlaceCandidateServiceTest {
 	fun seoulAddressFilterStays() {
 		val gyeonggi = KakaoPlaceDoc("GG-1", "광명 카페", "음식점 > 카페", "CE7", "경기 광명시 철산동 1", "경기 광명시 철산로 1", 37.4772, 126.8646)
 		val client = RecordingClient(listOf(gyeonggi, doc("SEOUL-1")))
-		val result = PlaceCandidateService(client, placeQueryService, rateLimiter).search(USER, "카페", null, null)
+		val result = PlaceCandidateService(client, placeQueryService, rateLimiter, franchiseCafePolicy).search(USER, "카페", null, null)
 		assertThat(result.candidates.map { it.kakaoPlaceId }).containsExactly("SEOUL-1")
 	}
 

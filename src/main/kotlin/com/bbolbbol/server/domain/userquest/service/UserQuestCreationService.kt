@@ -21,7 +21,7 @@ import java.time.temporal.ChronoUnit
  * 퀘스트 만들기. 카카오 호출(장소 확인)을 DB 트랜잭션 밖에서 하려고 클래스에 @Transactional을 두지 않고 저장만 TransactionTemplate으로 감싼다.
  *
  * 검사 순서: 입력 검증 COMMON400 -> 금칙어 USERQUEST4002 -> 하루 한도 USERQUEST429 -> (카카오 장소면) 호출 제한 USERQUEST4291 ->
- * 장소 확인(PLACE404, USERQUEST4003, KAKAO502) -> 저장. 호출 제한은 카카오로 장소를 확인할 때만 센다(뽈뽈 장소 placeId는 세지 않는다).
+ * 장소 확인(PLACE404, USERQUEST4003, 대형 프랜차이즈 카페 USERQUEST4009, KAKAO502) -> 저장. 호출 제한은 카카오로 장소를 확인할 때만 센다(뽈뽈 장소 placeId는 세지 않는다).
  * 하루 한도는 삭제한 퀘스트도 센다. 저장 전에 한 번 세서 빨리 거절하고(잠금 없음), 저장 트랜잭션에서는 처음에 만들기 한도 잠금 행([UserQuestLocks.lockCreate])을
  * FOR UPDATE로 잡은 뒤 다시 센다. 같은 사람이 요청을 동시에 여럿 보내도 앞선 요청이 커밋해야 다음 요청이 그 퀘스트를 세고 들어오므로 한도(3개)를
  * 넘지 않는다(READ COMMITTED 전제). 카카오 호출(장소 확인)은 이 트랜잭션 밖이라 잠금이 카카오 응답을 기다리지 않는다. 이 트랜잭션은 퀘스트 행을

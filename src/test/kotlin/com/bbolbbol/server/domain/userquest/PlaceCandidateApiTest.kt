@@ -120,6 +120,14 @@ class PlaceCandidateApiTest {
 	}
 
 	@Test
+	@DisplayName("대형 프랜차이즈 카페는 후보에서 빠진다: 브랜드로 검색해도 나오지 않고, 같은 분류의 다른 카페는 그대로 나온다")
+	fun franchiseCafesExcluded() {
+		assertThat(candidates("/user-quests/place-candidates?query=스타벅스")).isEmpty()
+		val coffee = candidates("/user-quests/place-candidates?query=커피전문점").map { it.at("/name").asString() }
+		assertThat(coffee).contains("어니언 안국(한옥 카페)", "뽈뽈 테스트 카페 광화문점").doesNotContain("스타벅스 중앙대점")
+	}
+
+	@Test
 	@DisplayName("서울 밖(부산, 경기) 장소는 후보에서 빠진다")
 	fun seoulOnly() {
 		assertThat(candidates("/user-quests/place-candidates?query=해운대")).isEmpty()

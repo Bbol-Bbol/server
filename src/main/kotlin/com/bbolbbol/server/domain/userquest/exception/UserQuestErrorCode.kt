@@ -45,6 +45,12 @@ enum class UserQuestErrorCode(
 	/** NOT IN SPEC: 수행일이 지났거나(성공하지 못하고 끝남) 모집에 실패한 퀘스트다(모집 실패 퀘스트 인증, 끝났거나 모집 실패한 퀘스트 수정). 팀 확인 필요. */
 	QUEST_CLOSED(HttpStatus.BAD_REQUEST, "USERQUEST4008", "끝났거나 모집에 실패한 퀘스트입니다."),
 
+	/**
+	 * NOT IN SPEC: 대형 프랜차이즈 카페는 퀘스트 장소로 고를 수 없다(퀘스트 장소 범위 결정, 판정은 FranchiseCafePolicy).
+	 * 후보 검색에서는 빠지므로 보통은 id를 직접 보낸 요청에서만 난다. 팀 확인 필요.
+	 */
+	FRANCHISE_CAFE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "USERQUEST4009", "프랜차이즈 카페는 퀘스트 장소로 고를 수 없습니다."),
+
 	/** NOT IN SPEC: 이 퀘스트의 참여자가 아니다(인증, 참여 취소, 내보내기 대상). 팀 확인 필요. */
 	NOT_A_MEMBER(HttpStatus.NOT_FOUND, "USERQUEST4041", "이 퀘스트의 참여자가 아닙니다."),
 

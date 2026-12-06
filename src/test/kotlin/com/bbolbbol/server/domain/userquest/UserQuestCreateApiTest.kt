@@ -192,6 +192,13 @@ class UserQuestCreateApiTest : UserQuestTestBase() {
 	}
 
 	@Test
+	@DisplayName("대형 프랜차이즈 카페로는 만들 수 없다: USERQUEST4009이고 퀘스트가 남지 않는다(후보 검색을 거치지 않고 id를 직접 보내도 막는다)")
+	fun franchiseCafeRejected() {
+		createQuest(kakaoBody("1746397370", "스타벅스 중앙대점", 37.5069760639586, 126.958134851629)).expectError(400, "USERQUEST4009")
+		assertThat(count("SELECT COUNT(*) FROM user_quests WHERE creator_id = ?", me)).isZero()
+	}
+
+	@Test
 	@DisplayName("카카오가 장애면 KAKAO502(502)이고 퀘스트가 남지 않는다")
 	fun kakaoDown() {
 		createQuest(kakaoBody("FAKE-1001", "DEV-KAKAO-DOWN")).expectError(502, "KAKAO502")
