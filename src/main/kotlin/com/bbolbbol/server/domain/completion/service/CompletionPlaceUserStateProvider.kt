@@ -1,6 +1,7 @@
 package com.bbolbbol.server.domain.completion.service
 
 import com.bbolbbol.server.domain.completion.repository.CompletionRepository
+import com.bbolbbol.server.domain.place.service.PlaceTodayCompletion
 import com.bbolbbol.server.domain.place.service.PlaceUserState
 import com.bbolbbol.server.domain.place.service.PlaceUserStateProvider
 import org.springframework.context.annotation.Primary
@@ -38,5 +39,15 @@ class CompletionPlaceUserStateProvider(
 				popular = false,
 			)
 		}
+	}
+
+	override fun todayCompletion(userId: Long, placeId: Long): PlaceTodayCompletion? {
+		val today = completions.findByUserIdAndPlaceIdAndCompletionDate(userId, placeId, LocalDate.now(clock)) ?: return null
+		return PlaceTodayCompletion(
+			completionId = today.id!!,
+			completedAt = today.completedAt,
+			photoUploaded = today.photoKey != null,
+			photoDeadline = CompletionPolicy.photoDeadline(today.completedAt, today.firstVisit),
+		)
 	}
 }

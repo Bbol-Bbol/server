@@ -54,6 +54,9 @@ interface CompletionRepository : JpaRepository<Completion, Long> {
 
 	fun existsByUserIdAndPlaceId(userId: Long, placeId: Long): Boolean
 
+	/** (user, place, 날짜)는 DB 유니크라 많아야 한 건이다. */
+	fun findByUserIdAndPlaceIdAndCompletionDate(userId: Long, placeId: Long, completionDate: LocalDate): Completion?
+
 	fun countByUserId(userId: Long): Long
 
 	@Query(

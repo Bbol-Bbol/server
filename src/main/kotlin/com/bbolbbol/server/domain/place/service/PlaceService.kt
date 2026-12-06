@@ -65,7 +65,9 @@ class PlaceService(
 		val accepted = placeId in acceptanceProvider.inProgressPlaceIds(userId, listOf(placeId))
 		// 추천 목록과 같은 근거 배지(인기 집계 쿼리가 최대 3번 더 나간다)
 		val badges = recommendationContextFactory.create(userId).badgesOf(place)
-		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted, badges)
+		// 오늘 인증했을 때만 한 번 더 읽는다(인증 뒤 의뢰서를 다시 열어도 사진 올리기와 인증 카드에 쓸 completionId를 알 수 있게)
+		val today = if (state.completedToday) userStateProvider.todayCompletion(userId, placeId) else null
+		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted, badges, today)
 	}
 
 	companion object {

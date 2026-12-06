@@ -3,6 +3,7 @@ package com.bbolbbol.server.domain.place.dto
 import com.bbolbbol.server.domain.place.entity.HotType
 import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.entity.PlaceCategory
+import com.bbolbbol.server.domain.place.service.PlaceTodayCompletion
 import com.bbolbbol.server.domain.place.service.PlaceUserState
 import com.fasterxml.jackson.annotation.JsonProperty
 import java.time.LocalDateTime
@@ -134,10 +135,19 @@ data class PlaceDetail(
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
 	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
 	val myLastCompletedAt: LocalDateTime?,
+	/** 오늘 이 장소에서 한 내 인증(인증 번호, 시각, 사진 여부, 사진 보너스 마감). 오늘 인증하지 않았으면 null. */
+	val todayCompletion: PlaceTodayCompletion?,
 	val badges: List<Badge>,
 ) {
 	companion object {
-		fun of(p: Place, s: PlaceUserState, hotType: HotType?, accepted: Boolean, badges: List<Badge>): PlaceDetail {
+		fun of(
+			p: Place,
+			s: PlaceUserState,
+			hotType: HotType?,
+			accepted: Boolean,
+			badges: List<Badge>,
+			todayCompletion: PlaceTodayCompletion?,
+		): PlaceDetail {
 			val reward = p.effectiveRewardPoint()
 			return PlaceDetail(
 				placeId = p.id!!,
@@ -162,6 +172,7 @@ data class PlaceDetail(
 				isCompleted = s.completedToday,
 				isAccepted = accepted,
 				myLastCompletedAt = s.myLastCompletedAt,
+				todayCompletion = todayCompletion,
 				badges = badges,
 			)
 		}

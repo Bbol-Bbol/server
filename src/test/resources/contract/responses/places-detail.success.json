@@ -32,6 +32,11 @@
     "$.data.radius": "integer",
     "$.data.rewardPoint": "integer",
     "$.data.roadAddress": "string|null",
+    "$.data.todayCompletion": "object|null",
+    "$.data.todayCompletion.completedAt": "datetime",
+    "$.data.todayCompletion.completionId": "integer",
+    "$.data.todayCompletion.photoDeadline": "datetime|null",
+    "$.data.todayCompletion.photoUploaded": "boolean",
     "$.data.visitedBefore": "boolean",
     "$.message": "string",
     "$.success": "boolean"
