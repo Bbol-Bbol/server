@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  DEFAULT_CAPS, EXCLUDED_KAKAO_CATEGORY_PARTS, HERITAGE_ANNEX_SUFFIXES, HERITAGE_MARKER_SUFFIXES, QUERIES, REGIONS,
+  DEFAULT_CAPS, EXCLUDED_KAKAO_CATEGORY_PARTS, FRANCHISE_BRANDS, GENERIC_CAFE_SEGMENTS, GENERIC_CAFE_SUFFIXES, HERITAGE_ANNEX_SUFFIXES, HERITAGE_MARKER_SUFFIXES, QUERIES, REGIONS,
   NEAR_SEED_METERS, addDecisionIds, baseCellKey, buildFixResult, heritageExcludeReason, removeNearSeed,
   buildSelectPlan, collectSelected, districtOf, estimateSelectCalls, excludedCategoryPart, fixSearchParams, fixSummary,
   franchiseBrand, franchiseInfo, haversineMeters, isInRegion, lastCategorySegment, namesSimilar, normalizeDoc,
@@ -290,6 +290,17 @@ test('parseCaps: 기본 상한에 덮어쓰고 형식이 틀리면 오류', () =
 });
 
 // ----- 프랜차이즈 -----
+
+test('프랜차이즈 카페 기준은 서버와 함께 쓰는 src/main/resources/franchise-cafes.json을 읽는다', () => {
+  const shared = JSON.parse(readFileSync(new URL('../../src/main/resources/franchise-cafes.json', import.meta.url), 'utf8'));
+  assert.deepEqual(FRANCHISE_BRANDS, shared.brands);
+  assert.deepEqual(GENERIC_CAFE_SEGMENTS, shared.genericCafeSegments);
+  assert.deepEqual(GENERIC_CAFE_SUFFIXES, shared.genericCafeSuffixes);
+  // 목록이 비면 아무것도 거르지 못한다. 브랜드 이름은 겹치지 않고 표기는 하나 이상이다
+  assert.ok(FRANCHISE_BRANDS.length >= 30);
+  assert.equal(new Set(FRANCHISE_BRANDS.map((b) => b.brand)).size, FRANCHISE_BRANDS.length);
+  for (const { brand, aliases } of FRANCHISE_BRANDS) assert.ok(aliases.length >= 1, brand);
+});
 
 test('franchiseBrand: 이름 앞부분의 브랜드(표기 변형 포함)', () => {
   assert.equal(franchiseBrand({ name: '스타벅스 광화문점' }), '스타벅스');
