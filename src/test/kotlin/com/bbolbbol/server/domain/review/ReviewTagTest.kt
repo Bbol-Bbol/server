@@ -60,8 +60,8 @@ class ReviewTagTest {
 	}
 
 	@Test
-	@DisplayName("한 한줄평에 고를 수 있는 키워드는 최대 5개다")
+	@DisplayName("한 한줄평에 고를 수 있는 키워드는 최대 3개다(화면에 다 보이도록)")
 	fun maxPerReview() {
-		assertThat(ReviewTag.MAX_PER_REVIEW).isEqualTo(5)
+		assertThat(ReviewTag.MAX_PER_REVIEW).isEqualTo(3)
 	}
 }

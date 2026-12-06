@@ -68,7 +68,7 @@ enum class ReviewTag(val group: ReviewTagGroup, val label: String) {
 	;
 
 	companion object {
-		/** 한 한줄평에 고를 수 있는 최대 개수(분류 제한은 없다). 서비스가 확인한다. */
-		const val MAX_PER_REVIEW = 5
+		/** 한 한줄평에 고를 수 있는 최대 개수(분류 제한은 없다). 목록 화면에 다 보이도록 3개로 정했다. 서비스가 확인한다. */
+		const val MAX_PER_REVIEW = 3
 	}
 }

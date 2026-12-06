@@ -104,27 +104,27 @@ class PlaceReviewServiceTest {
 	}
 
 	@Test
-	@DisplayName("쓰기 입력 오류(COMMON400): 내용과 키워드가 둘 다 없음, 100자 넘음, 모르는 키워드, 키워드 6개 이상")
+	@DisplayName("쓰기 입력 오류(COMMON400): 내용과 키워드가 둘 다 없음, 100자 넘음, 모르는 키워드, 키워드 4개 이상")
 	fun writeInvalidInput() {
 		assertThat(fields(fails(CommonErrorCode.INVALID_INPUT) { service.write(me, placeId, null, emptyList()) })).containsExactly("content")
 		assertThat(fields(fails(CommonErrorCode.INVALID_INPUT) { service.write(me, placeId, "가".repeat(101), null) })).containsExactly("content")
 		assertThat(fields(fails(CommonErrorCode.INVALID_INPUT) { service.write(me, placeId, null, listOf("COZY", "NOPE")) })).containsExactly("tags")
-		val six = listOf("COZY", "QUIET", "RELAXED", "LIVELY", "SOLO", "FAMILY")
-		assertThat(fields(fails(CommonErrorCode.INVALID_INPUT) { service.write(me, placeId, null, six) })).containsExactly("tags")
+		val four = listOf("COZY", "QUIET", "SOLO", "FAMILY")
+		assertThat(fields(fails(CommonErrorCode.INVALID_INPUT) { service.write(me, placeId, null, four) })).containsExactly("tags")
 
 		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)).isNull()
 	}
 
 	@Test
-	@DisplayName("쓰기: 100자까지 되고 키워드는 5개까지 된다. 글자 수는 앱(JavaScript)처럼 세서 이모지는 2칸이다")
+	@DisplayName("쓰기: 100자까지 되고 키워드는 3개까지 된다. 글자 수는 앱(JavaScript)처럼 세서 이모지는 2칸이다")
 	fun writeLimits() {
 		val emoji = "😀"
 		fails(CommonErrorCode.INVALID_INPUT) { service.write(me, placeId, "가".repeat(99) + emoji, null) }
 
-		val result = service.write(me, placeId, "가".repeat(98) + emoji, listOf("COZY", "QUIET", "RELAXED", "LIVELY", "SOLO"))
+		val result = service.write(me, placeId, "가".repeat(98) + emoji, listOf("COZY", "QUIET", "SOLO"))
 
 		assertThat(result.content).hasSize(100)
-		assertThat(result.tags).hasSize(5)
+		assertThat(result.tags).hasSize(3)
 	}
 
 	@Test

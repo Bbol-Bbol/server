@@ -26,7 +26,7 @@ CREATE UNIQUE INDEX uk_place_reviews_photo_key ON place_reviews (photo_key);
 -- 장소별 목록(place_id = ? AND id < cursor ORDER BY id DESC)과 개수
 CREATE INDEX idx_place_reviews_place_id ON place_reviews (place_id, id);
 
--- place_review_tags: 한줄평에 고른 키워드(좋은 말만, 한 한줄평에 최대 5개는 서비스가 확인한다).
+-- place_review_tags: 한줄평에 고른 키워드(좋은 말만, 한 한줄평에 최대 3개는 서비스가 확인한다).
 --   tag_code는 서버 코드(ReviewTag enum 이름)다. 분류(분위기, 누구랑 가요 등)와 문구도 서버 코드가 가진다.
 --   같은 키워드를 한 한줄평에 두 번 달 수 없다(기본키). 한줄평이 지워지면 키워드도 같이 지워진다(ON DELETE CASCADE).
 --   장소별 키워드 개수는 place_reviews(place_id)와 조인해 센다.
