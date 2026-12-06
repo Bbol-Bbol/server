@@ -3,6 +3,7 @@ package com.bbolbbol.server.domain.review
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import com.bbolbbol.server.domain.review.entity.PlaceReview
+import com.bbolbbol.server.domain.review.entity.ReviewTag
 import com.bbolbbol.server.domain.review.repository.PlaceReviewRepository
 import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.support.DbFixture
@@ -51,8 +52,16 @@ class PlaceReviewRepositoryTest {
 	@AfterEach
 	fun cleanUp() = fx.cleanUp()
 
-	private fun save(user: Long = me, place: Long = placeId, content: String = "아침에 가면 한적해요", at: LocalDateTime = noon): PlaceReview =
-		reviews.saveAndFlush(PlaceReview(userId = user, placeId = place, content = content, createdAt = at, updatedAt = at))
+	private fun save(
+		user: Long = me,
+		place: Long = placeId,
+		content: String? = "아침에 가면 한적해요",
+		tags: Set<ReviewTag> = emptySet(),
+		at: LocalDateTime = noon,
+	): PlaceReview =
+		reviews.saveAndFlush(PlaceReview(userId = user, placeId = place, content = content, tags = tags.toMutableSet(), createdAt = at, updatedAt = at))
+
+	private fun tagRows(): Int = jdbc.queryForObject("SELECT COUNT(*) FROM place_review_tags", Int::class.java)!!
 
 	@Test
 	@DisplayName("저장하고 (사용자, 장소)로 찾는다")
@@ -89,7 +98,7 @@ class PlaceReviewRepositoryTest {
 	fun edit() {
 		val saved = save()
 
-		saved.edit("주말엔 붐벼요", noon.plusHours(3))
+		saved.edit("주말엔 붐벼요", emptySet(), noon.plusHours(3))
 		reviews.saveAndFlush(saved)
 
 		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
@@ -174,5 +183,87 @@ class PlaceReviewRepositoryTest {
 
 		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)).isNull()
 		assertThat(reviews.findByUserIdAndPlaceId(other, placeId)).isNotNull()
+	}
+
+	@Test
+	@DisplayName("키워드를 함께 저장하고 (사용자, 장소)로 찾을 때 같이 읽는다")
+	fun saveWithTags() {
+		save(tags = setOf(ReviewTag.COZY, ReviewTag.FAMILY))
+
+		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+
+		assertThat(found.tags).containsExactlyInAnyOrder(ReviewTag.COZY, ReviewTag.FAMILY)
+		assertThat(tagRows()).isEqualTo(2)
+	}
+
+	@Test
+	@DisplayName("키워드만 고르면 내용은 비어 있어도 된다(null)")
+	fun contentOptionalWithTags() {
+		save(content = null, tags = setOf(ReviewTag.QUIET))
+
+		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+
+		assertThat(found.content).isNull()
+		assertThat(found.tags).containsExactly(ReviewTag.QUIET)
+	}
+
+	@Test
+	@DisplayName("고치면 키워드가 새 목록으로 바뀐다(빠진 것은 지워지고 새것은 더해진다)")
+	fun editReplacesTags() {
+		val saved = save(tags = setOf(ReviewTag.COZY, ReviewTag.FAMILY))
+
+		saved.edit(null, setOf(ReviewTag.FAMILY, ReviewTag.NIGHT), noon.plusHours(1))
+		reviews.saveAndFlush(saved)
+
+		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		assertThat(found.content).isNull()
+		assertThat(found.tags).containsExactlyInAnyOrder(ReviewTag.FAMILY, ReviewTag.NIGHT)
+		assertThat(found.updatedAt).isEqualTo(noon.plusHours(1))
+		assertThat(tagRows()).isEqualTo(2)
+	}
+
+	@Test
+	@DisplayName("장소별 키워드 개수: 그 장소 한줄평만 센다(정렬은 서비스가 한다)")
+	fun tagCountsByPlace() {
+		val otherPlace = fx.place("CAFE", "카페")
+		val third = fx.user()
+		save(user = me, tags = setOf(ReviewTag.COZY, ReviewTag.FAMILY))
+		save(user = other, tags = setOf(ReviewTag.COZY, ReviewTag.QUIET))
+		save(user = third, tags = setOf(ReviewTag.COZY))
+		save(user = me, place = otherPlace, tags = setOf(ReviewTag.FAMILY, ReviewTag.QUIET))
+
+		val counts = reviews.countTagsByPlaceId(placeId)
+
+		assertThat(counts.map { it.tag to it.count }).containsExactlyInAnyOrder(
+			ReviewTag.COZY to 3L,
+			ReviewTag.QUIET to 1L,
+			ReviewTag.FAMILY to 1L,
+		)
+	}
+
+	@Test
+	@DisplayName("한줄평을 지우면 키워드 행도 지워진다(엔티티 삭제와 탈퇴용 일괄 삭제 모두)")
+	fun tagsRemovedWithReview() {
+		val otherPlace = fx.place("CAFE", "카페")
+		val mine = save(user = me, tags = setOf(ReviewTag.COZY))
+		save(user = me, place = otherPlace, tags = setOf(ReviewTag.QUIET, ReviewTag.SOLO))
+		save(user = other, tags = setOf(ReviewTag.KIND))
+
+		reviews.delete(mine)
+		reviews.flush()
+		assertThat(tagRows()).isEqualTo(3)
+
+		assertThat(reviews.deleteAllByUserId(me)).isEqualTo(1)
+		assertThat(tagRows()).isEqualTo(1)
+	}
+
+	@Test
+	@DisplayName("같은 키워드는 한 한줄평에 두 번 저장되지 않는다(DB 기본키)")
+	fun duplicateTagRejected() {
+		val saved = save(tags = setOf(ReviewTag.COZY))
+
+		assertThrows<DataIntegrityViolationException> {
+			jdbc.update("INSERT INTO place_review_tags (review_id, tag_code) VALUES (?, ?)", saved.id, "COZY")
+		}
 	}
 }
