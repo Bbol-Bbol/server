@@ -99,10 +99,13 @@ class PlaceController(
 		description = "장소 하나의 상세 정보와 내 방문 상태를 돌려줍니다. 없거나 운영하지 않는(비활성) 장소면 `PLACE404`입니다.\n\n" +
 			"- `expectedPoint`: 지금 인증하면 받을 점수(첫 방문은 전액, 재방문은 절반)\n" +
 			"- `photoBonusAvailable`: 첫 방문이고 오늘 아직 인증하지 않았으면 true(사진 보너스 50점을 받을 수 있음)\n" +
-			"- `completedCount`, `myLastCompletedAt`: 내가 이 장소를 인증한 횟수와 마지막 인증 시각\n" +
+			"- `completedCount`: 이 장소를 인증한 전체 횟수(모든 사용자). `myLastCompletedAt`: 내가 마지막으로 인증한 시각(없으면 null)\n" +
 			"- `isAccepted`: 진행 중인 퀘스트면 true(오늘 수락했고 아직 인증하지 않음). 수락은 `POST /places/{placeId}/quest`로 합니다.\n" +
+			"- `todayCompletion`: 오늘(한국 시간) 이 장소에서 한 내 인증. 오늘 인증하지 않았으면 null입니다. 인증한 뒤 다시 열어도 사진 올리기(`POST /completions/{completionId}/photo`)와 인증 카드(`GET /completions/{completionId}/card`)에 쓸 값을 알 수 있습니다.\n" +
+			"  - `completionId`, `completedAt`(인증 시각), `photoUploaded`(사진을 올렸는지)\n" +
+			"  - `photoDeadline`: 사진 보너스 마감(첫 방문 인증 + 1시간). 재방문은 보너스가 없어서 null입니다. 마감이 지났는지는 앱이 지금 시각과 비교합니다.\n" +
 			"- `badges`: 추천 목록(`GET /places/recommendations`)과 같은 추천 근거 배지. 해당하는 근거가 없으면 빈 배열입니다.\n\n" +
-			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`, `badges`는 Notion에 없는 필드입니다.",
+			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`, `todayCompletion`, `badges`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}")
