@@ -1,0 +1,12 @@
+{
+  "method": "PATCH",
+  "path": "/places/{placeId}/reviews/me",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "requiredBody": [],
+  "body": {
+    "content": "주말엔 붐벼요",
+    "tags": ["FAMILY", "NIGHT"]
+  }
+}

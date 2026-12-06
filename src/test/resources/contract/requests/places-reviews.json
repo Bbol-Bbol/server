@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/places/{placeId}/reviews",
+  "auth": true,
+  "query": {
+    "size": "20"
+  },
+  "requiredQuery": []
+}

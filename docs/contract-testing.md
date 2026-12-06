@@ -24,11 +24,12 @@
 ## 서버 골든 규칙 추가분
 - 요청 골든의 `requiredBody`: 빠지면 COMMON400이어야 하는 본문 키. 없으면 본문 키 전부, PATCH처럼 전부 선택이면 `[]`(예: 온보딩 저장).
 - `multipart`: JSON 본문이 없는 업로드(`completions-photo`, `users-me-profile-image`)는 파트 이름, 허용 content-type, 최대 크기로 계약을 적는다. 서버 테스트가 파트 누락, 다른 파트 이름, 비이미지, 허용 밖 타입(gif), 10MB 초과를 에러 골든(FILE4001, FILE413)으로 만든다.
-- 서버 테스트는 둘로 나뉜다: `ContractGoldenTest`(조회, 프로필 색·사진, 퀘스트 수락·포기·목록, 도착 인증, 사진, 통계, 랭킹, 온보딩, 사용자 퀘스트)와 `ContractAuthFlowTest`(이메일 인증, 비밀번호 재설정, 재발급, 로그아웃, 카카오, 탈퇴: 상태를 바꾸는 흐름이라 `AuthFlowTest` 틀을 쓴다). 담당 id는 `ContractSupport.authFlowIds`.
+- 서버 테스트는 둘로 나뉜다: `ContractGoldenTest`(조회, 프로필 색·사진, 퀘스트 수락·포기·목록, 도착 인증, 사진, 통계, 랭킹, 온보딩, 사용자 퀘스트, 장소 한줄평)와 `ContractAuthFlowTest`(이메일 인증, 비밀번호 재설정, 재발급, 로그아웃, 카카오, 탈퇴: 상태를 바꾸는 흐름이라 `AuthFlowTest` 틀을 쓴다). 담당 id는 `ContractSupport.authFlowIds`.
 - 도착 인증은 온보딩을 마친 사용자만 된다(COMPLETION4031). 계약 테스트의 사용자는 `PATCH /users/me/onboarding`으로 온보딩을 마친다. 새 도착 인증 표본을 만들 때도 같다.
 
 - 사용자 퀘스트(만들기, 같이 인증) 골든 13개(`user-quests-*`, `users-me-user-quests`)는 한 흐름으로 만든다(`ContractGoldenTest`의 `user-quests-*` 단계). 계약 사용자 셋(token의 사용자가 만든 사람, 계약타인, 계약셋째)이 퀘스트 3개(카페, 뽈뽈 장소, 편의점)를 만들고 참여, 취소, 인증, 내보내기, 수정, 신고, 삭제를 거치므로 **단계 순서를 바꾸면 에러 표본(성공으로 끝남 USERQUEST4094, 모집 끝남 USERQUEST4007, 모집 실패·수행일 지남 USERQUEST4008, 수행일 아님 USERQUEST4001 등)이 깨진다**. 세 퀘스트는 모두 오늘 수행하고 오늘 모집이 끝난다. 모집 끝남, 모집 실패(만든 사람 혼자인 `CONTR1`), 수행일 지남은 시계를 옮기지 않고(토큰이 만료된다) DB의 `recruit_until`·`quest_date`를 바꿔 만든다. 내 목록 요청 골든은 홈이 보내는 `active=true`이고, 성공 표본에는 `active`를 뺀 호출(끝난 것까지 모두)도 넣었다. 카카오 검색은 test 프로파일의 `FakeKakaoLocalClient`(고정 데이터)를 쓰고 키와 네트워크는 쓰지 않는다. 하루 3개 한도 때문에 만들기 성공 표본은 3개이고 4번째가 USERQUEST429 표본이다. 카카오 호출 제한(USERQUEST4291, 장소 검색 분당 30회, 카카오 장소로 만들기 분당 10회)은 시계가 멈춰 있어 창이 끝나지 않으므로 다른 단계와 섞이지 않게 새 사용자(계약제한)로 `user-quests-rate-limit` 단계에서 만든다(골든은 장소 검색과 만들기에 하나씩).
 - 이 골든은 서버 응답을 기준으로 만들었다(앱에는 아직 이 기능이 없다). 에러 코드 번호(USERQUEST*)는 명세에 없는 임시 번호라 정해지면 바뀔 수 있다.
+- 장소 한줄평 골든 8개(`review-tags`, `places-reviews*`, `reviews-reports`)는 사용자 퀘스트 다음의 한 흐름으로 만든다(쓰기 -> 사진 -> 목록 -> 고치기 -> 사진 지우기 -> 신고 -> 지우기). token의 사용자가 계약궁(사진 있음)과 계약카페(키워드만)에 쓰고, 계약타인이 계약궁을 인증해 글만 쓴다(목록의 다음 쪽 표본). 계약타인의 프로필 사진 key는 DB로 넣어 `profileImageUrl` 값 표본을 만든다. 쓰기 응답의 `photoUrl`은 늘 null(사진은 쓴 뒤 따로 올린다)이라 골든에 `null`로만 남는다. 에러 코드 번호(REVIEW*)는 임시 번호다.
 
 ## 알아 둘 한계
 - 값은 비교하지 않는다. 문구(message), enum 값 목록(`hotType`, `type`, `loginType`), 정수 폭(Int/Long), 시각의 시간대 의미는 계약에 넣지 않았다. 시각은 문자열 모양(`yyyy-MM-ddTHH:mm:ss`, 시간대 없음)만 본다.

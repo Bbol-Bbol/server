@@ -176,3 +176,17 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
 - 몇 번째인지는 모두 그 인증 시점까지 센 값이다. 뒤에 인증을 더 해도 앞 카드의 숫자는 바뀌지 않는다.
 - 좌표와 상세 주소는 주지 않는다(위치 노출 방지).
 - 남의 인증은 403 `COMPLETION403`, 없는 인증은 404 `COMPLETION404`다.
+
+## 장소 한줄평
+도착 인증을 한 장소에 키워드(최대 3개)와 한 줄 후기(100자), 사진(선택)을 남긴다. 포인트는 없다.
+1. demo5(`북촌산책러`)로 로그인한다. 시드 인증이 있는 장소의 `placeId`는 `GET /users/me/completions`에서 고른다.
+2. `GET /review-tags` -> 키워드 목록(분류 6개, 38개)과 `maxTags`(3), `maxContentLength`(100).
+3. `GET /places/{placeId}/reviews` -> 인증한 적이 있고 아직 안 썼으면 `canWrite`가 true다.
+4. `POST /places/{placeId}/reviews` 본문 `{"content":"아침에 가면 한적해요","tags":["COZY","FAMILY"]}` -> 201. 키워드만 보내도 되고(`content` 빼기) 글만 보내도 된다.
+5. `POST /places/{placeId}/reviews/me/photo`(multipart 파트 `photo`) -> 201, `photoUrl`이 `/files/reviews/<난수>.jpg`다. 다시 올리면 바뀌고 옛 파일은 지워진다.
+6. 다른 계정으로 같은 장소의 목록을 보면 `items[]`에 닉네임, 프로필 색, 키워드, 사진이 나오고 `tagCounts`에 키워드 개수가 나온다.
+7. `PATCH /places/{placeId}/reviews/me`(보낸 값으로 통째로 바꾼다), `DELETE /places/{placeId}/reviews/me/photo`, `DELETE /places/{placeId}/reviews/me`.
+
+- 인증한 적이 없는 장소는 403 `REVIEW4031`, 이미 썼으면 409 `REVIEW409`, 금칙어는 400 `REVIEW4001`이다.
+- 다른 계정 3개로 `POST /reviews/{reviewId}/reports` 본문 `{"reason":"SPAM"}`을 보내면 숨겨진다(목록과 개수에서 빠지고, 쓴 사람의 `myReview.hidden`이 true).
+- 같은 사진으로 사진 보너스를 받으려면 인증 사진 업로드(`POST /completions/{completionId}/photo`, 첫 방문 1시간 안)를 따로 부른다.

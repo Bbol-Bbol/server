@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /reviews/{reviewId}/reports",
+  "case": "error-REVIEW4041",
+  "httpStatus": 404,
+  "code": "REVIEW4041",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

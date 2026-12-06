@@ -2,6 +2,9 @@ package com.bbolbbol.server.domain.review.dto
 
 import com.bbolbbol.server.domain.review.entity.PlaceReview
 import com.bbolbbol.server.domain.review.entity.ReviewTag
+import com.bbolbbol.server.domain.review.entity.ReviewTagGroup
+import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
 import java.time.LocalDateTime
 
 /** 키워드 하나(코드와 화면 문구). 목록에서는 정해진 순서(분류 순서, 분류 안 선언 순서)로 준다. */
@@ -72,3 +75,38 @@ data class PlaceReviewPage(
 	val nextCursor: Long?,
 	val hasNext: Boolean,
 )
+
+/**
+ * 한줄평 쓰기, 고치기 요청. 둘 다 선택이지만 하나는 있어야 한다(content는 앞뒤 공백을 지우고 100자까지, tags는 키워드 코드 최대 3개).
+ * 규칙 검사는 서비스가 한다(어긋나면 COMMON400의 data.errors에 content나 tags 칸이 담긴다). 고치기는 보낸 값으로 통째로 바꾼다(뺀 칸은 비운다).
+ */
+data class PlaceReviewRequest(
+	val content: String? = null,
+	val tags: List<String>? = null,
+)
+
+/**
+ * 한줄평 신고 요청. reason은 SPAM(광고, 도배), ABUSE(욕설, 혐오), INAPPROPRIATE(부적절한 내용, 사진 포함), MISLEADING(장소와 상관없거나 사실과 다름),
+ * OTHER 중 하나다. 잘못된 값이 data.errors에 필드명이 담긴 COMMON400이 되도록 enum 대신 문자열과 @Pattern으로 받는다(사용자 퀘스트 신고와 같은 방식).
+ */
+data class ReviewReportRequest(
+	@field:NotNull(message = "reason은 필수입니다.")
+	@field:Pattern(regexp = "SPAM|ABUSE|INAPPROPRIATE|MISLEADING|OTHER", message = "신고 사유 값이 올바르지 않습니다.")
+	val reason: String?,
+)
+
+/** 키워드 큰 분류 하나와 그 안의 키워드(정해진 순서). */
+data class ReviewTagGroupItem(val group: String, val groupName: String, val tags: List<ReviewTagItem>)
+
+/** 키워드 목록(GET /review-tags). 고를 수 있는 키워드 수와 글자 수 한도를 함께 준다(앱이 숫자를 박아 두지 않게). */
+data class ReviewTagListResponse(val maxTags: Int, val maxContentLength: Int, val groups: List<ReviewTagGroupItem>) {
+	companion object {
+		fun of(maxContentLength: Int) = ReviewTagListResponse(
+			maxTags = ReviewTag.MAX_PER_REVIEW,
+			maxContentLength = maxContentLength,
+			groups = ReviewTagGroup.entries.map { group ->
+				ReviewTagGroupItem(group.name, group.label, ReviewTag.entries.filter { it.group == group }.map(ReviewTagItem::of))
+			},
+		)
+	}
+}

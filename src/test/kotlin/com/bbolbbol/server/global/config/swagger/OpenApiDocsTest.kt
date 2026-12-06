@@ -50,9 +50,9 @@ class OpenApiDocsTest {
 		val names: List<String> = read("$.tags[*].name")
 		assertThat(names).startsWith(
 			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.QUEST, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
-			ApiTags.USER_QUEST,
+			ApiTags.USER_QUEST, ApiTags.REVIEW,
 		)
-		assertThat(read<List<String>>("$.tags[0:9].description")).hasSize(9).allMatch { it.isNotBlank() }
+		assertThat(read<List<String>>("$.tags[0:10].description")).hasSize(10).allMatch { it.isNotBlank() }
 	}
 
 	@Test
@@ -124,7 +124,7 @@ class OpenApiDocsTest {
 	}
 
 	@Test
-	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기, 참여, 인증, 신고에만 있고 그 API에는 200이 없다")
+	@DisplayName("201은 가입, 퀘스트 수락, 도착 인증, 사진 업로드, 사용자 퀘스트 만들기, 참여, 인증, 신고, 한줄평 쓰기, 사진, 신고에만 있고 그 API에는 200이 없다")
 	fun createdResponses() {
 		val created = operations().filter { (it.node["responses"] as Map<*, *>).containsKey("201") }
 		assertThat(created.map { it.name }).containsExactlyInAnyOrder(
@@ -137,6 +137,9 @@ class OpenApiDocsTest {
 			"POST /user-quests/{userQuestId}/members",
 			"POST /user-quests/{userQuestId}/verifications",
 			"POST /user-quests/{userQuestId}/reports",
+			"POST /places/{placeId}/reviews",
+			"POST /places/{placeId}/reviews/me/photo",
+			"POST /reviews/{reviewId}/reports",
 		)
 		created.forEach { assertThat((it.node["responses"] as Map<*, *>).keys).describedAs(it.name).doesNotContain("200") }
 	}
@@ -181,7 +184,7 @@ class OpenApiDocsTest {
 		val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete")
 		val ALL_TAGS = listOf(
 			ApiTags.AUTH, ApiTags.USER, ApiTags.PLACE, ApiTags.QUEST, ApiTags.COMPLETION, ApiTags.POINT, ApiTags.RANKING, ApiTags.HEALTH,
-			ApiTags.USER_QUEST,
+			ApiTags.USER_QUEST, ApiTags.REVIEW,
 		)
 	}
 }

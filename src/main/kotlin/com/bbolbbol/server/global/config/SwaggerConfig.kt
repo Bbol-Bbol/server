@@ -66,6 +66,7 @@ class SwaggerConfig {
 			ApiTags.RANKING to "사용자 포인트 랭킹, 인기 장소 랭킹, 연속 참여 랭킹",
 			ApiTags.HEALTH to "서버 상태 확인",
 			ApiTags.USER_QUEST to "사용자가 장소를 골라 퀘스트를 만들고 초대 코드로 공유하며, 수행일 당일 참여자 2명이 인증하면 성공하고 인증한 사람만 100점을 받는(성공 뒤 같은 날 인증도 100점) 기능(Notion에 없는 기능이고, Gray Area A1(장소 = 퀘스트)과 다르게 사용자가 직접 만드는 새 퀘스트 종류)",
+			ApiTags.REVIEW to "도착 인증을 한 장소에 키워드(최대 3개)와 한 줄 후기, 사진(선택)을 남기고 장소별로 모아 보는 기능, 신고(3명이면 숨김)(Notion에 없는 기능)",
 		)
 
 		private val DESCRIPTION = """

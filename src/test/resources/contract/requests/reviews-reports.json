@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/reviews/{reviewId}/reports",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "body": {
+    "reason": "SPAM"
+  }
+}

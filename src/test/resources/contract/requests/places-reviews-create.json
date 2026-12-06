@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/places/{placeId}/reviews",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "requiredBody": [],
+  "body": {
+    "content": "아침에 가면 한적해요",
+    "tags": ["COZY", "FAMILY"]
+  }
+}
