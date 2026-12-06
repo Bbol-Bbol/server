@@ -122,7 +122,22 @@ class PlaceReviewRepositoryTest {
 
 		val next = reviews.findPage(placeId, b.id!!, Pageable.ofSize(2))
 		assertThat(next.map { it.id }).containsExactly(a.id)
-		assertThat(reviews.countByPlaceId(placeId)).isEqualTo(3)
+		assertThat(reviews.countVisibleByPlaceId(placeId)).isEqualTo(3)
+	}
+
+	@Test
+	@DisplayName("숨긴 한줄평은 장소별 목록, 개수, 키워드 개수에서 빠진다(쓴 사람 찾기는 된다)")
+	fun hiddenExcluded() {
+		val shown = save(user = me, tags = setOf(ReviewTag.COZY))
+		val hidden = save(user = other, tags = setOf(ReviewTag.COZY, ReviewTag.QUIET))
+		jdbc.update("UPDATE place_reviews SET hidden = TRUE, report_count = 3 WHERE id = ?", hidden.id)
+
+		assertThat(reviews.findPage(placeId, Long.MAX_VALUE, Pageable.ofSize(10)).map { it.id }).containsExactly(shown.id)
+		assertThat(reviews.countVisibleByPlaceId(placeId)).isEqualTo(1)
+		assertThat(reviews.countTagsByPlaceId(placeId).map { it.tag to it.count }).containsExactly(ReviewTag.COZY to 1L)
+		val found = reviews.findByUserIdAndPlaceId(other, placeId)!!
+		assertThat(found.hidden).isTrue()
+		assertThat(found.reportCount).isEqualTo(3)
 	}
 
 	@Test

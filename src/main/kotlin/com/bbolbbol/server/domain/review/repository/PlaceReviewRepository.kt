@@ -26,16 +26,23 @@ interface PlaceReviewRepository : JpaRepository<PlaceReview, Long> {
 	@Query("select r from PlaceReview r where r.userId = :userId and r.placeId = :placeId")
 	fun findForUpdate(@Param("userId") userId: Long, @Param("placeId") placeId: Long): PlaceReview?
 
-	/** 장소별 목록: id 내림차순(최신순) 커서. 호출 쪽이 size + 1을 요청해 다음 쪽이 있는지 안다. */
-	@Query("select r from PlaceReview r where r.placeId = :placeId and r.id < :cursor order by r.id desc")
+	/** 신고할 한줄평을 잠그고 읽는다(쓰기 트랜잭션 안에서만). 동시에 신고가 몰려도 신고 수와 숨김이 맞는다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select r from PlaceReview r where r.id = :id")
+	fun findByIdForUpdate(@Param("id") id: Long): PlaceReview?
+
+	/** 장소별 목록: 숨기지 않은 것만, id 내림차순(최신순) 커서. 호출 쪽이 size + 1을 요청해 다음 쪽이 있는지 안다. */
+	@Query("select r from PlaceReview r where r.placeId = :placeId and r.hidden = false and r.id < :cursor order by r.id desc")
 	fun findPage(@Param("placeId") placeId: Long, @Param("cursor") cursor: Long, pageable: Pageable): List<PlaceReview>
 
-	fun countByPlaceId(placeId: Long): Long
+	/** 장소의 한줄평 수(숨긴 것은 빼고). */
+	@Query("select count(r) from PlaceReview r where r.placeId = :placeId and r.hidden = false")
+	fun countVisibleByPlaceId(@Param("placeId") placeId: Long): Long
 
-	/** 장소별 키워드 개수(받은 키워드만). 정렬은 하지 않는다: 코드가 문자열로 저장돼 DB 정렬은 키워드 순서와 다르므로 서비스가 정렬한다. */
+	/** 장소별 키워드 개수(받은 키워드만, 숨긴 한줄평은 빼고). 정렬은 하지 않는다: 코드가 문자열로 저장돼 DB 정렬은 키워드 순서와 다르므로 서비스가 정렬한다. */
 	@Query(
 		"select new com.bbolbbol.server.domain.review.repository.ReviewTagCount(t, count(r)) " +
-			"from PlaceReview r join r.tags t where r.placeId = :placeId group by t",
+			"from PlaceReview r join r.tags t where r.placeId = :placeId and r.hidden = false group by t",
 	)
 	fun countTagsByPlaceId(@Param("placeId") placeId: Long): List<ReviewTagCount>
 

@@ -13,12 +13,16 @@ data class ReviewTagItem(val code: String, val name: String) {
 	}
 }
 
-/** 내 한줄평(쓰기, 고치기, 사진 올리기 응답). content는 키워드만 고르면 null이고, photoUrl은 사진이 없으면 null이다. */
+/**
+ * 내 한줄평(쓰기, 고치기, 사진 올리기 응답). content는 키워드만 고르면 null이고, photoUrl은 사진이 없으면 null이다.
+ * hidden은 신고가 쌓여 다른 사람에게 숨겨졌으면 true다(쓴 사람에게만 알린다).
+ */
 data class MyPlaceReview(
 	val reviewId: Long,
 	val content: String?,
 	val tags: List<ReviewTagItem>,
 	val photoUrl: String?,
+	val hidden: Boolean,
 	val createdAt: LocalDateTime,
 	val updatedAt: LocalDateTime,
 ) {
@@ -29,6 +33,7 @@ data class MyPlaceReview(
 			content = review.content,
 			tags = ReviewTagItem.sorted(review.tags),
 			photoUrl = photoUrl,
+			hidden = review.hidden,
 			createdAt = review.createdAt,
 			updatedAt = review.updatedAt,
 		)
@@ -55,7 +60,7 @@ data class PlaceReviewItem(
 data class ReviewTagCountItem(val code: String, val name: String, val group: String, val count: Long)
 
 /**
- * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이다.
+ * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이다. 숨긴 한줄평은 items, totalCount, tagCounts에서 빠진다.
  * myReview는 보는 사람이 쓴 한줄평(없으면 null)이고, canWrite는 그 장소에 인증한 적이 있고 아직 안 썼을 때만 true다.
  */
 data class PlaceReviewPage(

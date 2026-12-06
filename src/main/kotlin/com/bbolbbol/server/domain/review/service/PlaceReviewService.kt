@@ -94,7 +94,7 @@ class PlaceReviewService(
 		return PlaceReviewPage(
 			canWrite = mine == null && completionService.hasVisited(viewerId, placeId),
 			myReview = mine?.let { MyPlaceReview.of(it, photoUrlOf(it)) },
-			totalCount = reviews.countByPlaceId(placeId),
+			totalCount = reviews.countVisibleByPlaceId(placeId),
 			tagCounts = tagCounts,
 			items = items,
 			nextCursor = if (hasNext) items.last().reviewId else null,

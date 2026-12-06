@@ -139,6 +139,7 @@ class DbFixture(
 	fun cleanUp() {
 		for (id in users) {
 			UserQuestTestCleanup.deleteInvolving(jdbc, id)
+			jdbc.update("DELETE FROM place_review_reports WHERE reporter_id = ?", id)
 			jdbc.update("DELETE FROM place_reviews WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM quest_acceptances WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM point_histories WHERE user_id = ?", id)

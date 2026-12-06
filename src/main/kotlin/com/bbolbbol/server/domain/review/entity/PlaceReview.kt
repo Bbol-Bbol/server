@@ -21,6 +21,7 @@ import java.time.LocalDateTime
  * 사진은 선택이고 한 장이다(photoKey). 인증 사진과는 따로 저장하며, 파일을 올리고 지우는 일은 서비스가 한다.
  * 키워드(tags)는 place_review_tags에 저장한다. 키워드를 고르면 content는 비워도 된다(null).
  * "키워드나 글 중 하나는 있어야 한다", "키워드는 최대 [ReviewTag.MAX_PER_REVIEW]개"는 서비스가 확인한다.
+ * 신고가 [REPORT_HIDE_COUNT]명이 되면 숨긴다(hidden). 숨겨도 updatedAt(화면의 수정 시각)은 바꾸지 않는다.
  */
 @Entity
 @Table(name = "place_reviews")
@@ -54,6 +55,25 @@ class PlaceReview(
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	val id: Long? = null
+
+	@Column(name = "hidden", nullable = false)
+	var hidden: Boolean = false
+		protected set
+
+	@Column(name = "report_count", nullable = false)
+	var reportCount: Int = 0
+		protected set
+
+	/** 신고 기록 수(total)를 넣고, [REPORT_HIDE_COUNT]명 이상이면 숨긴다. 숨긴 뒤에 다시 보이게 하지는 않는다. */
+	fun applyReportCount(total: Int) {
+		reportCount = total
+		if (total >= REPORT_HIDE_COUNT) hidden = true
+	}
+
+	companion object {
+		/** 이만큼의 사람이 신고하면 숨긴다(사용자 퀘스트와 같은 값). */
+		const val REPORT_HIDE_COUNT = 3
+	}
 
 	/** 내용과 키워드를 새 값으로 바꾼다(키워드는 통째로 갈아 끼운다). */
 	fun edit(newContent: String?, newTags: Set<ReviewTag>, at: LocalDateTime) {
