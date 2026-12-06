@@ -16,12 +16,13 @@ data class PlaceCompletionTarget(
 	val categoryCode: String,
 )
 
-/** 내역/일지 표시용 장소 정보. */
+/** 내역/일지/인증 카드 표시용 장소 정보. categoryName은 카테고리 표시 이름(예: 유적지)이다. */
 data class PlaceBrief(
 	val placeId: Long,
 	val name: String,
 	val categoryCode: String,
 	val address: String,
+	val categoryName: String,
 )
 
 /** (ranking 추가) 장소 랭킹 표시용. active=false(폐업)면 랭킹에서 뺀다. rewardPoint는 RewardPolicy 적용 후 값. */
@@ -70,7 +71,7 @@ class PlaceQueryService(private val lookup: PlaceLookupRepository) {
 	fun briefs(placeIds: Collection<Long>): Map<Long, PlaceBrief> {
 		if (placeIds.isEmpty()) return emptyMap()
 		return lookup.findAllWithCategory(placeIds.toSet()).associate {
-			it.id!! to PlaceBrief(it.id!!, it.name, it.category.code, it.address)
+			it.id!! to PlaceBrief(it.id!!, it.name, it.category.code, it.address, it.category.name)
 		}
 	}
 

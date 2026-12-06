@@ -1,6 +1,8 @@
 package com.bbolbbol.server.domain.completion.controller
 
+import com.bbolbbol.server.domain.completion.dto.CompletionCard
 import com.bbolbbol.server.domain.completion.dto.CompletionLogPage
+import com.bbolbbol.server.domain.completion.service.CompletionCardService
 import com.bbolbbol.server.domain.completion.dto.CompletionRequest
 import com.bbolbbol.server.domain.completion.dto.CompletionResponse
 import com.bbolbbol.server.domain.completion.service.CompletionService
@@ -29,7 +31,10 @@ import java.time.LocalDate
 /** 모든 엔드포인트는 인증이 필요하다(SecurityConfig의 anyRequest().authenticated()). */
 @Tag(name = ApiTags.COMPLETION)
 @RestController
-class CompletionController(private val completionService: CompletionService) {
+class CompletionController(
+	private val completionService: CompletionService,
+	private val cardService: CompletionCardService,
+) {
 
 	@Operation(
 		summary = "도착 인증",
@@ -76,6 +81,26 @@ class CompletionController(private val completionService: CompletionService) {
 		@RequestPart("photo") photo: MultipartFile,
 	): ResponseEntity<ApiResponse<PhotoUploadResponse>> =
 		ApiResponse.created(completionService.uploadPhoto(userId, completionId, photo), "사진이 등록되었습니다.")
+
+	@Operation(
+		summary = "인증 카드",
+		description = "인증 하나를 SNS에 공유할 카드로 그릴 값을 돌려줍니다. 카드 이미지는 앱이 그리고, 서버는 값만 줍니다. 내 인증만 볼 수 있습니다.\n\n" +
+			"- `photoUrl`: 인증 사진(`/files/...` 상대 경로, 내려받을 때 Authorization 헤더 필요). 사진을 안 올렸으면 null이고 앱이 기본 이미지를 그립니다.\n" +
+			"- `place`: 장소 이름, 카테고리 코드(`category`)와 이름(`categoryName`), 구 이름(`district`, 예: `종로구`, 못 읽으면 null). 위치 노출을 줄이려고 좌표와 상세 주소는 주지 않습니다.\n" +
+			"- `visitedAt`: 인증 시각(한국 시간). `isFirstVisit`: 이 장소 첫 방문인지. `earnedPoint`: 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스). `nickname`: 내 닉네임\n" +
+			"- 몇 번째인지(모두 **이 인증 시점까지** 센 값이라 나중에 다시 열어도 같습니다):\n" +
+			"  - `visitNumber`: 이 장소를 내가 몇 번째로 인증했는지(\"3번째 방문\")\n" +
+			"  - `myCompletionNumber`: 나의 몇 번째 인증인지(\"27번째 인증\"), `myPlaceNumber`: 지금까지 다녀온 서로 다른 장소 수(\"18번째 장소\")\n" +
+			"  - `categoryVisitNumber`: 같은 카테고리에서 몇 번째 인증인지(\"유적지 5번째\")\n" +
+			"  - `streakDays`: 인증한 날부터 거슬러 이어진 연속 참여 일수(1 이상)\n" +
+			"  - `placeVisitorNumber`: 내 첫 방문까지 이 장소를 인증한 서로 다른 사람 수(나 포함, \"42번째 뽈뽈러\"). 재방문 카드도 첫 방문 기준이라 같은 값입니다.\n" +
+			"- 검사 순서: 인증 기록 없음(`COMPLETION404`) → 내 인증이 아님(`COMPLETION403`)\n\n" +
+			"**Notion과 다른 점**: Notion에 없는 API입니다(아이디어 \"인증 카드 공유\").",
+	)
+	@ApiErrorCodes("COMMON400", "COMPLETION404", "COMPLETION403")
+	@GetMapping("/completions/{completionId}/card")
+	fun card(@AuthenticationPrincipal userId: Long, @PathVariable completionId: Long): ApiResponse<CompletionCard> =
+		ApiResponse.ok(cardService.card(userId, completionId))
 
 	@Operation(
 		summary = "활동 일지",

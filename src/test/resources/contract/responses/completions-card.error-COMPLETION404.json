@@ -1,0 +1,13 @@
+{
+  "endpoint": "GET /completions/{completionId}/card",
+  "case": "error-COMPLETION404",
+  "httpStatus": 404,
+  "code": "COMPLETION404",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

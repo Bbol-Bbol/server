@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/completions/{completionId}/card",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}
