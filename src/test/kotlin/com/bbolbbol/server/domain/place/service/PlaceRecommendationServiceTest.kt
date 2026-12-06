@@ -83,6 +83,8 @@ class PlaceRecommendationServiceTest {
 		object : PlaceUserStateProvider {
 			override fun statesFor(userId: Long, placeIds: Collection<Long>) =
 				placeIds.associateWith { states[it] ?: state() }
+
+			override fun todayCompletion(userId: Long, placeId: Long) = null
 		},
 		object : PlaceAcceptanceProvider {
 			override fun inProgressPlaceIds(userId: Long, placeIds: Collection<Long>): Set<Long> {
