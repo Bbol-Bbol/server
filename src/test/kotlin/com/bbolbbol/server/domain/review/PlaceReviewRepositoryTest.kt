@@ -117,6 +117,52 @@ class PlaceReviewRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("사진은 선택이다: 없으면 null, 붙이면 key가 저장되고 다시 떼면 null이다")
+	fun optionalPhoto() {
+		val saved = save()
+		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)!!.photoKey).isNull()
+
+		saved.attachPhoto("reviews/a.jpg", noon.plusMinutes(5))
+		reviews.saveAndFlush(saved)
+		val withPhoto = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		assertThat(withPhoto.photoKey).isEqualTo("reviews/a.jpg")
+		assertThat(withPhoto.updatedAt).isEqualTo(noon.plusMinutes(5))
+
+		withPhoto.detachPhoto(noon.plusMinutes(10))
+		reviews.saveAndFlush(withPhoto)
+		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)!!.photoKey).isNull()
+	}
+
+	@Test
+	@DisplayName("같은 사진 key는 두 한줄평에 붙을 수 없다(사진 없는 한줄평은 여럿이어도 된다)")
+	fun photoKeyUnique() {
+		save(user = me)
+		save(user = other)
+		val third = fx.user()
+		reviews.saveAndFlush(
+			PlaceReview(userId = third, placeId = placeId, content = "a", createdAt = noon, updatedAt = noon).also { it.attachPhoto("reviews/same.jpg", noon) },
+		)
+
+		val fourth = fx.user()
+		assertThrows<DataIntegrityViolationException> {
+			reviews.saveAndFlush(
+				PlaceReview(userId = fourth, placeId = placeId, content = "b", createdAt = noon, updatedAt = noon).also { it.attachPhoto("reviews/same.jpg", noon) },
+			)
+		}
+	}
+
+	@Test
+	@DisplayName("탈퇴 정리용: 그 사람 한줄평의 사진 key만 모은다")
+	fun photoKeysOfUser() {
+		val otherPlace = fx.place("CAFE", "카페")
+		save(user = me).also { it.attachPhoto("reviews/mine.jpg", noon); reviews.saveAndFlush(it) }
+		save(user = me, place = otherPlace)
+		save(user = other).also { it.attachPhoto("reviews/theirs.jpg", noon); reviews.saveAndFlush(it) }
+
+		assertThat(reviews.findPhotoKeysByUserId(me)).containsExactly("reviews/mine.jpg")
+	}
+
+	@Test
 	@DisplayName("사용자의 한줄평을 모두 지운다(탈퇴용). 다른 사람 것은 남는다")
 	fun deleteByUser() {
 		val otherPlace = fx.place("CAFE", "카페")

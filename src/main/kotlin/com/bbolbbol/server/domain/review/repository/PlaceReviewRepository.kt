@@ -19,6 +19,10 @@ interface PlaceReviewRepository : JpaRepository<PlaceReview, Long> {
 
 	fun countByPlaceId(placeId: Long): Long
 
+	/** 탈퇴 정리용: 그 사람 한줄평에 붙은 사진 key(파일을 지우려고). */
+	@Query("select r.photoKey from PlaceReview r where r.userId = :userId and r.photoKey is not null")
+	fun findPhotoKeysByUserId(@Param("userId") userId: Long): List<String>
+
 	/** 탈퇴 정리: 그 사람의 한줄평을 모두 지운다. 반환값은 지운 행 수. */
 	@Transactional
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
