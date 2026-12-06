@@ -64,6 +64,40 @@ data class CompletionLogPage(
 	val hasNext: Boolean,
 )
 
+/** 인증 카드의 장소. 위치 노출을 줄이려고 좌표와 상세 주소는 넣지 않고 구 이름(district)만 준다(못 읽으면 null). */
+data class CompletionCardPlace(
+	val placeId: Long,
+	val name: String,
+	val category: String,
+	val categoryName: String,
+	val district: String?,
+)
+
+/**
+ * 인증 카드(공유용) 한 장. 몇 번째인지를 나타내는 숫자는 모두 이 인증 시점까지 센 값이라 나중에 다시 열어도 같다.
+ * photoUrl은 사진이 없으면 null(앱이 기본 이미지를 그린다), earnedPoint는 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스)다.
+ * visitNumber는 이 장소를 내가 몇 번째로 인증했는지, myCompletionNumber는 나의 몇 번째 인증인지, myPlaceNumber는 서로 다른 장소 수,
+ * categoryVisitNumber는 같은 카테고리에서 몇 번째 인증인지, streakDays는 인증한 날까지 이어진 연속 참여 일수,
+ * placeVisitorNumber는 내 첫 방문까지 이 장소를 인증한 서로 다른 사람 수(나 포함)다.
+ */
+data class CompletionCard(
+	val completionId: Long,
+	val photoUrl: String?,
+	val place: CompletionCardPlace,
+	val visitedAt: LocalDateTime,
+	@get:JsonProperty("isFirstVisit")
+	@param:JsonProperty("isFirstVisit")
+	val isFirstVisit: Boolean,
+	val visitNumber: Int,
+	val earnedPoint: Int,
+	val nickname: String,
+	val myCompletionNumber: Int,
+	val myPlaceNumber: Int,
+	val categoryVisitNumber: Int,
+	val streakDays: Int,
+	val placeVisitorNumber: Int,
+)
+
 /** 201 응답 data(사진 업로드). bonusPoint는 이번에 받은 보너스(재방문이면 0). */
 data class PhotoUploadResponse(
 	val completionId: Long,

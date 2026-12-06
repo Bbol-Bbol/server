@@ -138,6 +138,44 @@ interface CompletionRepository : JpaRepository<Completion, Long> {
 		@Param("minUsers") minUsers: Long,
 	): List<PlaceGroupUsersRow>
 
+	// ---- 인증 카드: 모두 (completedAt, id) 순서로 기준 인증까지(포함)만 센다. 같은 시각이면 id가 작은 쪽이 앞이다.
+
+	@Query(
+		"""
+		select count(c) from Completion c
+		where c.userId = :userId and (:allPlaces = true or c.placeId in :placeIds)
+		  and (c.completedAt < :at or (c.completedAt = :at and c.id <= :id))
+		""",
+	)
+	fun countMineUpTo(
+		@Param("userId") userId: Long,
+		@Param("allPlaces") allPlaces: Boolean,
+		@Param("placeIds") placeIds: Collection<Long>,
+		@Param("at") at: LocalDateTime,
+		@Param("id") id: Long,
+	): Long
+
+	@Query(
+		"""
+		select count(distinct c.placeId) from Completion c
+		where c.userId = :userId and (c.completedAt < :at or (c.completedAt = :at and c.id <= :id))
+		""",
+	)
+	fun countMyPlacesUpTo(@Param("userId") userId: Long, @Param("at") at: LocalDateTime, @Param("id") id: Long): Long
+
+	@Query(
+		"""
+		select count(distinct c.userId) from Completion c
+		where c.placeId = :placeId and (c.completedAt < :at or (c.completedAt = :at and c.id <= :id))
+		""",
+	)
+	fun countPlaceVisitorsUpTo(@Param("placeId") placeId: Long, @Param("at") at: LocalDateTime, @Param("id") id: Long): Long
+
+	fun findFirstByUserIdAndPlaceIdOrderByCompletedAtAscIdAsc(userId: Long, placeId: Long): Completion?
+
+	@Query("select distinct c.completionDate from Completion c where c.userId = :userId and c.completionDate <= :date")
+	fun findMyDaysUpTo(@Param("userId") userId: Long, @Param("date") date: LocalDate): List<LocalDate>
+
 	@Query("select distinct c.userId as userId, c.completionDate as day from Completion c order by c.userId, c.completionDate")
 	fun participationDays(): List<ParticipationDay>
 
