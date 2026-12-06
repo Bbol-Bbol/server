@@ -15,11 +15,11 @@ class ReviewTagTest {
 		assertThat(ReviewTagGroup.entries.map { it.name })
 			.containsExactly("MOOD", "COMPANION", "ACTIVITY", "FACILITY", "SERVICE", "TIP")
 		assertThat(ReviewTagGroup.MOOD.label).isEqualTo("분위기")
-		assertThat(ReviewTagGroup.COMPANION.label).isEqualTo("함께 가기 좋은 사람")
+		assertThat(ReviewTagGroup.COMPANION.label).isEqualTo("누구랑 가요")
 	}
 
 	@Test
-	@DisplayName("분류별 키워드 개수: 분위기 8, 함께 7, 즐길거리 7, 시설 7, 서비스 3, 방문 팁 6 (모두 38개)")
+	@DisplayName("분류별 키워드 개수: 분위기 8, 누구랑 7, 즐길거리 7, 시설 7, 서비스 3, 방문 팁 6 (모두 38개)")
 	fun countsByGroup() {
 		val byGroup = ReviewTag.entries.groupBy { it.group }.mapValues { it.value.size }
 
@@ -37,11 +37,12 @@ class ReviewTagTest {
 	}
 
 	@Test
-	@DisplayName("코드는 DB 칸(30자)에 들어가고, 문구는 비어 있지 않고 서로 다르다")
+	@DisplayName("코드는 DB 칸(30자)에 들어가고, 문구는 공백 빼고 5글자 이내이며 서로 다르다")
 	fun codesAndLabels() {
 		assertThat(ReviewTag.entries).allSatisfy {
 			assertThat(it.name.length).isLessThanOrEqualTo(30)
 			assertThat(it.label).isNotBlank()
+			assertThat(it.label.replace(" ", "").length).`as`(it.name).isLessThanOrEqualTo(5)
 		}
 		assertThat(ReviewTag.entries.map { it.label }).doesNotHaveDuplicates()
 	}
@@ -51,9 +52,10 @@ class ReviewTagTest {
 	fun labels() {
 		assertThat(ReviewTag.COZY.label).isEqualTo("아늑해요")
 		assertThat(ReviewTag.COZY.group).isEqualTo(ReviewTagGroup.MOOD)
-		assertThat(ReviewTag.FAMILY.label).isEqualTo("가족과 가기 좋아요")
-		assertThat(ReviewTag.ACCESSIBLE.label).isEqualTo("휠체어·유모차로 다니기 편해요")
-		assertThat(ReviewTag.VALUE.label).isEqualTo("가격이 착해요")
+		assertThat(ReviewTag.FAMILY.label).isEqualTo("가족")
+		assertThat(ReviewTag.ACCESSIBLE.label).isEqualTo("배리어프리")
+		assertThat(ReviewTag.VALUE.label).isEqualTo("착한 가격")
+		assertThat(ReviewTag.UNIQUE.label).isEqualTo("색달라요")
 		assertThat(ReviewTag.LONG_STAY.group).isEqualTo(ReviewTagGroup.TIP)
 	}
 
