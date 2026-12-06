@@ -1,8 +1,8 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
-  "case": "error-REVIEW4001",
+  "endpoint": "PATCH /reviews/{reviewId}",
+  "case": "error-COMMON400",
   "httpStatus": 400,
-  "code": "REVIEW4001",
+  "code": "COMMON400",
   "shape": {
     "$": "object",
     "$.code": "string",

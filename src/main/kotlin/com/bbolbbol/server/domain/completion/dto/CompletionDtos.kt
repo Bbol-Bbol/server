@@ -1,5 +1,6 @@
 package com.bbolbbol.server.domain.completion.dto
 
+import com.bbolbbol.server.domain.completion.entity.Completion
 import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.validation.constraints.DecimalMax
 import jakarta.validation.constraints.DecimalMin
@@ -105,3 +106,10 @@ data class PhotoUploadResponse(
 	val bonusPoint: Int,
 	val totalPoint: Long,
 )
+
+/** 다른 도메인(한줄평)에 넘기는 방문 기록 요약. visitedAt은 도착 인증 시각(한국 시간)이다. */
+data class CompletionVisit(val completionId: Long, val userId: Long, val placeId: Long, val visitedAt: LocalDateTime) {
+	companion object {
+		fun of(c: Completion) = CompletionVisit(c.id!!, c.userId, c.placeId, c.completedAt)
+	}
+}

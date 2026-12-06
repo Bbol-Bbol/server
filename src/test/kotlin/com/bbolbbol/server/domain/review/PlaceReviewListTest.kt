@@ -23,7 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import java.time.LocalDateTime
 
-/** 장소별 한줄평 목록(H2): 최신순 커서, 쓴 사람 프로필, 키워드 개수, 내 한줄평과 쓸 수 있는지. */
+/** 장소별 한줄평 목록(H2): 최신순 커서, 쓴 사람 프로필, 키워드 개수, 쓸 수 있는지(한줄평이 없는 내 방문이 있는지). */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(MutableClockConfig::class)
@@ -53,9 +53,9 @@ class PlaceReviewListTest {
 	/** 인증한 사용자를 만들고 한줄평을 쓴다(쓸 때마다 1분씩 뒤). 반환값은 사용자 id. */
 	private fun reviewer(nickname: String, content: String?, tags: List<String> = emptyList(), place: Long = placeId): Long {
 		val id = fx.user(nickname)
-		fx.completion(id, place, LocalDateTime.of(2026, 11, 1, 10, 0))
+		val visit = fx.completion(id, place, LocalDateTime.of(2026, 11, 1, 10, 0))
 		clock.setKst(start.plusMinutes(minutes++))
-		service.write(id, place, content, tags)
+		service.write(id, visit, content, tags)
 		return id
 	}
 
@@ -132,25 +132,27 @@ class PlaceReviewListTest {
 	}
 
 	@Test
-	@DisplayName("내 한줄평(myReview)과 쓸 수 있는지(canWrite): 인증하고 아직 안 썼을 때만 쓸 수 있다")
-	fun myReviewAndCanWrite() {
+	@DisplayName("쓸 수 있는지(canWrite): 한줄평을 안 쓴 내 방문이 있을 때만 true다. 다시 방문하면 또 쓸 수 있다")
+	fun canWrite() {
 		val writer = reviewer("쓴사람", "좋아요", listOf("COZY"))
 		val visitor = fx.user()
 		fx.completion(visitor, placeId, LocalDateTime.of(2026, 11, 2, 10, 0))
 		val stranger = fx.user()
 
-		val forWriter = service.list(writer, placeId, null, null)
-		assertThat(forWriter.canWrite).isFalse()
-		assertThat(forWriter.myReview!!.content).isEqualTo("좋아요")
-		assertThat(forWriter.myReview!!.tags.map { it.code }).containsExactly("COZY")
+		assertThat(service.list(writer, placeId, null, null).canWrite).isFalse()
+		assertThat(service.list(visitor, placeId, null, null).canWrite).isTrue()
+		assertThat(service.list(stranger, placeId, null, null).canWrite).isFalse()
 
-		val forVisitor = service.list(visitor, placeId, null, null)
-		assertThat(forVisitor.canWrite).isTrue()
-		assertThat(forVisitor.myReview).isNull()
+		val revisit = fx.completion(writer, placeId, LocalDateTime.of(2026, 11, 5, 10, 0))
+		assertThat(service.list(writer, placeId, null, null).canWrite).isTrue()
 
-		val forStranger = service.list(stranger, placeId, null, null)
-		assertThat(forStranger.canWrite).isFalse()
-		assertThat(forStranger.myReview).isNull()
+		clock.setKst(start.plusMinutes(minutes++))
+		service.write(writer, revisit, "또 왔어요", null)
+		val page = service.list(writer, placeId, null, null)
+		assertThat(page.canWrite).isFalse()
+		assertThat(page.items.map { it.content }).containsExactly("또 왔어요", "좋아요")
+		assertThat(page.items).allMatch { it.isMine }
+		assertThat(page.totalCount).isEqualTo(2)
 	}
 
 	@Test

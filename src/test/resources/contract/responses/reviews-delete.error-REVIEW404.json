@@ -1,8 +1,8 @@
 {
-  "endpoint": "DELETE /places/{placeId}/reviews/me",
-  "case": "success",
-  "httpStatus": 200,
-  "code": "COMMON200",
+  "endpoint": "DELETE /reviews/{reviewId}",
+  "case": "error-REVIEW404",
+  "httpStatus": 404,
+  "code": "REVIEW404",
   "shape": {
     "$": "object",
     "$.code": "string",

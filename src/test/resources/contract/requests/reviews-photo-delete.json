@@ -1,6 +1,6 @@
 {
   "method": "DELETE",
-  "path": "/places/{placeId}/reviews/me",
+  "path": "/reviews/{reviewId}/photo",
   "auth": true,
   "query": {},
   "requiredQuery": []

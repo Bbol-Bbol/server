@@ -55,20 +55,22 @@ data class PlaceReviewItem(
 	val photoUrl: String?,
 	val createdAt: LocalDateTime,
 	val updatedAt: LocalDateTime,
-	/** 보는 사람이 쓴 한줄평이면 true(앱이 수정, 삭제 버튼을 보인다). */
+	/** 보는 사람이 쓴 한줄평이면 true(앱이 수정, 삭제 버튼을 보이고 신고 버튼을 숨긴다). */
 	val isMine: Boolean,
+	/** 신고가 쌓여 다른 사람에게 숨겨졌으면 true. 숨긴 한줄평은 쓴 사람의 목록에만 나오므로 true는 isMine일 때만 온다. */
+	val hidden: Boolean,
 )
 
 /** 장소에서 이 키워드를 고른 한줄평 수. group은 큰 분류 코드(MOOD 등)다. */
 data class ReviewTagCountItem(val code: String, val name: String, val group: String, val count: Long)
 
 /**
- * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이다. 숨긴 한줄평은 items, totalCount, tagCounts에서 빠진다.
- * myReview는 보는 사람이 쓴 한줄평(없으면 null)이고, canWrite는 그 장소에 인증한 적이 있고 아직 안 썼을 때만 true다.
+ * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이고 숨긴 한줄평은 세지 않는다.
+ * 숨긴 한줄평은 쓴 사람의 items에만 hidden = true로 나온다. 내 한줄평도 items에 있다(isMine).
+ * canWrite는 한줄평을 안 쓴 내 방문이 이 장소에 하나라도 있으면 true다(방문 하나에 한줄평 하나).
  */
 data class PlaceReviewPage(
 	val canWrite: Boolean,
-	val myReview: MyPlaceReview?,
 	val totalCount: Long,
 	val tagCounts: List<ReviewTagCountItem>,
 	val items: List<PlaceReviewItem>,

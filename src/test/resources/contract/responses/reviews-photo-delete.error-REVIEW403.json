@@ -1,8 +1,8 @@
 {
-  "endpoint": "PATCH /places/{placeId}/reviews/me",
-  "case": "error-REVIEW404",
-  "httpStatus": 404,
-  "code": "REVIEW404",
+  "endpoint": "DELETE /reviews/{reviewId}/photo",
+  "case": "error-REVIEW403",
+  "httpStatus": 403,
+  "code": "REVIEW403",
   "shape": {
     "$": "object",
     "$.code": "string",

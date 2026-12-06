@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
+  "endpoint": "POST /completions/{completionId}/review",
   "case": "error-COMMON400",
   "httpStatus": 400,
   "code": "COMMON400",

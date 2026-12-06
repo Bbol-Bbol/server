@@ -54,6 +54,9 @@ interface CompletionRepository : JpaRepository<Completion, Long> {
 
 	fun existsByUserIdAndPlaceId(userId: Long, placeId: Long): Boolean
 
+	/** 한 사람이 한 장소에 남긴 방문 기록(최신순). 같은 장소는 하루 한 번이라 방문 수만큼이다. */
+	fun findByUserIdAndPlaceIdOrderByCompletedAtDescIdDesc(userId: Long, placeId: Long): List<Completion>
+
 	/** (user, place, 날짜)는 DB 유니크라 많아야 한 건이다. */
 	fun findByUserIdAndPlaceIdAndCompletionDate(userId: Long, placeId: Long, completionDate: LocalDate): Completion?
 

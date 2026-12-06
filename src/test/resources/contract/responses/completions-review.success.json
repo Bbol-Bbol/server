@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
+  "endpoint": "POST /completions/{completionId}/review",
   "case": "success",
   "httpStatus": 201,
   "code": "COMMON201",

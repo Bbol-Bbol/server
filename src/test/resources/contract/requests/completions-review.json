@@ -1,6 +1,6 @@
 {
   "method": "POST",
-  "path": "/places/{placeId}/reviews",
+  "path": "/completions/{completionId}/review",
   "auth": true,
   "query": {},
   "requiredQuery": [],
