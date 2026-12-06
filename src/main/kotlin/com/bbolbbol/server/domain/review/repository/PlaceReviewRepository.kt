@@ -46,16 +46,26 @@ interface PlaceReviewRepository : JpaRepository<PlaceReview, Long> {
 	)
 	fun countTagsByPlaceId(@Param("placeId") placeId: Long): List<ReviewTagCount>
 
-	/** 탈퇴 정리용: 그 사람 한줄평에 붙은 사진 key(파일을 지우려고). */
-	@Query("select r.photoKey from PlaceReview r where r.userId = :userId and r.photoKey is not null")
-	fun findPhotoKeysByUserId(@Param("userId") userId: Long): List<String>
+	/** 탈퇴 정리용: 그 사람 한줄평의 id와 사진 key(사진이 없으면 null). 파일을 먼저 지우고 지운 것만 행을 지우려고 쓴다. */
+	@Query("select new com.bbolbbol.server.domain.review.repository.ReviewPhotoRef(r.id, r.photoKey) from PlaceReview r where r.userId = :userId")
+	fun findRefsByUserId(@Param("userId") userId: Long): List<ReviewPhotoRef>
 
-	/** 탈퇴 정리: 그 사람의 한줄평을 모두 지운다(키워드 행은 DB의 ON DELETE CASCADE로 같이 지워진다). 반환값은 지운 한줄평 수. */
+	/** 탈퇴 재정리용: userIds 중 한줄평이 남은 사용자. */
+	@Query("select distinct r.userId from PlaceReview r where r.userId in :userIds")
+	fun findUserIdsWithReviews(@Param("userIds") userIds: Collection<Long>): List<Long>
+
+	/**
+	 * 탈퇴 정리: 고른 한줄평을 지운다. 키워드와 그 한줄평이 받은 신고는 DB의 ON DELETE CASCADE로 같이 지워진다. 반환값은 지운 한줄평 수.
+	 * 사진 파일은 호출하는 쪽이 먼저 지운다.
+	 */
 	@Transactional
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
-	@Query("delete from PlaceReview r where r.userId = :userId")
-	fun deleteAllByUserId(@Param("userId") userId: Long): Int
+	@Query("delete from PlaceReview r where r.id in :ids")
+	fun deleteAllByIdIn(@Param("ids") ids: Collection<Long>): Int
 }
 
 /** 장소별 키워드 개수 한 줄. */
 data class ReviewTagCount(val tag: ReviewTag, val count: Long)
+
+/** 탈퇴 정리용 한 줄: 한줄평 id와 사진 key(없으면 null). */
+data class ReviewPhotoRef(val id: Long, val photoKey: String?)

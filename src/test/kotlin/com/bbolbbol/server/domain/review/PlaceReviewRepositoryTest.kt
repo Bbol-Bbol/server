@@ -176,25 +176,28 @@ class PlaceReviewRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("탈퇴 정리용: 그 사람 한줄평의 사진 key만 모은다")
-	fun photoKeysOfUser() {
+	@DisplayName("탈퇴 정리용: 그 사람 한줄평의 id와 사진 key(없으면 null)를 모으고, 한줄평이 남은 사용자를 고른다")
+	fun refsOfUser() {
 		val otherPlace = fx.place("CAFE", "카페")
-		save(user = me).also { it.attachPhoto("reviews/mine.jpg", noon); reviews.saveAndFlush(it) }
-		save(user = me, place = otherPlace)
+		val withPhoto = save(user = me).also { it.attachPhoto("reviews/mine.jpg", noon); reviews.saveAndFlush(it) }
+		val noPhoto = save(user = me, place = otherPlace)
 		save(user = other).also { it.attachPhoto("reviews/theirs.jpg", noon); reviews.saveAndFlush(it) }
+		val nobody = fx.user()
 
-		assertThat(reviews.findPhotoKeysByUserId(me)).containsExactly("reviews/mine.jpg")
+		assertThat(reviews.findRefsByUserId(me).map { it.id to it.photoKey as String? })
+			.containsExactlyInAnyOrder(withPhoto.id!! to "reviews/mine.jpg", noPhoto.id!! to null)
+		assertThat(reviews.findUserIdsWithReviews(listOf(me, nobody))).containsExactly(me)
 	}
 
 	@Test
-	@DisplayName("사용자의 한줄평을 모두 지운다(탈퇴용). 다른 사람 것은 남는다")
-	fun deleteByUser() {
+	@DisplayName("고른 한줄평만 한 번에 지운다(탈퇴용). 다른 것은 남는다")
+	fun deleteByIds() {
 		val otherPlace = fx.place("CAFE", "카페")
-		save(user = me)
-		save(user = me, place = otherPlace)
+		val a = save(user = me)
+		val b = save(user = me, place = otherPlace)
 		save(user = other)
 
-		assertThat(reviews.deleteAllByUserId(me)).isEqualTo(2)
+		assertThat(reviews.deleteAllByIdIn(listOf(a.id!!, b.id!!))).isEqualTo(2)
 
 		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)).isNull()
 		assertThat(reviews.findByUserIdAndPlaceId(other, placeId)).isNotNull()
@@ -268,7 +271,8 @@ class PlaceReviewRepositoryTest {
 		reviews.flush()
 		assertThat(tagRows()).isEqualTo(3)
 
-		assertThat(reviews.deleteAllByUserId(me)).isEqualTo(1)
+		val remaining = reviews.findByUserIdAndPlaceId(me, otherPlace)!!
+		assertThat(reviews.deleteAllByIdIn(listOf(remaining.id!!))).isEqualTo(1)
 		assertThat(tagRows()).isEqualTo(1)
 	}
 
