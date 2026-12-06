@@ -548,6 +548,11 @@ class ContractGoldenTest {
 			golden(uqCreate, "error-PLACE404", 404, "PLACE404", send(uqCreate, token, placeBody(missing)))
 			val abroad = editBody(base, set = mapOf("kakaoPlaceId" to "FAKE-1004", "placeName" to "해운대 해수욕장", "lat" to 35.1587, "lng" to 129.1604))
 			golden(uqCreate, "error-USERQUEST4003", 400, "USERQUEST4003", send(uqCreate, token, abroad))
+			// 대형 프랜차이즈 카페(가짜 카카오의 스타벅스 중앙대점): 후보에서 빠지지만 id를 직접 보내면 USERQUEST4009다
+			val franchise = editBody(
+				base, set = mapOf("kakaoPlaceId" to "1746397370", "placeName" to "스타벅스 중앙대점", "lat" to 37.5069760639586, "lng" to 126.958134851629),
+			)
+			golden(uqCreate, "error-USERQUEST4009", 400, "USERQUEST4009", send(uqCreate, token, franchise))
 			golden(uqCreate, "error-KAKAO502", 502, "KAKAO502", send(uqCreate, token, setBody(base, "placeName", "DEV-KAKAO-DOWN")))
 			// 성공 표본: 카카오 새 장소(카테고리 있음), 뽈뽈 장소(만든 사람 정보 끔, 설명 빈 문자열), 카카오 새 장소(카테고리 없음)
 			val first = send(uqCreate, token)
