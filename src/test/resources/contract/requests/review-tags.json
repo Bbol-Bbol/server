@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/review-tags",
+  "auth": true,
+  "query": {},
+  "requiredQuery": []
+}

@@ -3,6 +3,7 @@ package com.bbolbbol.server.domain.auth
 import com.bbolbbol.server.domain.auth.service.WithdrawalCleanupScheduler
 import com.bbolbbol.server.domain.completion.service.CompletionDataCleanupService
 import com.bbolbbol.server.domain.quest.service.QuestService
+import com.bbolbbol.server.domain.review.service.ReviewWithdrawalService
 import com.bbolbbol.server.domain.user.service.UserProfileService
 import com.bbolbbol.server.domain.userquest.service.UserQuestWithdrawalService
 import org.assertj.core.api.Assertions.assertThatCode
@@ -15,7 +16,7 @@ import org.mockito.Mockito.`when`
 /**
  * 탈퇴 후 정리 재시도 스케줄러.
  * 리스너가 놓친 정리를 주기적으로 다시 돌리는 유일한 경로라서
- * "네 도메인을 모두 부른다"와 "하나가 실패해도 나머지는 계속한다"를 확인한다.
+ * "다섯 도메인을 모두 부른다"와 "하나가 실패해도 나머지는 계속한다"를 확인한다.
  */
 class WithdrawalCleanupSchedulerTest {
 
@@ -23,11 +24,12 @@ class WithdrawalCleanupSchedulerTest {
 	private val profile = mock(UserProfileService::class.java)
 	private val quest = mock(QuestService::class.java)
 	private val userQuest = mock(UserQuestWithdrawalService::class.java)
+	private val review = mock(ReviewWithdrawalService::class.java)
 
-	private val scheduler = WithdrawalCleanupScheduler(completion, profile, quest, userQuest)
+	private val scheduler = WithdrawalCleanupScheduler(completion, profile, quest, userQuest, review)
 
 	@Test
-	@DisplayName("한 번 실행하면 네 도메인의 재정리를 모두 부른다")
+	@DisplayName("한 번 실행하면 다섯 도메인의 재정리를 모두 부른다")
 	fun runsAllCleanups() {
 		scheduler.run()
 
@@ -35,6 +37,7 @@ class WithdrawalCleanupSchedulerTest {
 		verify(profile).cleanupWithdrawnUsers()
 		verify(quest).cleanupWithdrawnUsers()
 		verify(userQuest).cleanupWithdrawnUsers()
+		verify(review).cleanupWithdrawnUsers()
 	}
 
 	@Test
@@ -48,5 +51,6 @@ class WithdrawalCleanupSchedulerTest {
 		verify(profile).cleanupWithdrawnUsers()
 		verify(quest).cleanupWithdrawnUsers()
 		verify(userQuest).cleanupWithdrawnUsers()
+		verify(review).cleanupWithdrawnUsers()
 	}
 }

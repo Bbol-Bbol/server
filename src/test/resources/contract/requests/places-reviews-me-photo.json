@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/places/{placeId}/reviews/me/photo",
+  "auth": true,
+  "query": {},
+  "requiredQuery": [],
+  "multipart": {
+    "part": "photo",
+    "contentTypes": ["image/jpeg", "image/png"],
+    "maxBytes": 10485760
+  }
+}

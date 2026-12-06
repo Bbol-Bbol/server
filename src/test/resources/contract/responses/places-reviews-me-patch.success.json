@@ -1,0 +1,23 @@
+{
+  "endpoint": "PATCH /places/{placeId}/reviews/me",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.content": "string",
+    "$.data.createdAt": "datetime",
+    "$.data.hidden": "boolean",
+    "$.data.photoUrl": "string|null",
+    "$.data.reviewId": "integer",
+    "$.data.tags": "array",
+    "$.data.tags[]": "object",
+    "$.data.tags[].code": "string",
+    "$.data.tags[].name": "string",
+    "$.data.updatedAt": "datetime",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

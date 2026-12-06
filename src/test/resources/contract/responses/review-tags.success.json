@@ -1,0 +1,23 @@
+{
+  "endpoint": "GET /review-tags",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.groups": "array",
+    "$.data.groups[]": "object",
+    "$.data.groups[].group": "string",
+    "$.data.groups[].groupName": "string",
+    "$.data.groups[].tags": "array",
+    "$.data.groups[].tags[]": "object",
+    "$.data.groups[].tags[].code": "string",
+    "$.data.groups[].tags[].name": "string",
+    "$.data.maxContentLength": "integer",
+    "$.data.maxTags": "integer",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

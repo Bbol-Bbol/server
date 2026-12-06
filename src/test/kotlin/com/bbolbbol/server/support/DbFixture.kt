@@ -139,12 +139,15 @@ class DbFixture(
 	fun cleanUp() {
 		for (id in users) {
 			UserQuestTestCleanup.deleteInvolving(jdbc, id)
+			jdbc.update("DELETE FROM place_review_reports WHERE reporter_id = ?", id)
+			jdbc.update("DELETE FROM place_reviews WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM quest_acceptances WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM point_histories WHERE user_id = ?", id)
 			jdbc.update("DELETE FROM completions WHERE user_id = ?", id)
 		}
 		// 이 도우미가 만들지 않은 사용자(API로 가입한 사용자)가 이 도우미의 장소를 수락했거나 퀘스트로 골랐을 수도 있다
 		for (id in placeIds) UserQuestTestCleanup.deleteForPlace(jdbc, id)
+		for (id in placeIds) jdbc.update("DELETE FROM place_reviews WHERE place_id = ?", id)
 		for (id in placeIds) jdbc.update("DELETE FROM quest_acceptances WHERE place_id = ?", id)
 		for (id in placeIds) jdbc.update("DELETE FROM places WHERE id = ?", id)
 		for (id in users) jdbc.update("DELETE FROM users WHERE id = ?", id)

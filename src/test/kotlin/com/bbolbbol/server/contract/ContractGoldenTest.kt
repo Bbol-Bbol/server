@@ -106,6 +106,9 @@ class ContractGoldenTest {
 		val ids = "SELECT id FROM users WHERE email LIKE 'contract-%' OR nickname LIKE '계약%' OR nickname LIKE '새이름%'"
 		UserQuestTestCleanup.deleteInvolving(jdbc, ids)
 		for (id in createdPlaces) UserQuestTestCleanup.deleteForPlace(jdbc, id)
+		jdbc.update("DELETE FROM place_review_reports WHERE reporter_id IN ($ids)")
+		jdbc.update("DELETE FROM place_reviews WHERE user_id IN ($ids)")
+		for (id in createdPlaces) jdbc.update("DELETE FROM place_reviews WHERE place_id = ?", id)
 		jdbc.update("DELETE FROM quest_acceptances WHERE user_id IN ($ids)")
 		jdbc.update("DELETE FROM point_histories WHERE user_id IN ($ids)")
 		jdbc.update("DELETE FROM completions WHERE user_id IN ($ids)")
@@ -262,6 +265,14 @@ class ContractGoldenTest {
 		val uqCode = ContractSupport.request("user-quests-code")
 		val uqPatch = ContractSupport.request("user-quests-patch")
 		val uqDelete = ContractSupport.request("user-quests-delete")
+		val reviewTags = ContractSupport.request("review-tags")
+		val rvList = ContractSupport.request("places-reviews")
+		val rvCreate = ContractSupport.request("places-reviews-create")
+		val rvPatch = ContractSupport.request("places-reviews-me-patch")
+		val rvDelete = ContractSupport.request("places-reviews-me-delete")
+		val rvPhoto = ContractSupport.request("places-reviews-me-photo")
+		val rvPhotoDelete = ContractSupport.request("places-reviews-me-photo-delete")
+		val rvReport = ContractSupport.request("reviews-reports")
 		val uqJoin = ContractSupport.request("user-quests-members-join")
 		val uqLeave = ContractSupport.request("user-quests-members-me-delete")
 		val uqKick = ContractSupport.request("user-quests-members-kick")
@@ -724,9 +735,115 @@ class ContractGoldenTest {
 			golden(uqDetail, "error-USERQUEST404", 404, "USERQUEST404", send(uqDetail, token, vars = uq(missing)), send(uqDetail, token, vars = uq(q3))) // 삭제한 퀘스트도 404
 		}
 
+		// ---- 장소 한줄평. 이 시점(11/11): token의 사용자는 계약궁과 계약카페를 인증했고 계약휴게소는 인증한 적이 없다.
+		// 계약타인(otherToken)은 계약휴게소를 인증했고, 아래에서 계약궁도 인증해 한줄평을 쓴다(계약궁 한줄평 2개: 다음 쪽 표본).
+		var myReviewId = 0L
+
+		step("review-tags") {
+			golden(reviewTags, "success", 200, "COMMON200", send(reviewTags, token))
+		}
+
+		step("places-reviews-create") {
+			val heritage = mapOf("placeId" to heritageId)
+			val body = rvCreate.bodyJson()!!
+			golden(
+				rvCreate, "error-COMMON400", 400, "COMMON400",
+				send(rvCreate, token, "{}", vars = heritage),
+				send(rvCreate, token, editBody(body, set = mapOf("tags" to listOf("COZY", "QUIET", "SOLO", "FAMILY"))), vars = heritage),
+				send(rvCreate, token, editBody(body, set = mapOf("tags" to listOf("NOPE"))), vars = heritage),
+			)
+			golden(rvCreate, "error-REVIEW4001", 400, "REVIEW4001", send(rvCreate, token, editBody(body, set = mapOf("content" to "${UserQuestTestBase.PROFANITY} 여기")), vars = heritage))
+			golden(rvCreate, "error-PLACE404", 404, "PLACE404", send(rvCreate, token, vars = mapOf("placeId" to 999_999_999L)))
+			golden(rvCreate, "error-REVIEW4031", 403, "REVIEW4031", send(rvCreate, token, vars = mapOf("placeId" to dormantId)))
+			val mine = send(rvCreate, token, vars = heritage)
+			val tagsOnly = send(rvCreate, token, editBody(body, remove = listOf("content")), vars = mapOf("placeId" to cafeId))
+			val otherVisit = send(complete, otherToken, vars = heritage)
+			check(otherVisit.status == 201) { "다른 사용자 계약궁 인증 준비 실패: ${otherVisit.status} ${otherVisit.body}" }
+			val contentOnly = send(rvCreate, otherToken, editBody(body, remove = listOf("tags")), vars = heritage)
+			golden(rvCreate, "success", 201, "COMMON201", mine, tagsOnly, contentOnly)
+			golden(rvCreate, "error-REVIEW409", 409, "REVIEW409", send(rvCreate, token, vars = heritage))
+			myReviewId = mine.data("reviewId").asLong()
+		}
+
+		step("places-reviews-me-photo") {
+			fun upload(placeId: Long, bytes: ByteArray? = ImageTestSupport.jpeg(), type: String = "image/jpeg", part: String = rvPhoto.multipart!!.get("part").asString()): Res {
+				val b = multipart(rvPhoto.path.replace("{placeId}", placeId.toString()))
+				if (bytes != null) b.file(MockMultipartFile(part, "review.jpg", type, bytes))
+				b.header("Authorization", "Bearer $token")
+				val r = mvc.perform(b).andReturn().response
+				return Res(r.status, r.getContentAsString(Charsets.UTF_8))
+			}
+			golden(rvPhoto, "error-REVIEW404", 404, "REVIEW404", upload(dormantId))
+			golden(
+				rvPhoto, "error-FILE4001", 400, "FILE4001",
+				upload(heritageId, bytes = null), upload(heritageId, part = "file"),
+				upload(heritageId, "plain text".toByteArray()), upload(heritageId, type = "image/gif"),
+			)
+			golden(rvPhoto, "error-FILE413", 413, "FILE413", upload(heritageId, ByteArray(10 * 1024 * 1024 + 1)))
+			// 처음 올리기와 바꾸기(PNG)
+			golden(rvPhoto, "success", 201, "COMMON201", upload(heritageId), upload(heritageId, ImageTestSupport.png(), "image/png"))
+		}
+
+		step("places-reviews") {
+			val heritage = mapOf("placeId" to heritageId)
+			val firstPage = send(rvList, token, query = mapOf("size" to "1"), vars = heritage)
+			val nextPage = send(rvList, token, query = mapOf("size" to "1", "cursor" to firstPage.data("nextCursor").asString()), vars = heritage)
+			// 쓴 사람(myReview 있음, 사진 있음)과 안 쓴 사람(myReview null), 키워드만 쓴 한줄평(content null, 사진 없음)이 하나뿐인 장소(다음 쪽 없음).
+			// 계약타인은 프로필 사진이 있고(profileImageUrl 값 표본) token의 사용자는 앞 단계에서 지웠다
+			check(jdbc.update("UPDATE users SET profile_image_key = 'profiles/contract-review.jpg' WHERE id = ?", otherUserId) == 1)
+			golden(
+				rvList, "success", 200, "COMMON200",
+				send(rvList, token, vars = heritage), firstPage, nextPage,
+				send(rvList, otherToken, vars = mapOf("placeId" to cafeId)), send(rvList, token, vars = mapOf("placeId" to cafeId)),
+			)
+			golden(
+				rvList, "error-COMMON400", 400, "COMMON400",
+				send(rvList, token, query = mapOf("size" to "0"), vars = heritage), send(rvList, token, query = mapOf("cursor" to "0"), vars = heritage),
+			)
+			golden(rvList, "error-PLACE404", 404, "PLACE404", send(rvList, token, vars = mapOf("placeId" to 999_999_999L)))
+		}
+
+		step("places-reviews-me-patch") {
+			val heritage = mapOf("placeId" to heritageId)
+			val body = rvPatch.bodyJson()!!
+			// 사진 있는 한줄평(계약궁)과 사진 없는 한줄평(계약카페, 키워드를 비우고 글만)
+			golden(
+				rvPatch, "success", 200, "COMMON200",
+				send(rvPatch, token, vars = heritage), send(rvPatch, token, editBody(body, remove = listOf("tags")), vars = mapOf("placeId" to cafeId)),
+			)
+			golden(rvPatch, "error-COMMON400", 400, "COMMON400", send(rvPatch, token, "{}", vars = heritage))
+			golden(rvPatch, "error-REVIEW4001", 400, "REVIEW4001", send(rvPatch, token, editBody(body, set = mapOf("content" to UserQuestTestBase.PROFANITY)), vars = heritage))
+			golden(rvPatch, "error-REVIEW404", 404, "REVIEW404", send(rvPatch, token, vars = mapOf("placeId" to dormantId)))
+		}
+
+		step("places-reviews-me-photo-delete") {
+			val heritage = mapOf("placeId" to heritageId)
+			// 사진이 있을 때와 이미 없을 때 모두 성공이다
+			golden(rvPhotoDelete, "success", 200, "COMMON200", send(rvPhotoDelete, token, vars = heritage), send(rvPhotoDelete, token, vars = heritage))
+			golden(rvPhotoDelete, "error-REVIEW404", 404, "REVIEW404", send(rvPhotoDelete, token, vars = mapOf("placeId" to dormantId)))
+		}
+
+		step("reviews-reports") {
+			val mine = mapOf("reviewId" to myReviewId)
+			golden(rvReport, "success", 201, "COMMON201", send(rvReport, otherToken, vars = mine))
+			golden(rvReport, "error-REVIEW4091", 409, "REVIEW4091", send(rvReport, otherToken, vars = mine))
+			golden(rvReport, "error-REVIEW4002", 400, "REVIEW4002", send(rvReport, token, vars = mine))
+			golden(rvReport, "error-REVIEW4041", 404, "REVIEW4041", send(rvReport, otherToken, vars = mapOf("reviewId" to 999_999_999L)))
+			golden(
+				rvReport, "error-COMMON400", 400, "COMMON400",
+				send(rvReport, otherToken, "{}", vars = mine), send(rvReport, otherToken, """{"reason":"NOPE"}""", vars = mine),
+			)
+		}
+
+		step("places-reviews-me-delete") {
+			val heritage = mapOf("placeId" to heritageId)
+			golden(rvDelete, "success", 200, "COMMON200", send(rvDelete, token, vars = heritage))
+			golden(rvDelete, "error-REVIEW404", 404, "REVIEW404", send(rvDelete, token, vars = heritage))
+		}
+
 		step("AUTH401: 토큰 없이 인증 엔드포인트 호출") {
 			val samples = ContractSupport.requestIds().filter { it !in ContractSupport.authFlowIds }.map { ContractSupport.request(it) }.filter { it.auth }.map { spec ->
-				val r = send(spec, null, vars = mapOf("placeId" to heritageId, "completionId" to cafeCompletionId, "userQuestId" to 1L, "userId" to 1L, "shareCode" to "ABCDEF"))
+				val r = send(spec, null, vars = mapOf("placeId" to heritageId, "completionId" to cafeCompletionId, "userQuestId" to 1L, "userId" to 1L, "shareCode" to "ABCDEF", "reviewId" to 1L))
 				if (r.status != 401 || r.code != "AUTH401") {
 					throw AssertionError("[${spec.method} ${spec.path}] 토큰 없이 호출했는데 AUTH401이 아니다: HTTP ${r.status} ${r.body}")
 				}
@@ -766,7 +883,7 @@ class ContractGoldenTest {
 		val tests = mutableListOf<DynamicTest>()
 		val u = userService.createEmailUser("contract-required@example.com", "x", "계약필수")
 		val token = jwt.createAccessToken(u.id!!)
-		val vars = mapOf("placeId" to heritageId, "completionId" to cafeId, "userQuestId" to 1L, "userId" to 1L, "shareCode" to "ABCDEF")
+		val vars = mapOf("placeId" to heritageId, "completionId" to cafeId, "userQuestId" to 1L, "userId" to 1L, "shareCode" to "ABCDEF", "reviewId" to 1L)
 
 		fun expect400(spec: RequestSpec, what: String, r: Res, field: String) {
 			val fields = r.node.get("data")?.get("errors")?.let { e -> with(ContractSupport) { e.items() } }?.map { it.get("field").asString() } ?: emptyList()

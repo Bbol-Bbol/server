@@ -1,0 +1,13 @@
+{
+  "endpoint": "PATCH /places/{placeId}/reviews/me",
+  "case": "error-REVIEW404",
+  "httpStatus": 404,
+  "code": "REVIEW404",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}
