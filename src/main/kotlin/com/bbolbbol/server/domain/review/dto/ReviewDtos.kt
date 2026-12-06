@@ -13,19 +13,22 @@ data class ReviewTagItem(val code: String, val name: String) {
 	}
 }
 
-/** 내 한줄평(쓰기, 고치기 응답). content는 키워드만 고르면 null이다. */
+/** 내 한줄평(쓰기, 고치기, 사진 올리기 응답). content는 키워드만 고르면 null이고, photoUrl은 사진이 없으면 null이다. */
 data class MyPlaceReview(
 	val reviewId: Long,
 	val content: String?,
 	val tags: List<ReviewTagItem>,
+	val photoUrl: String?,
 	val createdAt: LocalDateTime,
 	val updatedAt: LocalDateTime,
 ) {
 	companion object {
-		fun of(review: PlaceReview) = MyPlaceReview(
+		/** photoUrl은 저장 key를 주소로 바꾼 값이다(주소 형식은 저장소가 정하므로 호출하는 쪽이 만들어 넘긴다). */
+		fun of(review: PlaceReview, photoUrl: String?) = MyPlaceReview(
 			reviewId = review.id!!,
 			content = review.content,
 			tags = ReviewTagItem.sorted(review.tags),
+			photoUrl = photoUrl,
 			createdAt = review.createdAt,
 			updatedAt = review.updatedAt,
 		)
@@ -40,6 +43,8 @@ data class PlaceReviewItem(
 	val profileImageUrl: String?,
 	val content: String?,
 	val tags: List<ReviewTagItem>,
+	/** 한줄평 사진 주소(`/files/reviews/....jpg`). 사진이 없으면 null이다. */
+	val photoUrl: String?,
 	val createdAt: LocalDateTime,
 	val updatedAt: LocalDateTime,
 	/** 보는 사람이 쓴 한줄평이면 true(앱이 수정, 삭제 버튼을 보인다). */
