@@ -53,10 +53,10 @@ test('서울 지역: 표 맨 끝에 있고 접두어, 동작구 제외, 고르�
   assert.equal(REGIONS.jongno.select, undefined);
 });
 
-test('selectDefaults: 서울은 프랜차이즈 카페를 카카오 분류 기준으로 모두 빼고, 다른 지역은 cap1·list 그대로', () => {
+test('selectDefaults: 모든 지역이 프랜차이즈 카페를 카카오 분류 기준으로 모두 뺀다(대형 프랜차이즈 카페 제외 결정)', () => {
   assert.deepEqual(selectDefaults('seoul'), { franchise: 'exclude', franchiseBasis: 'category' });
-  assert.deepEqual(selectDefaults('jongno'), { franchise: 'cap1', franchiseBasis: 'list' });
-  assert.deepEqual(selectDefaults('dongjak'), { franchise: 'cap1', franchiseBasis: 'list' });
+  assert.deepEqual(selectDefaults('jongno'), { franchise: 'exclude', franchiseBasis: 'category' });
+  assert.deepEqual(selectDefaults('dongjak'), { franchise: 'exclude', franchiseBasis: 'category' });
   assert.throws(() => selectDefaults('busan'), /알 수 없는 지역/);
 });
 

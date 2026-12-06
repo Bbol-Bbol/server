@@ -108,6 +108,21 @@ class LocalSeedTest {
 	}
 
 	@Test
+	@DisplayName("대형 프랜차이즈 카페는 퀘스트 장소가 아니다: 종로·동작구 시드에 남은 6곳은 비활성이고 활성 카페 중에는 없다")
+	fun franchiseCafesInactive() {
+		// 대형 프랜차이즈 카페 제외 결정. 행을 지우지 않고 비활성으로 둔다(V920~V940이 장소 이름으로 조인하고, 인증 기록은 남긴다)
+		val brands = listOf(
+			"스타벅스", "투썸", "이디야", "메가MGC커피", "메가커피", "컴포즈커피", "빽다방", "할리스", "폴바셋", "커피빈",
+			"파스쿠찌", "엔제리너스", "탐앤탐스", "더벤티", "매머드", "공차", "블루보틀",
+		)
+		val franchise = brands.joinToString(" OR ", "(", ")") { "REPLACE(p.name, ' ', '') LIKE '$it%'" }
+		val cafes = "places p JOIN place_categories c ON c.id = p.category_id WHERE c.code = 'CAFE' AND $franchise"
+		assertThat(count("SELECT COUNT(*) FROM $cafes AND p.active = TRUE")).isZero()
+		val jongnoOrDongjak = "p.id IN (SELECT id FROM places WHERE ${SeedPlaces.JONGNO} OR ${SeedPlaces.DONGJAK})"
+		assertThat(count("SELECT COUNT(*) FROM $cafes AND p.active = FALSE AND $jongnoOrDongjak")).isEqualTo(6)
+	}
+
+	@Test
 	@DisplayName("서울 장소(V903): 동작구를 뺀 서울 주소만 있고 종로·동작구 시드와 id·이름이 겹치지 않으며 추천과 포인트는 비어 있다")
 	fun seoulPlaces() {
 		val seoul = SeedPlaces.SEOUL

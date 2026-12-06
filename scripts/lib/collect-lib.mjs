@@ -8,7 +8,7 @@
  *  - prefix: 지번 주소나 도로명 주소가 이 글자로 시작하는 장소만 그 지역 장소로 본다
  *  - exclude(선택): 지번 주소나 도로명 주소 중 하나라도 이 글자로 시작하면 뺀다
  *  - select(선택): true면 고르기 모드(칸·질의마다 첫 쪽만 받고 --sql에서 칸별 상한으로 고른다)가 기본이다
- *  - franchise, franchiseBasis(선택): 고르기 --sql의 프랜차이즈 카페 방침과 기준 기본값(없으면 cap1, list). 옵션으로 바꿀 수 있다
+ *  - franchise, franchiseBasis(선택): 고르기 --sql의 프랜차이즈 카페 방침과 기준 기본값(없으면 DEFAULT_SELECT_OPTIONS: exclude, category). 옵션으로 바꿀 수 있다
  *  - bounds: 지역을 넉넉히 덮는 사각형(경도 x, 위도 y). 이웃 구도 걸리므로 실제 지역 여부는 주소로 다시 거른다
  */
 export const REGIONS = {
@@ -19,14 +19,12 @@ export const REGIONS = {
   // 서울 전체(12단계). OpenStreetMap 서울특별시 행정경계(relation 2297418, Nominatim 2026-12-03 조회) 범위
   // (경도 126.7644~127.1838, 위도 37.4285~37.7015)에 네 방향 400m 이상 여유를 뒀다.
   // 동작구는 실제 수집한 24곳(seed-local V902)이 이미 있어 뺀다. 종로구는 넣는다(V900과 겹치는 것은 --sql에서 뺀다).
-  // 프랜차이즈 카페는 모두 뺀다(12-03 사용자 승인). 카카오 분류 끝 마디에 브랜드가 붙는 것을 실제 수집에서 확인해 기준은 category다.
+  // 프랜차이즈 카페는 모든 지역 기본값(DEFAULT_SELECT_OPTIONS)대로 모두 뺀다.
   seoul: {
     label: '서울특별시',
     prefix: '서울 ',
     exclude: ['서울 동작구'],
     select: true,
-    franchise: 'exclude',
-    franchiseBasis: 'category',
     bounds: { minX: 126.759, minY: 37.424, maxX: 127.189, maxY: 37.706 },
   },
 };
@@ -34,8 +32,11 @@ export const REGIONS = {
 /** --region을 주지 않았을 때 쓰는 지역. */
 export const DEFAULT_REGION = 'jongno';
 
-/** 지역 표에 값이 없을 때 쓰는 고르기 --sql 기본값. */
-export const DEFAULT_SELECT_OPTIONS = Object.freeze({ franchise: 'cap1', franchiseBasis: 'list' });
+/**
+ * 지역 표에 값이 없을 때 쓰는 고르기 --sql 기본값. 대형 프랜차이즈 카페는 모든 지역에서 뺀다(서울 12-03 승인, 종로·동작까지 넓힘).
+ * 기준이 category인 것은 카카오 분류 끝 마디에 브랜드가 붙는 것을 실제 수집에서 확인했기 때문이다(목록에 없는 체인도 걸린다).
+ */
+export const DEFAULT_SELECT_OPTIONS = Object.freeze({ franchise: 'exclude', franchiseBasis: 'category' });
 
 /** 지역의 고르기 --sql 기본값(프랜차이즈 방침과 기준). 지역 표에 없으면 DEFAULT_SELECT_OPTIONS. */
 export function selectDefaults(regionName) {

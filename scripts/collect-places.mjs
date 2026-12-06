@@ -53,8 +53,8 @@ function usage() {
     '  --select         고르기 모드: 칸·질의마다 첫 쪽(15개)만 받고, --sql에서 1km 칸마다 분류별 상한으로 고른다',
     '  --no-select      고르기 모드를 끈다(셀을 쪼개 가며 끝까지 받는 기존 방식)',
     '  --sql            수집한 JSON을 검토용 SQL로 변환(네트워크 호출 없음). 고르기 모드면 고르기와 겹침 빼기도 한다',
-    '  --franchise      (고르기 --sql) 프랜차이즈 카페: keep 그대로, cap1 1km 칸마다 1곳(기본), exclude 모두 뺌(서울 기본)',
-    '  --franchise-basis (고르기 --sql) 프랜차이즈 기준: list 브랜드 목록만(기본), category 카카오 분류 끝 마디의 브랜드 후보 포함(서울 기본)',
+    '  --franchise      (고르기 --sql) 프랜차이즈 카페: keep 그대로, cap1 1km 칸마다 1곳, exclude 모두 뺌(기본)',
+    '  --franchise-basis (고르기 --sql) 프랜차이즈 기준: list 브랜드 목록만, category 카카오 분류 끝 마디의 브랜드 후보 포함(기본)',
     `  --caps           (고르기 --sql) 1km 칸 상한 덮어쓰기. 기본 ${capsText(DEFAULT_CAPS)}`,
     '  --report <json>  (고르기 --sql) 분포 보고 파일(기본 scripts/out/places-<지역>-report.json)',
     '  --fix-sample     종로 보정: V900 샘플 장소마다 카카오 키워드 검색 1회, 결과를 scripts/out/jongno-fix.json에 남긴다(V900은 고치지 않음)',
@@ -145,7 +145,7 @@ function parseArgs(argv) {
   }
   a.selectGiven = a.select !== null; // --sql은 이것이 없으면 입력 JSON이 고르기 모드로 수집됐는지로 정한다
   a.select ??= getRegion(a.region).select === true;
-  // 프랜차이즈 방침과 기준은 지역 기본값(서울: exclude, category)을 쓰고, 옵션을 주면 그것을 쓴다
+  // 프랜차이즈 방침과 기준은 지역 기본값(모든 지역: exclude, category)을 쓰고, 옵션을 주면 그것을 쓴다
   a.selectDefaults = selectDefaults(a.region);
   a.franchise ??= a.selectDefaults.franchise;
   a.franchiseBasis ??= a.selectDefaults.franchiseBasis;
