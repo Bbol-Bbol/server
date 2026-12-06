@@ -1,5 +1,6 @@
 package com.bbolbbol.server.global.error
 
+import com.bbolbbol.server.domain.review.exception.ReviewErrorCode
 import com.bbolbbol.server.domain.userquest.exception.UserQuestErrorCode
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -38,6 +39,19 @@ class ErrorCodeTest {
 			assertTrue(it.message.isNotBlank(), "메시지 없음: ${it.code}")
 			// 코드의 USERQUEST 다음 세 자리는 HTTP 상태 코드다(USERQUEST4001은 400, USERQUEST429는 429)
 			assertEquals(it.status.value(), it.code.removePrefix("USERQUEST").take(3).toInt(), "HTTP 상태와 번호가 다름: ${it.code}")
+		}
+	}
+
+	@Test
+	fun `한줄평 코드는 다른 코드와 겹치지 않고 번호 모양(도메인, HTTP 상태, 일련번호)을 지킨다`() {
+		val review = ReviewErrorCode.entries
+		val others = (all + UserQuestErrorCode.entries).map { it.code }.toSet()
+		assertTrue(review.none { it.code in others }, "다른 도메인과 겹친 코드")
+		assertEquals(review.size, review.map { it.code }.toSet().size, "한줄평 안에서 겹친 코드")
+		review.forEach {
+			assertTrue(Regex("REVIEW[0-9]{3,4}").matches(it.code), "형식 오류: ${it.code}")
+			assertTrue(it.message.isNotBlank(), "메시지 없음: ${it.code}")
+			assertEquals(it.status.value(), it.code.removePrefix("REVIEW").take(3).toInt(), "HTTP 상태와 번호가 다름: ${it.code}")
 		}
 	}
 
