@@ -250,6 +250,7 @@ class ContractGoldenTest {
 		val onbGet = ContractSupport.request("users-me-onboarding")
 		val onbPatch = ContractSupport.request("users-me-onboarding-patch")
 		val photo = ContractSupport.request("completions-photo")
+		val card = ContractSupport.request("completions-card")
 		val stats = ContractSupport.request("users-me-stats")
 		val rankUsers = ContractSupport.request("rankings-users")
 		val rankPlaces = ContractSupport.request("rankings-places")
@@ -444,6 +445,14 @@ class ContractGoldenTest {
 			val noBonus = upload(revisitCompletionId)
 			golden(photo, "success", 201, "COMMON201", bonus, noBonus)
 			golden(photo, "error-COMPLETION4091", 409, "COMPLETION4091", upload(cafeCompletionId))
+		}
+
+		step("completions-card") {
+			fun cardOf(id: Long): Res = send(card, token, vars = mapOf("completionId" to id))
+			// 사진 있음(앞 단계에서 올린 카페 인증)과 사진 없음(어제 첫 방문), 재방문 표본: photoUrl이 nullable로 골든에 남는다
+			golden(card, "success", 200, "COMMON200", cardOf(cafeCompletionId), cardOf(firstCompletionId), cardOf(revisitCompletionId))
+			golden(card, "error-COMPLETION404", 404, "COMPLETION404", cardOf(999_999_999L))
+			golden(card, "error-COMPLETION403", 403, "COMPLETION403", cardOf(otherCompletionId))
 		}
 
 		step("places") {

@@ -1,0 +1,31 @@
+{
+  "endpoint": "GET /completions/{completionId}/card",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "object",
+    "$.data.categoryVisitNumber": "integer",
+    "$.data.completionId": "integer",
+    "$.data.earnedPoint": "integer",
+    "$.data.isFirstVisit": "boolean",
+    "$.data.myCompletionNumber": "integer",
+    "$.data.myPlaceNumber": "integer",
+    "$.data.nickname": "string",
+    "$.data.photoUrl": "string|null",
+    "$.data.place": "object",
+    "$.data.place.category": "string",
+    "$.data.place.categoryName": "string",
+    "$.data.place.district": "string",
+    "$.data.place.name": "string",
+    "$.data.place.placeId": "integer",
+    "$.data.placeVisitorNumber": "integer",
+    "$.data.streakDays": "integer",
+    "$.data.visitNumber": "integer",
+    "$.data.visitedAt": "datetime",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}
