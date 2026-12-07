@@ -27,7 +27,7 @@ import java.time.LocalDateTime
 
 /**
  * 한줄평 신고와 숨김(H2). 한 사람은 한 한줄평을 한 번만 신고하고, 3명이 신고하면 숨긴다.
- * 숨긴 한줄평은 목록, 개수, 키워드 개수에서 빠지고 쓴 사람에게는 내 한줄평(myReview.hidden)으로 알린다.
+ * 숨긴 한줄평은 다른 사람의 목록, 개수, 키워드 개수에서 빠진다. 쓴 사람의 목록에는 남고 hidden이 true다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -54,9 +54,9 @@ class PlaceReviewReportTest {
 		fx = DbFixture(jdbc, userService, places, categories)
 		placeId = fx.place("HERITAGE", "궁")
 		writer = fx.user("쓴사람")
-		fx.completion(writer, placeId, LocalDateTime.of(2026, 11, 3, 10, 0))
+		val visit = fx.completion(writer, placeId, LocalDateTime.of(2026, 11, 3, 10, 0))
 		clock.setKst(now)
-		reviewId = service.write(writer, placeId, "광고 글", listOf("COZY")).reviewId
+		reviewId = service.write(writer, visit, "광고 글", listOf("COZY")).reviewId
 	}
 
 	@AfterEach
@@ -88,7 +88,7 @@ class PlaceReviewReportTest {
 	}
 
 	@Test
-	@DisplayName("3명이 신고하면 숨긴다: 다른 사람의 목록, 개수, 키워드 개수에서 빠지고 쓴 사람은 myReview.hidden으로 안다. 수정 시각은 그대로다")
+	@DisplayName("3명이 신고하면 숨긴다: 다른 사람의 목록, 개수, 키워드 개수에서 빠지고 쓴 사람의 목록에는 hidden = true로 남는다. 수정 시각은 그대로다")
 	fun hideAfterThreeReports() {
 		repeat(3) { reportService.report(fx.user(), reviewId, ReviewReportReason.INAPPROPRIATE) }
 
@@ -103,15 +103,16 @@ class PlaceReviewReportTest {
 		assertThat(forOthers.tagCounts).isEmpty()
 
 		val forWriter = service.list(writer, placeId, null, null)
-		assertThat(forWriter.items).isEmpty()
-		assertThat(forWriter.myReview!!.hidden).isTrue()
+		assertThat(forWriter.items.single().hidden).isTrue()
+		assertThat(forWriter.items.single().isMine).isTrue()
+		assertThat(forWriter.totalCount).isZero()
 		assertThat(forWriter.canWrite).isFalse()
 	}
 
 	@Test
-	@DisplayName("숨기지 않은 내 한줄평은 myReview.hidden이 false다")
+	@DisplayName("숨기지 않은 한줄평은 hidden이 false다")
 	fun notHidden() {
-		assertThat(service.list(writer, placeId, null, null).myReview!!.hidden).isFalse()
+		assertThat(service.list(writer, placeId, null, null).items.single().hidden).isFalse()
 	}
 
 	@Test
@@ -137,7 +138,7 @@ class PlaceReviewReportTest {
 	fun deleteReviewRemovesReports() {
 		reportService.report(fx.user(), reviewId, ReviewReportReason.SPAM)
 
-		service.delete(writer, placeId)
+		service.delete(writer, reviewId)
 
 		assertThat(reportRows()).isEmpty()
 	}

@@ -1,8 +1,8 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
-  "case": "error-PLACE404",
+  "endpoint": "POST /reviews/{reviewId}/photo",
+  "case": "error-REVIEW404",
   "httpStatus": 404,
-  "code": "PLACE404",
+  "code": "REVIEW404",
   "shape": {
     "$": "object",
     "$.code": "string",

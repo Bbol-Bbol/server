@@ -1,6 +1,6 @@
 {
   "method": "PATCH",
-  "path": "/places/{placeId}/reviews/me",
+  "path": "/reviews/{reviewId}",
   "auth": true,
   "query": {},
   "requiredQuery": [],

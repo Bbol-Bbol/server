@@ -137,8 +137,8 @@ class OpenApiDocsTest {
 			"POST /user-quests/{userQuestId}/members",
 			"POST /user-quests/{userQuestId}/verifications",
 			"POST /user-quests/{userQuestId}/reports",
-			"POST /places/{placeId}/reviews",
-			"POST /places/{placeId}/reviews/me/photo",
+			"POST /completions/{completionId}/review",
+			"POST /reviews/{reviewId}/photo",
 			"POST /reviews/{reviewId}/reports",
 		)
 		created.forEach { assertThat((it.node["responses"] as Map<*, *>).keys).describedAs(it.name).doesNotContain("200") }

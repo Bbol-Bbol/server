@@ -1,22 +1,23 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
+  "endpoint": "PATCH /reviews/{reviewId}",
   "case": "success",
-  "httpStatus": 201,
-  "code": "COMMON201",
+  "httpStatus": 200,
+  "code": "COMMON200",
   "shape": {
     "$": "object",
     "$.code": "string",
     "$.data": "object",
-    "$.data.content": "string|null",
+    "$.data.content": "string",
     "$.data.createdAt": "datetime",
     "$.data.hidden": "boolean",
-    "$.data.photoUrl": "null",
+    "$.data.photoUrl": "string|null",
     "$.data.reviewId": "integer",
     "$.data.tags": "array",
     "$.data.tags[]": "object",
     "$.data.tags[].code": "string",
     "$.data.tags[].name": "string",
     "$.data.updatedAt": "datetime",
+    "$.data.visitedAt": "datetime",
     "$.message": "string",
     "$.success": "boolean"
   }

@@ -2,6 +2,7 @@ package com.bbolbbol.server.domain.completion.service
 
 import com.bbolbbol.server.domain.completion.dto.CompletionLogItem
 import com.bbolbbol.server.domain.completion.dto.CompletionLogPage
+import com.bbolbbol.server.domain.completion.dto.CompletionVisit
 import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
 import com.bbolbbol.server.domain.completion.repository.ParticipationDay
 import com.bbolbbol.server.domain.completion.repository.PlaceRankingRow
@@ -122,8 +123,17 @@ class CompletionService(
 
 	fun countByUser(userId: Long): Long = completions.countByUserId(userId)
 
-	/** (review 추가) 이 장소에 도착 인증을 한 적이 있는지(날짜 상관없이 한 번이라도). 한줄평 작성 자격에 쓴다. */
-	fun hasVisited(userId: Long, placeId: Long): Boolean = completions.existsByUserIdAndPlaceId(userId, placeId)
+	/** (review 추가) 방문 기록 하나(없으면 null). 한줄평을 쓸 방문이 내 것인지 확인하는 데 쓴다. */
+	fun findVisit(completionId: Long): CompletionVisit? = completions.findById(completionId).map(CompletionVisit::of).orElse(null)
+
+	/** (review 추가) 이 사람이 이 장소에 남긴 방문 기록 전부(최신순). 한줄평을 안 쓴 방문(쓸 수 있는 방문)을 고르는 데 쓴다. */
+	/** 방문 id 여러 개를 한 번에 읽는다(없는 id는 빠진다). */
+	fun findVisits(completionIds: Collection<Long>): Map<Long, CompletionVisit> =
+		if (completionIds.isEmpty()) emptyMap()
+		else completions.findAllById(completionIds).map(CompletionVisit::of).associateBy { it.completionId }
+
+	fun visitsAt(userId: Long, placeId: Long): List<CompletionVisit> =
+		completions.findByUserIdAndPlaceIdOrderByCompletedAtDescIdDesc(userId, placeId).map(CompletionVisit::of)
 
 	/**
 	 * 인증 사진 업로드. 검사 순서(명세에 없어 정한 값): COMPLETION404 -> COMPLETION403 -> COMPLETION4091(이미 올림)

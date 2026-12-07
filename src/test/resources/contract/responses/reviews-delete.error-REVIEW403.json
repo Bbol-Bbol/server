@@ -1,0 +1,13 @@
+{
+  "endpoint": "DELETE /reviews/{reviewId}",
+  "case": "error-REVIEW403",
+  "httpStatus": 403,
+  "code": "REVIEW403",
+  "shape": {
+    "$": "object",
+    "$.code": "string",
+    "$.data": "null",
+    "$.message": "string",
+    "$.success": "boolean"
+  }
+}

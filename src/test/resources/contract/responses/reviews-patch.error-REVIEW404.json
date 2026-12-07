@@ -1,8 +1,8 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
-  "case": "error-REVIEW4031",
-  "httpStatus": 403,
-  "code": "REVIEW4031",
+  "endpoint": "PATCH /reviews/{reviewId}",
+  "case": "error-REVIEW404",
+  "httpStatus": 404,
+  "code": "REVIEW404",
   "shape": {
     "$": "object",
     "$.code": "string",

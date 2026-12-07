@@ -80,11 +80,11 @@ class ReviewWithdrawalTest {
 	/** 두 장소에 한줄평을 쓴 사용자(궁에는 사진과 키워드, 카페에는 글만). 반환값은 사용자 id. */
 	private fun reviewer(): Long {
 		val id = fx.user()
-		fx.completion(id, palace, LocalDateTime.of(2026, 11, 1, 10, 0))
-		fx.completion(id, cafe, LocalDateTime.of(2026, 11, 2, 10, 0))
-		service.write(id, palace, "궁 좋아요", listOf("COZY"))
-		service.uploadPhoto(id, palace, MockMultipartFile("photo", "p.jpg", "image/jpeg", ImageTestSupport.jpeg()))
-		service.write(id, cafe, "카페 좋아요", null)
+		val palaceVisit = fx.completion(id, palace, LocalDateTime.of(2026, 11, 1, 10, 0))
+		val cafeVisit = fx.completion(id, cafe, LocalDateTime.of(2026, 11, 2, 10, 0))
+		val palaceReview = service.write(id, palaceVisit, "궁 좋아요", listOf("COZY")).reviewId
+		service.uploadPhoto(id, palaceReview, MockMultipartFile("photo", "p.jpg", "image/jpeg", ImageTestSupport.jpeg()))
+		service.write(id, cafeVisit, "카페 좋아요", null)
 		return id
 	}
 
@@ -95,7 +95,11 @@ class ReviewWithdrawalTest {
 	private fun reviewCount(userId: Long): Int =
 		jdbc.queryForObject("SELECT COUNT(*) FROM place_reviews WHERE user_id = ?", Int::class.java, userId)!!
 
-	private fun photoKey(userId: Long, placeId: Long): String? = reviews.findByUserIdAndPlaceId(userId, placeId)?.photoKey
+	/** 그 사람이 그 장소에 쓴 한줄평 id(이 테스트에서는 장소마다 하나만 쓴다). 없으면 null. */
+	private fun reviewIdOf(userId: Long, placeId: Long): Long? =
+		jdbc.queryForList("SELECT id FROM place_reviews WHERE user_id = ? AND place_id = ?", Long::class.java, userId, placeId).singleOrNull()
+
+	private fun photoKey(userId: Long, placeId: Long): String? = reviewIdOf(userId, placeId)?.let { reviews.findWithTagsById(it)?.photoKey }
 
 	@Test
 	@DisplayName("탈퇴한 사람의 한줄평을 모두 지운다: 사진 파일, 키워드, 그 한줄평이 받은 신고까지. 다른 사람 것은 남는다")
@@ -104,7 +108,7 @@ class ReviewWithdrawalTest {
 		val stayer = reviewer()
 		val key = photoKey(leaver, palace)!!
 		val stayerKey = photoKey(stayer, palace)!!
-		reportService.report(stayer, reviews.findByUserIdAndPlaceId(leaver, palace)!!.id!!, ReviewReportReason.SPAM)
+		reportService.report(stayer, reviewIdOf(leaver, palace)!!, ReviewReportReason.SPAM)
 		withdraw(leaver)
 
 		val result = cleanup.cleanupUser(leaver)
@@ -124,7 +128,7 @@ class ReviewWithdrawalTest {
 	fun keepsReportsMadeByLeaver() {
 		val writer = reviewer()
 		val leaver = reviewer()
-		val reviewId = reviews.findByUserIdAndPlaceId(writer, palace)!!.id!!
+		val reviewId = reviewIdOf(writer, palace)!!
 		reportService.report(leaver, reviewId, ReviewReportReason.SPAM)
 		withdraw(leaver)
 
@@ -158,7 +162,7 @@ class ReviewWithdrawalTest {
 		assertThat(first.deleted).isEqualTo(1)
 		assertThat(first.failed).isEqualTo(1)
 		assertThat(photoKey(leaver, palace)).isEqualTo(key)
-		assertThat(reviews.findByUserIdAndPlaceId(leaver, cafe)).isNull()
+		assertThat(reviewIdOf(leaver, cafe)).isNull()
 
 		org.mockito.Mockito.reset(storage)
 		val summary = cleanup.cleanupWithdrawnUsers()

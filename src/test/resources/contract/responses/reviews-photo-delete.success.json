@@ -1,8 +1,8 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews",
-  "case": "error-REVIEW409",
-  "httpStatus": 409,
-  "code": "REVIEW409",
+  "endpoint": "DELETE /reviews/{reviewId}/photo",
+  "case": "success",
+  "httpStatus": 200,
+  "code": "COMMON200",
   "shape": {
     "$": "object",
     "$.code": "string",

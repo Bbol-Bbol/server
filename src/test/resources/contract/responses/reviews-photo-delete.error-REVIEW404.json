@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews/me/photo",
+  "endpoint": "DELETE /reviews/{reviewId}/photo",
   "case": "error-REVIEW404",
   "httpStatus": 404,
   "code": "REVIEW404",

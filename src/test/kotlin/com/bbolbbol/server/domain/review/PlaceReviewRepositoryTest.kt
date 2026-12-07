@@ -52,37 +52,59 @@ class PlaceReviewRepositoryTest {
 	@AfterEach
 	fun cleanUp() = fx.cleanUp()
 
+	private var visitDay = 0L
+
+	/** 방문 기록(도착 인증)을 하나 만든다. 같은 사람, 같은 장소라도 날짜를 하루씩 밀어 겹치지 않게 한다. */
+	private fun visit(user: Long = me, place: Long = placeId): Long = fx.completion(user, place, noon.minusDays(++visitDay))
+
 	private fun save(
 		user: Long = me,
 		place: Long = placeId,
 		content: String? = "아침에 가면 한적해요",
 		tags: Set<ReviewTag> = emptySet(),
 		at: LocalDateTime = noon,
+		completionId: Long = visit(user, place),
 	): PlaceReview =
-		reviews.saveAndFlush(PlaceReview(userId = user, placeId = place, content = content, tags = tags.toMutableSet(), createdAt = at, updatedAt = at))
+		reviews.saveAndFlush(
+			PlaceReview(
+				userId = user, placeId = place, completionId = completionId,
+				content = content, tags = tags.toMutableSet(), createdAt = at, updatedAt = at,
+			),
+		)
 
 	private fun tagRows(): Int = jdbc.queryForObject("SELECT COUNT(*) FROM place_review_tags", Int::class.java)!!
 
 	@Test
-	@DisplayName("저장하고 (사용자, 장소)로 찾는다")
+	@DisplayName("저장하고 id로 찾는다. 방문 기록 id가 같이 저장된다")
 	fun saveAndFind() {
-		val saved = save()
+		val visitId = visit()
+		val saved = save(completionId = visitId)
 
-		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val found = reviews.findWithTagsById(saved.id!!)!!
 
-		assertThat(found.id).isEqualTo(saved.id)
+		assertThat(found.completionId).isEqualTo(visitId)
 		assertThat(found.content).isEqualTo("아침에 가면 한적해요")
 		assertThat(found.createdAt).isEqualTo(noon)
 		assertThat(found.updatedAt).isEqualTo(noon)
-		assertThat(reviews.findByUserIdAndPlaceId(other, placeId)).isNull()
+		assertThat(reviews.existsByCompletionId(visitId)).isTrue()
+		assertThat(reviews.existsByCompletionId(visit())).isFalse()
 	}
 
 	@Test
-	@DisplayName("한 사람은 한 장소에 하나만 쓴다(DB 유니크)")
-	fun oneReviewPerUserAndPlace() {
-		save()
+	@DisplayName("한 방문에는 하나만 쓴다(DB 유니크). 같은 사람이 같은 장소를 다시 방문하면 또 쓸 수 있다")
+	fun oneReviewPerVisit() {
+		val visitId = visit()
+		save(completionId = visitId)
 
-		assertThrows<DataIntegrityViolationException> { save(content = "두 번째") }
+		assertThrows<DataIntegrityViolationException> { save(content = "두 번째", completionId = visitId) }
+		save(content = "재방문")
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM place_reviews WHERE user_id = ?", Int::class.java, me)).isEqualTo(2)
+	}
+
+	@Test
+	@DisplayName("방문 기록이 없는 id로는 저장할 수 없다(DB 외래 키)")
+	fun completionMustExist() {
+		assertThrows<DataIntegrityViolationException> { save(completionId = Long.MAX_VALUE) }
 	}
 
 	@Test
@@ -101,7 +123,7 @@ class PlaceReviewRepositoryTest {
 		saved.edit("주말엔 붐벼요", emptySet(), noon.plusHours(3))
 		reviews.saveAndFlush(saved)
 
-		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val found = reviews.findWithTagsById(saved.id!!)!!
 		assertThat(found.content).isEqualTo("주말엔 붐벼요")
 		assertThat(found.createdAt).isEqualTo(noon)
 		assertThat(found.updatedAt).isEqualTo(noon.plusHours(3))
@@ -117,25 +139,26 @@ class PlaceReviewRepositoryTest {
 		val c = save(user = third)
 		save(user = me, place = otherPlace)
 
-		val first = reviews.findPage(placeId, Long.MAX_VALUE, Pageable.ofSize(2))
+		val first = reviews.findPage(placeId, other, Long.MAX_VALUE, Pageable.ofSize(2))
 		assertThat(first.map { it.id }).containsExactly(c.id, b.id)
 
-		val next = reviews.findPage(placeId, b.id!!, Pageable.ofSize(2))
+		val next = reviews.findPage(placeId, other, b.id!!, Pageable.ofSize(2))
 		assertThat(next.map { it.id }).containsExactly(a.id)
 		assertThat(reviews.countVisibleByPlaceId(placeId)).isEqualTo(3)
 	}
 
 	@Test
-	@DisplayName("숨긴 한줄평은 장소별 목록, 개수, 키워드 개수에서 빠진다(쓴 사람 찾기는 된다)")
+	@DisplayName("숨긴 한줄평은 다른 사람의 장소별 목록, 개수, 키워드 개수에서 빠진다. 쓴 사람의 목록에는 남는다")
 	fun hiddenExcluded() {
 		val shown = save(user = me, tags = setOf(ReviewTag.COZY))
 		val hidden = save(user = other, tags = setOf(ReviewTag.COZY, ReviewTag.QUIET))
 		jdbc.update("UPDATE place_reviews SET hidden = TRUE, report_count = 3 WHERE id = ?", hidden.id)
 
-		assertThat(reviews.findPage(placeId, Long.MAX_VALUE, Pageable.ofSize(10)).map { it.id }).containsExactly(shown.id)
+		assertThat(reviews.findPage(placeId, me, Long.MAX_VALUE, Pageable.ofSize(10)).map { it.id }).containsExactly(shown.id)
+		assertThat(reviews.findPage(placeId, other, Long.MAX_VALUE, Pageable.ofSize(10)).map { it.id }).containsExactly(hidden.id, shown.id)
 		assertThat(reviews.countVisibleByPlaceId(placeId)).isEqualTo(1)
 		assertThat(reviews.countTagsByPlaceId(placeId).map { it.tag to it.count }).containsExactly(ReviewTag.COZY to 1L)
-		val found = reviews.findByUserIdAndPlaceId(other, placeId)!!
+		val found = reviews.findWithTagsById(hidden.id!!)!!
 		assertThat(found.hidden).isTrue()
 		assertThat(found.reportCount).isEqualTo(3)
 	}
@@ -144,17 +167,17 @@ class PlaceReviewRepositoryTest {
 	@DisplayName("사진은 선택이다: 없으면 null, 붙이면 key가 저장되고 다시 떼면 null이다")
 	fun optionalPhoto() {
 		val saved = save()
-		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)!!.photoKey).isNull()
+		assertThat(reviews.findWithTagsById(saved.id!!)!!.photoKey).isNull()
 
 		saved.attachPhoto("reviews/a.jpg", noon.plusMinutes(5))
 		reviews.saveAndFlush(saved)
-		val withPhoto = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val withPhoto = reviews.findWithTagsById(saved.id!!)!!
 		assertThat(withPhoto.photoKey).isEqualTo("reviews/a.jpg")
 		assertThat(withPhoto.updatedAt).isEqualTo(noon.plusMinutes(5))
 
 		withPhoto.detachPhoto(noon.plusMinutes(10))
 		reviews.saveAndFlush(withPhoto)
-		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)!!.photoKey).isNull()
+		assertThat(reviews.findWithTagsById(saved.id!!)!!.photoKey).isNull()
 	}
 
 	@Test
@@ -162,16 +185,12 @@ class PlaceReviewRepositoryTest {
 	fun photoKeyUnique() {
 		save(user = me)
 		save(user = other)
-		val third = fx.user()
-		reviews.saveAndFlush(
-			PlaceReview(userId = third, placeId = placeId, content = "a", createdAt = noon, updatedAt = noon).also { it.attachPhoto("reviews/same.jpg", noon) },
-		)
+		save(user = fx.user()).also { it.attachPhoto("reviews/same.jpg", noon); reviews.saveAndFlush(it) }
 
-		val fourth = fx.user()
+		val fourth = save(user = fx.user())
 		assertThrows<DataIntegrityViolationException> {
-			reviews.saveAndFlush(
-				PlaceReview(userId = fourth, placeId = placeId, content = "b", createdAt = noon, updatedAt = noon).also { it.attachPhoto("reviews/same.jpg", noon) },
-			)
+			fourth.attachPhoto("reviews/same.jpg", noon)
+			reviews.saveAndFlush(fourth)
 		}
 	}
 
@@ -195,20 +214,20 @@ class PlaceReviewRepositoryTest {
 		val otherPlace = fx.place("CAFE", "카페")
 		val a = save(user = me)
 		val b = save(user = me, place = otherPlace)
-		save(user = other)
+		val c = save(user = other)
 
 		assertThat(reviews.deleteAllByIdIn(listOf(a.id!!, b.id!!))).isEqualTo(2)
 
-		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)).isNull()
-		assertThat(reviews.findByUserIdAndPlaceId(other, placeId)).isNotNull()
+		assertThat(reviews.findWithTagsById(a.id!!)).isNull()
+		assertThat(reviews.findWithTagsById(c.id!!)).isNotNull()
 	}
 
 	@Test
-	@DisplayName("키워드를 함께 저장하고 (사용자, 장소)로 찾을 때 같이 읽는다")
+	@DisplayName("키워드를 함께 저장하고 id로 찾을 때 같이 읽는다")
 	fun saveWithTags() {
-		save(tags = setOf(ReviewTag.COZY, ReviewTag.FAMILY))
+		val saved = save(tags = setOf(ReviewTag.COZY, ReviewTag.FAMILY))
 
-		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val found = reviews.findWithTagsById(saved.id!!)!!
 
 		assertThat(found.tags).containsExactlyInAnyOrder(ReviewTag.COZY, ReviewTag.FAMILY)
 		assertThat(tagRows()).isEqualTo(2)
@@ -217,9 +236,9 @@ class PlaceReviewRepositoryTest {
 	@Test
 	@DisplayName("키워드만 고르면 내용은 비어 있어도 된다(null)")
 	fun contentOptionalWithTags() {
-		save(content = null, tags = setOf(ReviewTag.QUIET))
+		val saved = save(content = null, tags = setOf(ReviewTag.QUIET))
 
-		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val found = reviews.findWithTagsById(saved.id!!)!!
 
 		assertThat(found.content).isNull()
 		assertThat(found.tags).containsExactly(ReviewTag.QUIET)
@@ -233,7 +252,7 @@ class PlaceReviewRepositoryTest {
 		saved.edit(null, setOf(ReviewTag.FAMILY, ReviewTag.NIGHT), noon.plusHours(1))
 		reviews.saveAndFlush(saved)
 
-		val found = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val found = reviews.findWithTagsById(saved.id!!)!!
 		assertThat(found.content).isNull()
 		assertThat(found.tags).containsExactlyInAnyOrder(ReviewTag.FAMILY, ReviewTag.NIGHT)
 		assertThat(found.updatedAt).isEqualTo(noon.plusHours(1))
@@ -264,14 +283,13 @@ class PlaceReviewRepositoryTest {
 	fun tagsRemovedWithReview() {
 		val otherPlace = fx.place("CAFE", "카페")
 		val mine = save(user = me, tags = setOf(ReviewTag.COZY))
-		save(user = me, place = otherPlace, tags = setOf(ReviewTag.QUIET, ReviewTag.SOLO))
+		val remaining = save(user = me, place = otherPlace, tags = setOf(ReviewTag.QUIET, ReviewTag.SOLO))
 		save(user = other, tags = setOf(ReviewTag.KIND))
 
 		reviews.delete(mine)
 		reviews.flush()
 		assertThat(tagRows()).isEqualTo(3)
 
-		val remaining = reviews.findByUserIdAndPlaceId(me, otherPlace)!!
 		assertThat(reviews.deleteAllByIdIn(listOf(remaining.id!!))).isEqualTo(1)
 		assertThat(tagRows()).isEqualTo(1)
 	}

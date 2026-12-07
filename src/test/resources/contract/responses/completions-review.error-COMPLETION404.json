@@ -1,8 +1,8 @@
 {
-  "endpoint": "DELETE /places/{placeId}/reviews/me",
-  "case": "error-REVIEW404",
+  "endpoint": "POST /completions/{completionId}/review",
+  "case": "error-COMPLETION404",
   "httpStatus": 404,
-  "code": "REVIEW404",
+  "code": "COMPLETION404",
   "shape": {
     "$": "object",
     "$.code": "string",

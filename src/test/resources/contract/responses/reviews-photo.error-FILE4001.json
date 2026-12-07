@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews/me/photo",
+  "endpoint": "POST /reviews/{reviewId}/photo",
   "case": "error-FILE4001",
   "httpStatus": 400,
   "code": "FILE4001",

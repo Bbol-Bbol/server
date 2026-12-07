@@ -1,5 +1,5 @@
 {
-  "endpoint": "PATCH /places/{placeId}/reviews/me",
+  "endpoint": "PATCH /reviews/{reviewId}",
   "case": "error-REVIEW4001",
   "httpStatus": 400,
   "code": "REVIEW4001",

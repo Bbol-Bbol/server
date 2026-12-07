@@ -54,6 +54,8 @@ class PlaceReviewPhotoTest {
 	private lateinit var fx: DbFixture
 	private var me = 0L
 	private var placeId = 0L
+	private var visit = 0L
+	private var reviewId = 0L
 	private val now: LocalDateTime = LocalDateTime.of(2026, 11, 10, 15, 0)
 	private val storageDir: Path = Path.of("build/test-uploads/reviews").toAbsolutePath()
 	private lateinit var leftovers: Set<String>
@@ -63,7 +65,8 @@ class PlaceReviewPhotoTest {
 		fx = DbFixture(jdbc, userService, places, categories)
 		me = fx.user()
 		placeId = fx.place("HERITAGE", "궁")
-		fx.completion(me, placeId, LocalDateTime.of(2026, 11, 3, 10, 0))
+		visit = fx.completion(me, placeId, LocalDateTime.of(2026, 11, 3, 10, 0))
+		reviewId = 0L
 		clock.setKst(now)
 		leftovers = storedFiles()
 	}
@@ -84,7 +87,7 @@ class PlaceReviewPhotoTest {
 	private fun photo(bytes: ByteArray = ImageTestSupport.jpeg(), type: String = "image/jpeg") =
 		MockMultipartFile("photo", "p.jpg", type, bytes)
 
-	private fun keyOf(): String? = reviews.findByUserIdAndPlaceId(me, placeId)?.photoKey
+	private fun keyOf(): String? = reviews.findWithTagsById(reviewId)?.photoKey
 
 	private fun fails(code: ErrorCode, block: () -> Unit) {
 		assertThatThrownBy(block).isInstanceOfSatisfying(BusinessException::class.java) { assertThat(it.errorCode).isEqualTo(code) }
@@ -93,10 +96,10 @@ class PlaceReviewPhotoTest {
 	@Test
 	@DisplayName("올리기: reviews 폴더에 JPEG로 저장하고 key를 붙인다. 응답과 목록에 사진 주소가 담기고 수정 시각이 바뀐다")
 	fun upload() {
-		service.write(me, placeId, "좋아요", null)
+		reviewId = service.write(me, visit, "좋아요", null).reviewId
 		clock.setKst(now.plusMinutes(5))
 
-		val result = service.uploadPhoto(me, placeId, photo(ImageTestSupport.png()))
+		val result = service.uploadPhoto(me, reviewId, photo(ImageTestSupport.png()))
 
 		val key = keyOf()!!
 		assertThat(key).startsWith("reviews/").endsWith(".jpg")
@@ -105,24 +108,24 @@ class PlaceReviewPhotoTest {
 		assertThat(result.photoUrl).endsWith("/files/$key")
 		assertThat(result.updatedAt).isEqualTo(now.plusMinutes(5))
 		assertThat(service.list(fx.user(), placeId, null, null).items.single().photoUrl).endsWith("/files/$key")
-		assertThat(service.list(me, placeId, null, null).myReview!!.photoUrl).endsWith("/files/$key")
+		assertThat(service.list(me, placeId, null, null).items.single { it.isMine }.photoUrl).endsWith("/files/$key")
 	}
 
 	@Test
 	@DisplayName("사진이 없으면 photoUrl은 null이다")
 	fun noPhoto() {
-		assertThat(service.write(me, placeId, "좋아요", null).photoUrl).isNull()
+		assertThat(service.write(me, visit, "좋아요", null).photoUrl).isNull()
 		assertThat(service.list(me, placeId, null, null).items.single().photoUrl).isNull()
 	}
 
 	@Test
 	@DisplayName("바꾸기: 다시 올리면 새 key로 바뀌고 옛 파일은 지워진다(파일은 하나만 남는다)")
 	fun replace() {
-		service.write(me, placeId, "좋아요", null)
-		service.uploadPhoto(me, placeId, photo())
+		reviewId = service.write(me, visit, "좋아요", null).reviewId
+		service.uploadPhoto(me, reviewId, photo())
 		val first = keyOf()!!
 
-		service.uploadPhoto(me, placeId, photo())
+		service.uploadPhoto(me, reviewId, photo())
 
 		val second = keyOf()!!
 		assertThat(second).isNotEqualTo(first)
@@ -134,45 +137,48 @@ class PlaceReviewPhotoTest {
 	@Test
 	@DisplayName("사진 지우기: key를 떼고 파일을 지운다. 사진이 없어도 성공이다. 한줄평 내용과 키워드는 그대로다")
 	fun deletePhoto() {
-		service.write(me, placeId, "좋아요", listOf("COZY"))
-		service.uploadPhoto(me, placeId, photo())
+		reviewId = service.write(me, visit, "좋아요", listOf("COZY")).reviewId
+		service.uploadPhoto(me, reviewId, photo())
 		val key = keyOf()!!
 
-		service.deletePhoto(me, placeId)
+		service.deletePhoto(me, reviewId)
 
 		assertThat(keyOf()).isNull()
 		assertThat(Files.exists(fileOf(key))).isFalse()
-		val saved = reviews.findByUserIdAndPlaceId(me, placeId)!!
+		val saved = reviews.findWithTagsById(reviewId)!!
 		assertThat(saved.content).isEqualTo("좋아요")
 		assertThat(saved.tags.map { it.name }).containsExactly("COZY")
 
-		service.deletePhoto(me, placeId)
+		service.deletePhoto(me, reviewId)
 		assertThat(keyOf()).isNull()
 	}
 
 	@Test
 	@DisplayName("한줄평을 지우면 사진 파일도 지워진다")
 	fun deleteReviewRemovesFile() {
-		service.write(me, placeId, "좋아요", null)
-		service.uploadPhoto(me, placeId, photo())
+		reviewId = service.write(me, visit, "좋아요", null).reviewId
+		service.uploadPhoto(me, reviewId, photo())
 		val key = keyOf()!!
 
-		service.delete(me, placeId)
+		service.delete(me, reviewId)
 
-		assertThat(reviews.findByUserIdAndPlaceId(me, placeId)).isNull()
+		assertThat(reviews.findWithTagsById(reviewId)).isNull()
 		assertThat(Files.exists(fileOf(key))).isFalse()
 	}
 
 	@Test
-	@DisplayName("오류: 쓴 한줄평이 없으면 REVIEW404(올리기, 지우기), 이미지가 아니면 FILE4001, 너무 크면 FILE413. 실패하면 파일이 남지 않는다")
+	@DisplayName("오류: 없는 한줄평은 REVIEW404, 남의 한줄평은 REVIEW403(올리기, 지우기), 이미지가 아니면 FILE4001, 너무 크면 FILE413. 실패하면 파일이 남지 않는다")
 	fun errors() {
-		fails(ReviewErrorCode.NOT_FOUND) { service.uploadPhoto(me, placeId, photo()) }
-		fails(ReviewErrorCode.NOT_FOUND) { service.deletePhoto(me, placeId) }
+		fails(ReviewErrorCode.NOT_FOUND) { service.uploadPhoto(me, reviewId, photo()) }
+		fails(ReviewErrorCode.NOT_FOUND) { service.deletePhoto(me, reviewId) }
 
-		service.write(me, placeId, "좋아요", null)
-		fails(FileErrorCode.INVALID_FILE) { service.uploadPhoto(me, placeId, photo("not image".toByteArray())) }
+		reviewId = service.write(me, visit, "좋아요", null).reviewId
+		val stranger = fx.user()
+		fails(ReviewErrorCode.NOT_MINE) { service.uploadPhoto(stranger, reviewId, photo()) }
+		fails(ReviewErrorCode.NOT_MINE) { service.deletePhoto(stranger, reviewId) }
+		fails(FileErrorCode.INVALID_FILE) { service.uploadPhoto(me, reviewId, photo("not image".toByteArray())) }
 		val tooBig = MockMultipartFile("photo", "p.jpg", "image/jpeg", ByteArray((PhotoSanitizer.MAX_BYTES + 1).toInt()))
-		fails(FileErrorCode.FILE_TOO_LARGE) { service.uploadPhoto(me, placeId, tooBig) }
+		fails(FileErrorCode.FILE_TOO_LARGE) { service.uploadPhoto(me, reviewId, tooBig) }
 
 		assertThat(keyOf()).isNull()
 		assertThat(newFiles()).isEmpty()
@@ -181,12 +187,12 @@ class PlaceReviewPhotoTest {
 	@Test
 	@DisplayName("옛 파일을 지우지 못하면 사진 바꾸기가 되돌려진다: 옛 key가 그대로이고 새 파일은 남지 않는다")
 	fun oldFileDeleteFails() {
-		service.write(me, placeId, "좋아요", null)
-		service.uploadPhoto(me, placeId, photo())
+		reviewId = service.write(me, visit, "좋아요", null).reviewId
+		service.uploadPhoto(me, reviewId, photo())
 		val first = keyOf()!!
 		doThrow(RuntimeException("disk")).`when`(storage).delete(first)
 
-		assertThatThrownBy { service.uploadPhoto(me, placeId, photo()) }.isInstanceOf(RuntimeException::class.java)
+		assertThatThrownBy { service.uploadPhoto(me, reviewId, photo()) }.isInstanceOf(RuntimeException::class.java)
 
 		assertThat(keyOf()).isEqualTo(first)
 		assertThat(newFiles()).containsExactly(first.substringAfter('/'))
@@ -195,12 +201,12 @@ class PlaceReviewPhotoTest {
 	@Test
 	@DisplayName("사진 파일을 지우지 못하면 한줄평 지우기도 되돌려진다(다시 시도할 수 있다)")
 	fun deleteReviewFileFails() {
-		service.write(me, placeId, "좋아요", null)
-		service.uploadPhoto(me, placeId, photo())
+		reviewId = service.write(me, visit, "좋아요", null).reviewId
+		service.uploadPhoto(me, reviewId, photo())
 		val key = keyOf()!!
 		doThrow(RuntimeException("disk")).`when`(storage).delete(key)
 
-		assertThatThrownBy { service.delete(me, placeId) }.isInstanceOf(RuntimeException::class.java)
+		assertThatThrownBy { service.delete(me, reviewId) }.isInstanceOf(RuntimeException::class.java)
 
 		assertThat(keyOf()).isEqualTo(key)
 		assertThat(Files.exists(fileOf(key))).isTrue()

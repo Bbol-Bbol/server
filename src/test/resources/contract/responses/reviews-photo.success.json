@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /places/{placeId}/reviews/me/photo",
+  "endpoint": "POST /reviews/{reviewId}/photo",
   "case": "success",
   "httpStatus": 201,
   "code": "COMMON201",
@@ -17,6 +17,7 @@
     "$.data.tags[].code": "string",
     "$.data.tags[].name": "string",
     "$.data.updatedAt": "datetime",
+    "$.data.visitedAt": "datetime",
     "$.message": "string",
     "$.success": "boolean"
   }
