@@ -77,13 +77,91 @@ class LoginRateLimitTest : AuthFlowTest() {
 	}
 
 	@Test
-	@DisplayName("성공하면 카운터가 초기화된다(9번 실패 -> 성공 -> 9번 실패해도 안 막힘)")
-	fun successResets() {
+	@DisplayName("성공해도 앞선 실패는 지워지지 않는다: 9번 실패 -> 성공 -> 1번 더 실패하면 그다음은 429(성공을 끼워 넣어 제한을 피할 수 없다)")
+	fun successDoesNotClearFailures() {
 		registerEmailUser("rl@example.com", "제한맨")
-		failTimes(9, "10.0.0.6")
+		registerEmailUser("other@example.com", "남의계정")
+		failTimes(9, "10.0.0.6", email = "other@example.com")
 		login("rl@example.com", PW, "10.0.0.6").andExpect(status().isOk)
-		failTimes(9, "10.0.0.6")
-		login("rl@example.com", PW, "10.0.0.6").andExpect(status().isOk)
+		failTimes(1, "10.0.0.6", email = "other@example.com")
+		login("other@example.com", PW, "10.0.0.6").andExpect(status().isTooManyRequests)
+			.andExpect(jsonPath("$.code").value("AUTH429"))
+	}
+
+	@Test
+	@DisplayName("성공한 로그인은 세지 않는다: 같은 IP(학교 와이파이 등)에서 15번 연달아 성공해도 막히지 않는다")
+	fun successesNotCounted() {
+		registerEmailUser("rl@example.com", "제한맨")
+		repeat(15) { login("rl@example.com", PW, "10.0.0.10").andExpect(status().isOk) }
+		failTimes(10, "10.0.0.10")
+		login("rl@example.com", PW, "10.0.0.10").andExpect(status().isTooManyRequests)
+	}
+
+	/** IP를 바꿔 가며(IP마다 5번) 한 계정에 n번 실패한다. IP 제한(10번)에는 걸리지 않는다. */
+	private fun failAcrossIps(n: Int, email: String, ipPrefix: String) =
+		repeat(n) { i -> login(email, "wrong1234!", "$ipPrefix.${i / 5}").andExpect(status().isUnauthorized) }
+
+	@Test
+	@DisplayName("계정마다 센다: IP를 바꿔 가며 한 계정에 15분 안에 30번 실패하면 그 계정은 어느 IP에서든 429(맞는 비밀번호도 거절)")
+	fun blockedPerAccountAcrossIps() {
+		registerEmailUser("rl@example.com", "제한맨")
+		failAcrossIps(30, "rl@example.com", "10.1.0")
+		login("rl@example.com", PW, "10.1.9.9").andExpect(status().isTooManyRequests)
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.code").value("AUTH429"))
+	}
+
+	@Test
+	@DisplayName("계정 제한은 29번 실패까지는 막지 않고, 다른 계정에는 영향이 없다")
+	fun perAccountBoundaryAndIsolation() {
+		registerEmailUser("rl@example.com", "제한맨")
+		registerEmailUser("other@example.com", "남의계정")
+		failAcrossIps(29, "rl@example.com", "10.2.0")
+		login("rl@example.com", PW, "10.2.9.9").andExpect(status().isOk)
+		failAcrossIps(30, "other@example.com", "10.2.1")
+		login("other@example.com", PW, "10.2.9.8").andExpect(status().isTooManyRequests)
+		login("rl@example.com", PW, "10.2.9.7").andExpect(status().isOk)
+	}
+
+	@Test
+	@DisplayName("계정 제한은 대소문자와 앞뒤 공백을 무시한 이메일로 센다(표기를 바꿔 피할 수 없다)")
+	fun perAccountNormalizesEmail() {
+		registerEmailUser("rl@example.com", "제한맨")
+		failAcrossIps(15, "RL@Example.com", "10.3.0")
+		failAcrossIps(15, " rl@example.com ", "10.3.1")
+		login("rl@example.com", PW, "10.3.9.9").andExpect(status().isTooManyRequests)
+	}
+
+	@Test
+	@DisplayName("계정 제한 창은 15분이다: 15분이 지나면 다시 로그인할 수 있다")
+	fun perAccountWindow() {
+		registerEmailUser("rl@example.com", "제한맨")
+		failAcrossIps(30, "rl@example.com", "10.4.0")
+		advance(Duration.ofMinutes(15).minusSeconds(1))
+		login("rl@example.com", PW, "10.4.9.9").andExpect(status().isTooManyRequests)
+		advance(Duration.ofSeconds(1))
+		login("rl@example.com", PW, "10.4.9.9").andExpect(status().isOk)
+	}
+
+	@Test
+	@DisplayName("계정 제한에서도 성공은 세지 않는다: 성공을 끼워 넣어도 앞선 실패는 남는다")
+	fun perAccountSuccessDoesNotClear() {
+		registerEmailUser("rl@example.com", "제한맨")
+		repeat(40) { i -> login("rl@example.com", PW, "10.5.${i / 5}.1").andExpect(status().isOk) }
+		failAcrossIps(29, "rl@example.com", "10.5.9")
+		login("rl@example.com", PW, "10.5.8.1").andExpect(status().isOk)
+		failAcrossIps(1, "rl@example.com", "10.5.7")
+		login("rl@example.com", PW, "10.5.8.2").andExpect(status().isTooManyRequests)
+	}
+
+	@Test
+	@DisplayName("계정이 막혀서 거절된 시도는 그 IP의 실패로 세지 않는다(비밀번호를 검사하지 않았으므로)")
+	fun accountBlockDoesNotChargeIp() {
+		registerEmailUser("rl@example.com", "제한맨")
+		registerEmailUser("other@example.com", "남의계정")
+		failAcrossIps(30, "rl@example.com", "10.6.0")
+		repeat(15) { login("rl@example.com", PW, "10.6.9.9").andExpect(status().isTooManyRequests) }
+		login("other@example.com", PW, "10.6.9.9").andExpect(status().isOk)
 	}
 
 	@Test

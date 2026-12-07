@@ -28,6 +28,12 @@ class InMemoryLoginFailureStore(
 	}
 
 	@Synchronized
+	override fun release(key: String) {
+		val w = live(key) ?: return
+		if (w.count > 0) w.count--
+	}
+
+	@Synchronized
 	override fun reset(key: String) {
 		windows.remove(key)
 	}

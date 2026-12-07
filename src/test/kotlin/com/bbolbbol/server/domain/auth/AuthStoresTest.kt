@@ -162,4 +162,25 @@ class AuthStoresTest {
 		store.reset("ip")
 		assertThat(store.count("ip")).isEqualTo(0)
 	}
+
+	@Test
+	@DisplayName("로그인 실패 저장소: release는 선점한 1회만 되돌리고, 0 아래로 내려가거나 끝난 창을 되살리지 않는다")
+	fun loginFailureRelease() {
+		val clock = RefreshTokenStoreTest.MutableClock()
+		val store = InMemoryLoginFailureStore(clock)
+		val window = Duration.ofMinutes(1)
+		store.increment("ip", window)
+		store.increment("ip", window)
+		store.release("ip")
+		assertThat(store.count("ip")).isEqualTo(1)
+		store.release("ip")
+		store.release("ip")
+		assertThat(store.count("ip")).isEqualTo(0)
+		assertThat(store.increment("ip", window)).isEqualTo(1)
+
+		clock.now = clock.now.plusSeconds(60)
+		store.release("ip")
+		assertThat(store.count("ip")).isEqualTo(0)
+		assertThat(store.increment("ip", window)).describedAs("끝난 창 뒤의 release는 새 창에 영향이 없다").isEqualTo(1)
+	}
 }
