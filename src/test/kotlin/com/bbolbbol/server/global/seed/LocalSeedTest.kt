@@ -254,6 +254,26 @@ class LocalSeedTest {
 			.andExpect(jsonPath("$.data.sections[1].title").value("카페 추천"))
 	}
 
+	@Test
+	@DisplayName("방문자 통계 시드(V950): 차마시는뜰 상세에 방문자 5명의 구성과 한줄평 키워드가 나온다")
+	fun visitorStatsSeed() {
+		val placeId = jdbc.queryForObject("SELECT id FROM places WHERE name = '차마시는뜰(한옥 찻집)'", Long::class.java)
+		// local에서는 토큰이 없으면 demo1(id 1)로 인증된다
+		mvc.perform(get("/places/$placeId"))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.visitorStats.visitorCount").value(5))
+			.andExpect(jsonPath("$.data.visitorStats.minVisitorsForStats").value(5))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.topGroup.label").value("20대 남성"))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.topGroup.ratio").value(80))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.ageRatios[*].ageGroup").value(org.hamcrest.Matchers.contains("TWENTIES", "FORTIES")))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.ageRatios[*].ratio").value(org.hamcrest.Matchers.contains(80, 20)))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.genderRatios[*].ratio").value(org.hamcrest.Matchers.contains(80, 20)))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.visitorInterests[*].category").value(org.hamcrest.Matchers.contains("CAFE", "HERITAGE", "PARK")))
+			.andExpect(jsonPath("$.data.visitorStats.demographics.visitorInterests[*].ratio").value(org.hamcrest.Matchers.contains(80, 40, 20)))
+			.andExpect(jsonPath("$.data.visitorStats.topKeywords[*].name").value(org.hamcrest.Matchers.contains("고즈넉해요", "아늑해요", "조용해요")))
+			.andExpect(jsonPath("$.data.visitorStats.topKeywords[*].count").value(org.hamcrest.Matchers.contains(4, 3, 3)))
+	}
+
 	// ---- 사용자 퀘스트 시드(V930)
 
 	private fun token(email: String): String =
