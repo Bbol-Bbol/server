@@ -2,6 +2,7 @@ package com.bbolbbol.server.domain.auth.repository
 
 import org.springframework.context.annotation.Profile
 import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
 import java.time.Duration
 
@@ -22,11 +23,23 @@ class RedisLoginFailureStore(
 		return count
 	}
 
+	/** 키가 있고 1 이상일 때만 1 줄인다(한 번에 실행되는 스크립트라 원자적이다). 없는 키에 DECR을 하면 TTL 없는 -1 키가 생겨서 직접 쓰지 않는다. */
+	override fun release(key: String) {
+		redis.execute(RELEASE_SCRIPT, listOf(PREFIX + key))
+	}
+
 	override fun reset(key: String) {
 		redis.delete(PREFIX + key)
 	}
 
 	companion object {
 		const val PREFIX = "login-fail:"
+
+		private val RELEASE_SCRIPT: DefaultRedisScript<Long> = DefaultRedisScript(
+			"local v = tonumber(redis.call('GET', KEYS[1])) " +
+				"if v and v > 0 then return redis.call('DECR', KEYS[1]) end " +
+				"return 0",
+			Long::class.java,
+		)
 	}
 }

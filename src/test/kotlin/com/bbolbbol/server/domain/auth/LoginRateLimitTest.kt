@@ -77,13 +77,24 @@ class LoginRateLimitTest : AuthFlowTest() {
 	}
 
 	@Test
-	@DisplayName("성공하면 카운터가 초기화된다(9번 실패 -> 성공 -> 9번 실패해도 안 막힘)")
-	fun successResets() {
+	@DisplayName("성공해도 앞선 실패는 지워지지 않는다: 9번 실패 -> 성공 -> 1번 더 실패하면 그다음은 429(성공을 끼워 넣어 제한을 피할 수 없다)")
+	fun successDoesNotClearFailures() {
 		registerEmailUser("rl@example.com", "제한맨")
-		failTimes(9, "10.0.0.6")
+		registerEmailUser("other@example.com", "남의계정")
+		failTimes(9, "10.0.0.6", email = "other@example.com")
 		login("rl@example.com", PW, "10.0.0.6").andExpect(status().isOk)
-		failTimes(9, "10.0.0.6")
-		login("rl@example.com", PW, "10.0.0.6").andExpect(status().isOk)
+		failTimes(1, "10.0.0.6", email = "other@example.com")
+		login("other@example.com", PW, "10.0.0.6").andExpect(status().isTooManyRequests)
+			.andExpect(jsonPath("$.code").value("AUTH429"))
+	}
+
+	@Test
+	@DisplayName("성공한 로그인은 세지 않는다: 같은 IP(학교 와이파이 등)에서 15번 연달아 성공해도 막히지 않는다")
+	fun successesNotCounted() {
+		registerEmailUser("rl@example.com", "제한맨")
+		repeat(15) { login("rl@example.com", PW, "10.0.0.10").andExpect(status().isOk) }
+		failTimes(10, "10.0.0.10")
+		login("rl@example.com", PW, "10.0.0.10").andExpect(status().isTooManyRequests)
 	}
 
 	@Test

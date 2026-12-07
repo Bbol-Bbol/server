@@ -242,6 +242,27 @@ class RedisStoresIT {
 	}
 
 	@Test
+	@DisplayName("로그인 실패: release는 1회만 되돌리고 0 아래로 내려가지 않으며, 없는 키(끝난 창)를 만들지 않는다")
+	fun loginRelease() {
+		for (i in loginImpls()) {
+			val s = i.store
+			s.increment("3.3.3.3", Duration.ofMinutes(1))
+			s.increment("3.3.3.3", Duration.ofMinutes(1))
+			s.release("3.3.3.3")
+			assertThat(s.count("3.3.3.3")).describedAs(i.name).isEqualTo(1)
+			s.release("3.3.3.3")
+			s.release("3.3.3.3")
+			assertThat(s.count("3.3.3.3")).describedAs(i.name).isEqualTo(0)
+			s.release("4.4.4.4")
+			assertThat(s.count("4.4.4.4")).describedAs(i.name).isEqualTo(0)
+			assertThat(s.increment("4.4.4.4", Duration.ofMinutes(1))).describedAs(i.name).isEqualTo(1)
+		}
+		assertThat(redis.hasKey("login-fail:5.5.5.5")).isFalse()
+		RedisLoginFailureStore(redis).release("5.5.5.5")
+		assertThat(redis.hasKey("login-fail:5.5.5.5")).describedAs("release가 TTL 없는 키를 만들지 않는다").isFalse()
+	}
+
+	@Test
 	@DisplayName("로그인 실패: 64개 스레드가 동시에 increment하면 중복 없이 1..64가 나온다(원자적)")
 	fun loginConcurrentAtomic() {
 		for (i in loginImpls()) {
