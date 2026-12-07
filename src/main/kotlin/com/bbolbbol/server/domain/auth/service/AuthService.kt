@@ -38,17 +38,17 @@ class AuthService(
 
 	/**
 	 * clientIp는 서블릿 remoteAddr다(로그인 시도 제한용, X-Forwarded-For는 믿지 않는다).
-	 * 실패(AUTH4011)만 센다. 입력 검증 실패(COMMON400)는 세지 않는다.
+	 * 실패(AUTH4011)만 IP별, 계정(이메일)별로 센다. 입력 검증 실패(COMMON400)는 세지 않는다.
 	 */
 	fun login(request: LoginRequest, clientIp: String): TokenResponse {
-		loginRateLimiter.reserveAttempt(clientIp)
+		loginRateLimiter.reserveAttempt(clientIp, request.email!!)
 		val user = userService.findActiveByEmail(request.email!!)
 		val hash = user?.passwordHash ?: dummyHash
 		val matches = passwordEncoder.matches(request.password!!, hash)
 		if (user == null || user.passwordHash == null || !matches) {
 			throw BusinessException(AuthErrorCode.INVALID_CREDENTIALS)
 		}
-		loginRateLimiter.recordSuccess(clientIp)
+		loginRateLimiter.recordSuccess(clientIp, request.email!!)
 		return tokens(user, isNewUser = !user.onboardingCompleted)
 	}
 

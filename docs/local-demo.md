@@ -137,7 +137,7 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
 - 카카오는 가짜(`FakeKakaoClient`)다. `POST /auth/kakao`의 `kakaoAccessToken`에 `DEV-KAKAO|<kakaoId>|<이메일, 비우면 이메일 없음>|<카카오 닉네임>` 형식을 넣는다.
   예: `DEV-KAKAO|1001|kakao1@example.com|뽈뽈 탐험가!`. `DEV-KAKAO-EXPIRED`는 KAKAO401, `DEV-KAKAO-DOWN`은 KAKAO502.
 - 주의: local에서는 유효한 토큰이 없으면 고정 사용자(id 1, demo1)로 인증된다. 토큰 없이(또는 잘못된 토큰으로) `DELETE /users/me`를 부르면 demo1이 탈퇴 처리된다.
-- 로그인은 같은 IP에서 1분에 10번 실패하면 429 `AUTH429`다(성공은 세지 않지만 앞선 실패를 지우지도 않는다). 재발급은 옛 refresh token을 20초 동안 한 번 더 받아 준다.
+- 로그인은 같은 IP에서 1분에 10번, 또는 같은 계정에 IP와 상관없이 15분에 30번 실패하면 429 `AUTH429`다(성공은 세지 않지만 앞선 실패를 지우지도 않는다). 재발급은 옛 refresh token을 20초 동안 한 번 더 받아 준다.
 
 ## 프로필 색
 프로필(발바닥 아이콘)의 바탕색이다. 아이콘 그림과 고를 수 있는 색 목록은 앱에 있고, 서버는 고른 색 값 하나만 저장한다.
