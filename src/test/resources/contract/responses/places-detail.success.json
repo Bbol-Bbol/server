@@ -38,6 +38,11 @@
     "$.data.todayCompletion.photoDeadline": "datetime|null",
     "$.data.todayCompletion.photoUploaded": "boolean",
     "$.data.visitedBefore": "boolean",
+    "$.data.visitorStats": "object",
+    "$.data.visitorStats.demographics": "null",
+    "$.data.visitorStats.minVisitorsForStats": "integer",
+    "$.data.visitorStats.topKeywords": "array:empty",
+    "$.data.visitorStats.visitorCount": "integer",
     "$.message": "string",
     "$.success": "boolean"
   }
