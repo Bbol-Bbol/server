@@ -85,6 +85,7 @@ class PlaceReviewServiceTest {
 		assertThat(result.content).isEqualTo("아침에 가면 한적해요")
 		assertThat(result.tags.map { it.code }).containsExactly("COZY", "FAMILY")
 		assertThat(result.tags.map { it.name }).containsExactly("아늑해요", "가족")
+		assertThat(result.visitedAt).isEqualTo(LocalDateTime.of(2026, 11, 3, 10, 0))
 		assertThat(result.createdAt).isEqualTo(now)
 		assertThat(result.updatedAt).isEqualTo(now)
 
@@ -199,6 +200,7 @@ class PlaceReviewServiceTest {
 
 		assertThat(result.content).isNull()
 		assertThat(result.tags.map { it.code }).containsExactly("FAMILY", "NIGHT")
+		assertThat(result.visitedAt).isEqualTo(LocalDateTime.of(2026, 11, 3, 10, 0))
 		assertThat(result.createdAt).isEqualTo(now)
 		assertThat(result.updatedAt).isEqualTo(now.plusHours(2))
 		assertThat(reviews.findWithTagsById(written.reviewId)!!.tags.map { it.name }).containsExactlyInAnyOrder("FAMILY", "NIGHT")

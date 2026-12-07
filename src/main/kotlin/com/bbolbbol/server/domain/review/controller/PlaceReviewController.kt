@@ -59,10 +59,11 @@ class PlaceReviewController(
 		description = "장소의 한줄평을 최신순으로 돌려줍니다(커서 방식). 한줄평은 방문 하나에 하나라 같은 사람이 여러 개 쓸 수 있습니다.\n\n" +
 			"- `cursor`: 앞 쪽의 `nextCursor`. 첫 쪽은 빼고 보냅니다(1 이상).\n" +
 			"- `size`: 한 번에 받을 개수(1~50, 기본 20)\n" +
-			"- `canWrite`: 이 장소에 한줄평을 안 쓴 내 방문(도착 인증)이 하나라도 있으면 true입니다(\"한줄평 쓰기\" 버튼).\n" +
+			"- `writableVisits[]`: 이 장소에서 한줄평을 안 쓴 내 방문(도착 인증)의 `completionId`와 `visitedAt`(최신순). 쓰기는 이 `completionId`로 부릅니다.\n" +
+			"- `canWrite`: `writableVisits`가 하나라도 있으면 true입니다(\"한줄평 쓰기\" 버튼).\n" +
 			"- `totalCount`, `tagCounts`: 쪽과 상관없이 장소 전체 기준이고 숨긴 한줄평은 세지 않습니다. `tagCounts`는 그 키워드를 고른 한줄평 수이고 많은 순(같으면 키워드 순서)입니다.\n" +
 			"- `items[]`: 쓴 사람의 `nickname`, `profileColor`(고르지 않았으면 null), `profileImageUrl`(사진이 없으면 null)과 `content`(키워드만 고르면 null), " +
-			"`tags`, `photoUrl`(사진이 없으면 null), `createdAt`, `updatedAt`, `isMine`(내 한줄평이면 true), `hidden`. 내 한줄평도 목록에 들어 있습니다.\n" +
+			"`tags`, `photoUrl`(사진이 없으면 null), `visitedAt`(이 한줄평의 방문 시각), `createdAt`, `updatedAt`, `isMine`(내 한줄평이면 true), `hidden`. 내 한줄평도 목록에 들어 있습니다.\n" +
 			"- 신고 3명으로 숨긴 한줄평은 다른 사람에게는 안 나오고, 쓴 사람의 목록에만 `hidden: true`로 나옵니다.\n" +
 			"- 없거나 비활성인 장소는 `PLACE404`입니다.\n\n" +
 			"**Notion과 다른 점**: Notion에 없는 API입니다.",

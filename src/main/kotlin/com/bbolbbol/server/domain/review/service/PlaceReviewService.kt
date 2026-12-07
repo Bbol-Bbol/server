@@ -9,6 +9,7 @@ import com.bbolbbol.server.domain.review.dto.PlaceReviewItem
 import com.bbolbbol.server.domain.review.dto.PlaceReviewPage
 import com.bbolbbol.server.domain.review.dto.ReviewTagCountItem
 import com.bbolbbol.server.domain.review.dto.ReviewTagItem
+import com.bbolbbol.server.domain.review.dto.WritableVisit
 import com.bbolbbol.server.domain.review.entity.PlaceReview
 import com.bbolbbol.server.domain.review.entity.ReviewTag
 import com.bbolbbol.server.domain.review.exception.ReviewErrorCode
@@ -73,6 +74,7 @@ class PlaceReviewService(
 		val hasNext = rows.size > s
 		val pageRows = rows.take(s)
 		val profiles = userQueryService.publicProfiles(pageRows.map { it.userId }, withInterests = false)
+		val visits = completionService.findVisits(pageRows.map { it.completionId })
 		val items = pageRows.map {
 			val profile = profiles.getValue(it.userId)
 			PlaceReviewItem(
@@ -83,6 +85,7 @@ class PlaceReviewService(
 				content = it.content,
 				tags = ReviewTagItem.sorted(it.tags),
 				photoUrl = photoUrlOf(it),
+				visitedAt = visits.getValue(it.completionId).visitedAt,
 				createdAt = it.createdAt,
 				updatedAt = it.updatedAt,
 				isMine = it.userId == viewerId,
@@ -92,8 +95,10 @@ class PlaceReviewService(
 		val tagCounts = reviews.countTagsByPlaceId(placeId)
 			.sortedWith(compareByDescending<ReviewTagCount> { it.count }.thenBy { it.tag.ordinal })
 			.map { ReviewTagCountItem(it.tag.name, it.tag.label, it.tag.group.name, it.count) }
+		val writable = writableVisits(viewerId, placeId)
 		return PlaceReviewPage(
-			canWrite = writableVisitIds(viewerId, placeId).isNotEmpty(),
+			canWrite = writable.isNotEmpty(),
+			writableVisits = writable,
 			totalCount = reviews.countVisibleByPlaceId(placeId),
 			tagCounts = tagCounts,
 			items = items,
@@ -102,13 +107,16 @@ class PlaceReviewService(
 		)
 	}
 
-	/** 한줄평을 안 쓴 내 방문 id(최신순). */
-	private fun writableVisitIds(userId: Long, placeId: Long): List<Long> {
-		val visitIds = completionService.visitsAt(userId, placeId).map { it.completionId }
-		if (visitIds.isEmpty()) return emptyList()
-		val reviewed = reviews.findReviewedCompletionIds(visitIds).toSet()
-		return visitIds.filter { it !in reviewed }
+	/** 한줄평을 안 쓴 내 방문(최신순). */
+	private fun writableVisits(userId: Long, placeId: Long): List<WritableVisit> {
+		val visits = completionService.visitsAt(userId, placeId)
+		if (visits.isEmpty()) return emptyList()
+		val reviewed = reviews.findReviewedCompletionIds(visits.map { it.completionId }).toSet()
+		return visits.filter { it.completionId !in reviewed }.map { WritableVisit(it.completionId, it.visitedAt) }
 	}
+
+	private fun visitedAtOf(review: PlaceReview): LocalDateTime =
+		completionService.findVisit(review.completionId)!!.visitedAt
 
 	/** 방문(completionId) 하나에 한줄평을 쓴다. 장소는 방문 기록의 장소다(그 뒤 장소가 닫혀도 쓸 수 있다). */
 	@Transactional
@@ -135,7 +143,7 @@ class PlaceReviewService(
 			if (isDuplicateReview(e)) throw BusinessException(ReviewErrorCode.ALREADY_WRITTEN, cause = e)
 			throw e
 		}
-		return MyPlaceReview.of(saved, null)
+		return MyPlaceReview.of(saved, null, visit.visitedAt)
 	}
 
 	@Transactional
@@ -144,7 +152,7 @@ class PlaceReviewService(
 		val review = mine(userId, reviewId)
 		review.edit(input.content, input.tags, LocalDateTime.now(clock))
 		val saved = reviews.saveAndFlush(review)
-		return MyPlaceReview.of(saved, photoUrlOf(saved))
+		return MyPlaceReview.of(saved, photoUrlOf(saved), visitedAtOf(saved))
 	}
 
 	/**
@@ -182,7 +190,7 @@ class PlaceReviewService(
 				review.attachPhoto(newKey, LocalDateTime.now(clock))
 				reviews.flush()
 				if (oldKey != null) deleteFile(oldKey)
-				MyPlaceReview.of(review, fileStorage.url(newKey))
+				MyPlaceReview.of(review, fileStorage.url(newKey), visitedAtOf(review))
 			}!!
 		} catch (e: Throwable) {
 			try {

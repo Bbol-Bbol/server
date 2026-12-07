@@ -26,17 +26,20 @@ data class MyPlaceReview(
 	val tags: List<ReviewTagItem>,
 	val photoUrl: String?,
 	val hidden: Boolean,
+	/** 이 한줄평이 묶인 방문(도착 인증) 시각. */
+	val visitedAt: LocalDateTime,
 	val createdAt: LocalDateTime,
 	val updatedAt: LocalDateTime,
 ) {
 	companion object {
 		/** photoUrl은 저장 key를 주소로 바꾼 값이다(주소 형식은 저장소가 정하므로 호출하는 쪽이 만들어 넘긴다). */
-		fun of(review: PlaceReview, photoUrl: String?) = MyPlaceReview(
+		fun of(review: PlaceReview, photoUrl: String?, visitedAt: LocalDateTime) = MyPlaceReview(
 			reviewId = review.id!!,
 			content = review.content,
 			tags = ReviewTagItem.sorted(review.tags),
 			photoUrl = photoUrl,
 			hidden = review.hidden,
+			visitedAt = visitedAt,
 			createdAt = review.createdAt,
 			updatedAt = review.updatedAt,
 		)
@@ -53,6 +56,8 @@ data class PlaceReviewItem(
 	val tags: List<ReviewTagItem>,
 	/** 한줄평 사진 주소(`/files/reviews/....jpg`). 사진이 없으면 null이다. */
 	val photoUrl: String?,
+	/** 이 한줄평이 묶인 방문(도착 인증) 시각. */
+	val visitedAt: LocalDateTime,
 	val createdAt: LocalDateTime,
 	val updatedAt: LocalDateTime,
 	/** 보는 사람이 쓴 한줄평이면 true(앱이 수정, 삭제 버튼을 보이고 신고 버튼을 숨긴다). */
@@ -61,16 +66,20 @@ data class PlaceReviewItem(
 	val hidden: Boolean,
 )
 
+/** 한줄평을 아직 안 쓴 내 방문 하나. 앱은 completionId로 POST /completions/{completionId}/review를 부른다. */
+data class WritableVisit(val completionId: Long, val visitedAt: LocalDateTime)
+
 /** 장소에서 이 키워드를 고른 한줄평 수. group은 큰 분류 코드(MOOD 등)다. */
 data class ReviewTagCountItem(val code: String, val name: String, val group: String, val count: Long)
 
 /**
  * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이고 숨긴 한줄평은 세지 않는다.
  * 숨긴 한줄평은 쓴 사람의 items에만 hidden = true로 나온다. 내 한줄평도 items에 있다(isMine).
- * canWrite는 한줄평을 안 쓴 내 방문이 이 장소에 하나라도 있으면 true다(방문 하나에 한줄평 하나).
+ * writableVisits는 한줄평을 안 쓴 내 방문(최신순)이고, canWrite는 그것이 하나라도 있으면 true다(방문 하나에 한줄평 하나).
  */
 data class PlaceReviewPage(
 	val canWrite: Boolean,
+	val writableVisits: List<WritableVisit>,
 	val totalCount: Long,
 	val tagCounts: List<ReviewTagCountItem>,
 	val items: List<PlaceReviewItem>,

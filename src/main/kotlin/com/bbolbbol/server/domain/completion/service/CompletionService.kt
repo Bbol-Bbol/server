@@ -127,6 +127,11 @@ class CompletionService(
 	fun findVisit(completionId: Long): CompletionVisit? = completions.findById(completionId).map(CompletionVisit::of).orElse(null)
 
 	/** (review 추가) 이 사람이 이 장소에 남긴 방문 기록 전부(최신순). 한줄평을 안 쓴 방문(쓸 수 있는 방문)을 고르는 데 쓴다. */
+	/** 방문 id 여러 개를 한 번에 읽는다(없는 id는 빠진다). */
+	fun findVisits(completionIds: Collection<Long>): Map<Long, CompletionVisit> =
+		if (completionIds.isEmpty()) emptyMap()
+		else completions.findAllById(completionIds).map(CompletionVisit::of).associateBy { it.completionId }
+
 	fun visitsAt(userId: Long, placeId: Long): List<CompletionVisit> =
 		completions.findByUserIdAndPlaceIdOrderByCompletedAtDescIdDesc(userId, placeId).map(CompletionVisit::of)
 

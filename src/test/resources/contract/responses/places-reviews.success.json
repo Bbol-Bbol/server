@@ -25,6 +25,7 @@
     "$.data.items[].tags[].code": "string",
     "$.data.items[].tags[].name": "string",
     "$.data.items[].updatedAt": "datetime",
+    "$.data.items[].visitedAt": "datetime",
     "$.data.nextCursor": "integer|null",
     "$.data.tagCounts": "array",
     "$.data.tagCounts[]": "object",
@@ -33,6 +34,10 @@
     "$.data.tagCounts[].group": "string",
     "$.data.tagCounts[].name": "string",
     "$.data.totalCount": "integer",
+    "$.data.writableVisits": "array",
+    "$.data.writableVisits[]": "object",
+    "$.data.writableVisits[].completionId": "integer",
+    "$.data.writableVisits[].visitedAt": "datetime",
     "$.message": "string",
     "$.success": "boolean"
   }

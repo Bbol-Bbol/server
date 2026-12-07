@@ -17,6 +17,7 @@
     "$.data.tags[].code": "string",
     "$.data.tags[].name": "string",
     "$.data.updatedAt": "datetime",
+    "$.data.visitedAt": "datetime",
     "$.message": "string",
     "$.success": "boolean"
   }

@@ -181,7 +181,7 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
 방문(도착 인증) 하나에 키워드(최대 3개)와 한 줄 후기(100자), 사진(선택)을 남긴다. 같은 장소를 여러 번 방문하면 그만큼 쓸 수 있다. 포인트는 없다.
 1. demo5(`북촌산책러`)로 로그인한다. 시드 인증 기록의 `completionId`와 `placeId`는 `GET /users/me/completions`에서 고른다.
 2. `GET /review-tags` -> 키워드 목록(분류 6개, 38개)과 `maxTags`(3), `maxContentLength`(100).
-3. `GET /places/{placeId}/reviews` -> 한줄평을 안 쓴 내 방문이 있으면 `canWrite`가 true다.
+3. `GET /places/{placeId}/reviews` -> `writableVisits`에 한줄평을 안 쓴 내 방문(`completionId`, `visitedAt`, 최신순)이 나오고, 하나라도 있으면 `canWrite`가 true다. 각 한줄평에는 방문 시각 `visitedAt`이 있다.
 4. `POST /completions/{completionId}/review` 본문 `{"content":"아침에 가면 한적해요","tags":["COZY","FAMILY"]}` -> 201(`reviewId`). 키워드만 보내도 되고(`content` 빼기) 글만 보내도 된다.
 5. `POST /reviews/{reviewId}/photo`(multipart 파트 `photo`) -> 201, `photoUrl`이 `/files/reviews/<난수>.jpg`다. 다시 올리면 바뀌고 옛 파일은 지워진다.
 6. 다른 계정으로 같은 장소의 목록을 보면 `items[]`에 닉네임, 프로필 색, 키워드, 사진이 나오고 `tagCounts`에 키워드 개수가 나온다.
