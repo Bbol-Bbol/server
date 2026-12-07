@@ -138,6 +138,8 @@ data class PlaceDetail(
 	/** 오늘 이 장소에서 한 내 인증(인증 번호, 시각, 사진 여부, 사진 보너스 마감). 오늘 인증하지 않았으면 null. */
 	val todayCompletion: PlaceTodayCompletion?,
 	val badges: List<Badge>,
+	/** 이 장소를 다녀간 사람들(방문자 수, 연령대·성별·관심사 구성, 많이 고른 키워드). */
+	val visitorStats: VisitorStats,
 ) {
 	companion object {
 		fun of(
@@ -147,6 +149,7 @@ data class PlaceDetail(
 			accepted: Boolean,
 			badges: List<Badge>,
 			todayCompletion: PlaceTodayCompletion?,
+			visitorStats: VisitorStats,
 		): PlaceDetail {
 			val reward = p.effectiveRewardPoint()
 			return PlaceDetail(
@@ -174,7 +177,43 @@ data class PlaceDetail(
 				myLastCompletedAt = s.myLastCompletedAt,
 				todayCompletion = todayCompletion,
 				badges = badges,
+				visitorStats = visitorStats,
 			)
 		}
 	}
 }
+
+/**
+ * 장소 방문자 정보. visitorCount는 이 장소를 한 번이라도 인증한 서로 다른 활성 사용자 수로 항상 준다.
+ * demographics는 visitorCount가 minVisitorsForStats 이상일 때만 주고 그보다 적으면 null이다(방문자가 적으면 누가 왔는지 짐작되므로).
+ * topKeywords는 한줄평에서 고른 키워드라 방문자 수와 상관없이 준다(없으면 빈 목록).
+ */
+data class VisitorStats(
+	val visitorCount: Long,
+	val minVisitorsForStats: Int,
+	val demographics: VisitorDemographics?,
+	val topKeywords: List<VisitorKeyword>,
+)
+
+/**
+ * 방문자 구성. ratio는 visitorCount 대비 백분율(반올림한 정수)이다.
+ * 연령대·성별을 모르는 방문자는 그 목록에서 빠지므로 ageRatios, genderRatios의 합이 100보다 작을 수 있다.
+ * visitorInterests는 한 사람이 관심 카테고리를 여러 개 고를 수 있어 합이 100을 넘을 수 있다.
+ */
+data class VisitorDemographics(
+	/** 가장 많은 연령대+성별 조합. 둘 다 아는 방문자가 없으면 null이다. */
+	val topGroup: VisitorGroupRatio?,
+	val ageRatios: List<VisitorAgeRatio>,
+	val genderRatios: List<VisitorGenderRatio>,
+	val visitorInterests: List<VisitorInterestRatio>,
+)
+
+data class VisitorGroupRatio(val ageGroup: String, val gender: String, val label: String, val ratio: Int)
+
+data class VisitorAgeRatio(val ageGroup: String, val label: String, val ratio: Int)
+
+data class VisitorGenderRatio(val gender: String, val label: String, val ratio: Int)
+
+data class VisitorInterestRatio(val category: String, val label: String, val ratio: Int)
+
+data class VisitorKeyword(val code: String, val name: String, val count: Long)

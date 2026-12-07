@@ -36,6 +36,19 @@ interface PlaceGroupUsersRow {
 	val users: Long
 }
 
+/** 장소 방문자 구성용: 연령대·성별 조합별 서로 다른 방문자 수. 연령대·성별을 안 정했으면 null이다. */
+interface VisitorGroupRow {
+	val ageGroup: AgeGroup?
+	val gender: Gender?
+	val users: Long
+}
+
+/** 장소 방문자 관심사용: 관심 카테고리별 그 카테고리를 고른 방문자 수. */
+interface VisitorInterestRow {
+	val categoryCode: String
+	val users: Long
+}
+
 /** 연속 참여 계산용: 사용자가 참여한 날짜(중복 없음). */
 interface ParticipationDay {
 	val userId: Long
@@ -143,6 +156,36 @@ interface CompletionRepository : JpaRepository<Completion, Long> {
 		@Param("gender") gender: Gender,
 		@Param("minUsers") minUsers: Long,
 	): List<PlaceGroupUsersRow>
+
+	/**
+	 * 이 장소를 한 번이라도 인증한 활성 사용자를 연령대·성별 조합별로 센다(기간 제한 없음).
+	 * 사용자 정보는 user 도메인이라 User 엔티티를 읽기만 하고, 인증 기록은 서브쿼리로 거른다.
+	 */
+	@Query(
+		"""
+		select u.ageGroup as ageGroup, u.gender as gender, count(u) as users
+		from User u
+		where u.status = com.bbolbbol.server.domain.user.entity.UserStatus.ACTIVE
+		  and u.id in (select c.userId from Completion c where c.placeId = :placeId)
+		group by u.ageGroup, u.gender
+		""",
+	)
+	fun countVisitorGroups(@Param("placeId") placeId: Long): List<VisitorGroupRow>
+
+	/** 이 장소를 인증한 활성 사용자의 관심 카테고리별 인원(한 사람이 여러 카테고리를 골랐으면 각각 센다). */
+	@Query(
+		"""
+		select i.categoryCode as categoryCode, count(i) as users
+		from UserInterest i
+		where i.userId in (
+		    select u.id from User u
+		    where u.status = com.bbolbbol.server.domain.user.entity.UserStatus.ACTIVE
+		      and u.id in (select c.userId from Completion c where c.placeId = :placeId)
+		  )
+		group by i.categoryCode
+		""",
+	)
+	fun countVisitorInterests(@Param("placeId") placeId: Long): List<VisitorInterestRow>
 
 	// ---- 인증 카드: 모두 (completedAt, id) 순서로 기준 인증까지(포함)만 센다. 같은 시각이면 id가 작은 쪽이 앞이다.
 

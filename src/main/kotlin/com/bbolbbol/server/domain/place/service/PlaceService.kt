@@ -22,6 +22,7 @@ class PlaceService(
 	private val userStateProvider: PlaceUserStateProvider,
 	private val acceptanceProvider: PlaceAcceptanceProvider,
 	private val recommendationContextFactory: RecommendationContextFactory,
+	private val visitorStatsFactory: VisitorStatsFactory,
 ) {
 
 	private data class Hit(val place: Place, val distance: Double)
@@ -67,7 +68,9 @@ class PlaceService(
 		val badges = recommendationContextFactory.create(userId).badgesOf(place)
 		// 오늘 인증했을 때만 한 번 더 읽는다(인증 뒤 의뢰서를 다시 열어도 사진 올리기와 인증 카드에 쓸 completionId를 알 수 있게)
 		val today = if (state.completedToday) userStateProvider.todayCompletion(userId, placeId) else null
-		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted, badges, today)
+		// 다녀간 사람들(방문자 구성 쿼리, 키워드 쿼리, 방문자가 많으면 관심사 쿼리)
+		val visitorStats = visitorStatsFactory.create(placeId)
+		return PlaceDetail.of(place, state, hotTypeOf(place, state), accepted, badges, today, visitorStats)
 	}
 
 	companion object {
