@@ -104,8 +104,16 @@ class PlaceController(
 			"- `todayCompletion`: 오늘(한국 시간) 이 장소에서 한 내 인증. 오늘 인증하지 않았으면 null입니다. 인증한 뒤 다시 열어도 사진 올리기(`POST /completions/{completionId}/photo`)와 인증 카드(`GET /completions/{completionId}/card`)에 쓸 값을 알 수 있습니다.\n" +
 			"  - `completionId`, `completedAt`(인증 시각), `photoUploaded`(사진을 올렸는지)\n" +
 			"  - `photoDeadline`: 사진 보너스 마감(첫 방문 인증 + 1시간). 재방문은 보너스가 없어서 null입니다. 마감이 지났는지는 앱이 지금 시각과 비교합니다.\n" +
-			"- `badges`: 추천 목록(`GET /places/recommendations`)과 같은 추천 근거 배지. 해당하는 근거가 없으면 빈 배열입니다.\n\n" +
-			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`, `todayCompletion`, `badges`는 Notion에 없는 필드입니다.",
+			"- `badges`: 추천 목록(`GET /places/recommendations`)과 같은 추천 근거 배지. 해당하는 근거가 없으면 빈 배열입니다.\n" +
+			"- `visitorStats`: 이 장소를 인증한 사람들의 통계. 항상 들어 있습니다.\n" +
+			"  - `visitorCount`: 서로 다른 방문자 수(같은 사람이 여러 번 와도 1명, 탈퇴한 사람은 빠짐). 항상 줍니다.\n" +
+			"  - `minVisitorsForStats`: 방문자 구성을 보여주는 최소 방문자 수(지금 5). 앱은 이 숫자를 직접 적지 말고 `demographics`가 null인지로 나눕니다.\n" +
+			"  - `demographics`: 방문자가 `minVisitorsForStats`명 미만이면 null입니다(몇 명만으로 누가 왔는지 짐작되지 않게). 비율(`ratio`)은 `visitorCount`에 대한 0~100 정수 퍼센트이고 많은 순입니다.\n" +
+			"    - `topGroup`: 가장 많은 연령대·성별 묶음(`ageGroup`, `gender`, `label` 예: \"20대 남성\", `ratio`). 둘 다 밝힌 방문자가 없으면 null입니다.\n" +
+			"    - `ageRatios[]`(`ageGroup`, `label`, `ratio`), `genderRatios[]`(`gender`, `label`, `ratio`): 비공개로 고른 방문자는 목록에서 빠지지만 분모에는 들어가서 합이 100보다 작을 수 있습니다.\n" +
+			"    - `visitorInterests[]`: 방문자가 고른 관심 카테고리 상위 3개(`category`, `label`, `ratio`). 한 사람이 여러 개를 고르므로 합이 100을 넘을 수 있습니다.\n" +
+			"  - `topKeywords[]`: 한줄평 키워드 상위 3개(`code`, `name`, `count`). 방문자 수와 관계없이 줍니다. 숨겨진 한줄평은 세지 않고, 한줄평이 없으면 빈 배열입니다.\n\n" +
+			"**Notion과 다른 점**: `hotType`은 `CURATED`이거나 null입니다(`POPULAR`는 만들지 않음). `isAccepted`, `todayCompletion`, `badges`, `visitorStats`는 Notion에 없는 필드입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}")

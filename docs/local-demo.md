@@ -40,6 +40,14 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun --args='--server.port=8099'
 - 인기는 최근 30일 동안 서로 다른 사용자 3명 이상이 인증한 곳만 친다. 집계용 계정은 랭킹에도 나온다.
 - 추천 후보는 요청 좌표(`lat`, `lng`)에서 2km 안 장소다. 어떤 구역이 2km 안에서 `size`개를 못 채우면 그 구역만 3km 안까지 보고, 3km 안에도 없으면 그 구역은 빠진다. 시연 위치에 맞춰 바꾸려면 환경변수 `RECOMMEND_RADIUS_M`(기본 2000), `RECOMMEND_FALLBACK_RADIUS_M`(기본 3000)을 넣고 서버를 다시 띄운다.
 
+## 장소 상세 방문자 통계 (V950)
+장소 상세(`GET /places/{placeId}`)의 `visitorStats`에 방문자 수, 방문자 구성(연령대, 성별, 관심 카테고리 비율), 한줄평 키워드 상위 3개가 나온다. 방문자 구성(`demographics`)은 서로 다른 방문자가 5명(`minVisitorsForStats`) 이상일 때만 나오고 그보다 적으면 null이다. 방문자 수와 키워드는 늘 나온다.
+- **차마시는뜰(한옥 찻집)**: 방문자 5명(crowd01~04 20대 남성, demo8 40대 여성)이라 구성이 나온다. 가장 많은 그룹 20대 남성 80%, 연령대 20대 80%·40대 20%, 성별 남성 80%·여성 20%, 관심 카테고리 카페 80%·유적지 40%·공원 20%, 키워드 고즈넉해요 4·아늑해요 3·조용해요 3.
+- **경복궁**: 방문자 4명(demo4, demo5, demo7, demo10)이라 `demographics`가 null이고 방문자 수만 나온다. 앱에서 "아직 방문한 사람이 적어요" 화면을 볼 때 쓴다.
+- **광장시장, 통인시장, 낙산공원 등**: 방문자가 5명 이상이라 구성은 나오지만 시드 한줄평이 없어 `topKeywords`는 빈 배열이다.
+- **운현궁, 조계사**: 방문 기록이 없어 `visitorCount` 0, `demographics` null, `topKeywords` 빈 배열이다.
+- V950은 crowd01~04의 관심 카테고리와 다섯 명의 한줄평만 더한다. 점수, 랭킹, demo1의 첫 방문 시연은 그대로다.
+
 ## 회원가입 확인용 개발 토큰
 signup의 `verificationToken`에 `<고정값>:<가입할 이메일>`을 넣는다. 고정값은 `application-local.yml`의 `bbolbbol.local.verification-token`(개발용 가짜 값 `DEV-ONLY-FAKE-verification-token`)이다.
 예: `DEV-ONLY-FAKE-verification-token:new1@example.com`
