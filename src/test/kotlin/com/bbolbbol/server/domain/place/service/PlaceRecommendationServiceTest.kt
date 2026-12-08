@@ -15,6 +15,7 @@ import org.junit.jupiter.api.assertThrows
 import org.springframework.test.util.ReflectionTestUtils
 import java.lang.reflect.Proxy
 import java.time.Clock
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
@@ -26,10 +27,14 @@ class PlaceRecommendationServiceTest {
 	private val cafe = PlaceCategory("CAFE", "카페", 100)
 	private val park = PlaceCategory("PARK", "공원", 100)
 
-	private fun place(id: Long, dLat: Double, hot: HotType? = HotType.CURATED, reward: Int? = null, category: PlaceCategory = cafe) = Place(
+	private fun place(
+		id: Long, dLat: Double, hot: HotType? = HotType.CURATED, reward: Int? = null, category: PlaceCategory = cafe,
+		from: LocalDate? = null, until: LocalDate? = null,
+	) = Place(
 		category = category, name = "p$id", address = "a", roadAddress = null, phone = null,
 		lat = 37.5 + dLat, lng = 127.0, radiusM = 100, notifyRadiusM = 200, rewardPoint = reward,
 		kakaoPlaceId = "k$id", kakaoPlaceUrl = "https://place.map.kakao.com/$id", hotType = hot, active = true,
+		availableFrom = from, availableUntil = until,
 	).also { ReflectionTestUtils.setField(it, "id", id) }
 
 	private fun state(visited: Boolean = false, today: Boolean = false, popular: Boolean = false) =
@@ -48,15 +53,20 @@ class PlaceRecommendationServiceTest {
 	/** findInBox 호출 기록: (minLat, maxLat, minLng, maxLng) */
 	private val boxCalls = mutableListOf<List<Double>>()
 
-	/** findInBox만 흉내 낸다: 바운딩 박스 안 장소를 돌려준다(추천은 카테고리로 거르지 않으므로 카테고리 인자는 무시) */
+	/**
+	 * findInBox만 흉내 낸다: 바운딩 박스 안의 그날 열린 장소를 돌려준다(추천은 카테고리로 거르지 않으므로 카테고리 인자는 무시).
+	 * 마지막 인자(today)는 Clock의 오늘이어야 한다.
+	 */
 	private fun repo(places: List<Place>) = Proxy.newProxyInstance(
 		PlaceRepository::class.java.classLoader, arrayOf(PlaceRepository::class.java),
 	) { _, m, args ->
 		if (m.name != "findInBox") throw UnsupportedOperationException(m.name)
 		val (minLat, maxLat, minLng, maxLng) = args.take(4).map { it as Double }
 		assertEquals(true, args[4])
+		val today = args[6] as LocalDate
+		assertEquals(now.toLocalDate(), today)
 		boxCalls += listOf(minLat, maxLat, minLng, maxLng)
-		places.filter { it.lat in minLat..maxLat && it.lng in minLng..maxLng }
+		places.filter { it.isOpenOn(today) && it.lat in minLat..maxLat && it.lng in minLng..maxLng }
 	} as PlaceRepository
 
 	private fun service(
@@ -93,6 +103,7 @@ class PlaceRecommendationServiceTest {
 			}
 		},
 		properties,
+		clock,
 	)
 
 	private val cond = RecommendationCondition(37.5, 127.0, 5)
@@ -334,6 +345,42 @@ class PlaceRecommendationServiceTest {
 		assertEquals(listOf(SectionType.INTEREST), r.sections.map { it.type })
 		assertEquals("CAFE", r.sections.single().category)
 		assertTrue(service(listOf(place(9, 0.0315))).recommend(1, cond).sections.isEmpty())
+	}
+
+	@Test
+	@DisplayName("기간 한정 장소(행사): 오늘(Clock)이 기간 안인 것만 후보이고, 카드에 기간이 담기며 EVENT 배지(종료일)가 맨 앞에 붙는다")
+	fun eventPlaces() {
+		val event = PlaceCategory("EVENT", "행사", 500)
+		val today = now.toLocalDate() // 2026-12-01
+		val ps = listOf(
+			place(1, 0.001),
+			place(2, 0.002, category = event, from = today, until = LocalDate.of(2026, 12, 25)), // 오늘 시작
+			place(3, 0.003, category = event, from = today.plusDays(1), until = LocalDate.of(2026, 12, 10)), // 내일 시작
+			place(4, 0.004, category = event, from = LocalDate.of(2026, 11, 1), until = today.minusDays(1)), // 어제 끝남
+			place(5, 0.005, category = event, from = LocalDate.of(2026, 11, 20), until = today), // 오늘 끝남
+			place(6, 0.006, category = event, from = LocalDate.of(2026, 11, 20)), // 종료일 없음
+		)
+		val cards = service(ps, profile = RecommendationProfile(null, null, listOf("EVENT"))).recommend(1, RecommendationCondition(37.5, 127.0, 10))
+		assertEquals(listOf(SectionType.INTEREST, SectionType.CURATED), cards.sections.map { it.type })
+		assertEquals("행사 추천", cards.section(SectionType.INTEREST).title)
+		assertEquals(listOf(2L, 5L, 6L), cards.ids(SectionType.INTEREST))
+		assertEquals(listOf(1L, 2L, 5L, 6L), cards.ids(SectionType.CURATED))
+
+		val curated = cards.section(SectionType.CURATED).places.associateBy { it.placeId }
+		assertEquals(listOf(BadgeType.CURATED to "뽈뽈 추천"), curated.getValue(1).badges.map { it.type to it.label })
+		assertNull(curated.getValue(1).availableFrom)
+		assertNull(curated.getValue(1).availableUntil)
+		assertEquals(
+			listOf(BadgeType.EVENT to "12/25까지", BadgeType.INTEREST to "행사", BadgeType.CURATED to "뽈뽈 추천"),
+			curated.getValue(2).badges.map { it.type to it.label },
+		)
+		assertEquals(today, curated.getValue(2).availableFrom)
+		assertEquals(LocalDate.of(2026, 12, 25), curated.getValue(2).availableUntil)
+		assertEquals(500, curated.getValue(2).rewardPoint)
+		assertEquals(BadgeType.EVENT to "12/1까지", curated.getValue(5).badges.first().let { it.type to it.label })
+		// 종료일이 없으면 EVENT 배지가 없다
+		assertEquals(listOf(BadgeType.INTEREST, BadgeType.CURATED), curated.getValue(6).badges.map { it.type })
+		assertNull(curated.getValue(6).availableUntil)
 	}
 
 	@Test

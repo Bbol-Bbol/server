@@ -4,6 +4,8 @@ import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceLookupRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDate
 
 /** 도착 인증에 필요한 장소 값. 점수는 RewardPolicy 적용 후(장소 값 > 카테고리 기본 값). */
 data class PlaceCompletionTarget(
@@ -51,20 +53,33 @@ data class PlaceSnapshot(
 )
 
 /**
- * completion, point, ranking, quest, userquest 도메인이 장소 정보를 읽는 공개 진입점. 다른 도메인은 PlaceRepository 대신 이 서비스를 쓴다.
+ * completion, point, ranking, quest, review, userquest 도메인이 장소 정보를 읽는 공개 진입점. 다른 도메인은 PlaceRepository 대신 이 서비스를 쓴다.
+ *
+ * 조회는 세 가지로 나뉜다.
+ * - 지금 열린 장소(활성이고 오늘이 기간 available_from~available_until 안): 도착 인증, 퀘스트 수락, 진행 중 퀘스트([findCompletionTarget], [completionTargets]),
+ *   카카오 id로 찾기([findSnapshotsByKakaoIds]). 기간이 지난 행사는 없는 장소처럼 빠진다. 사용자 퀘스트는 오늘이 아니라 수행일로 본다([findSnapshotOpenOn]).
+ * - 활성 장소(기간을 보지 않음): 한줄평 목록([findSnapshot]). 끝난 행사의 한줄평도 내 기록에서 열 수 있어야 한다.
+ * - 모든 장소(비활성 포함): 과거 기록의 표시 정보([briefs], [rankingBriefs]). 지난 행사의 인증 기록과 이름은 계속 보인다.
  */
 @Service
 @Transactional(readOnly = true)
-class PlaceQueryService(private val lookup: PlaceLookupRepository) {
+class PlaceQueryService(
+	private val lookup: PlaceLookupRepository,
+	private val clock: Clock,
+) {
 
-	/** 활성 장소만. 없거나 비활성이면 null. */
+	/** 지금 열린 장소만. 없거나 비활성이거나 오늘이 기간 밖이면 null. */
 	fun findCompletionTarget(placeId: Long): PlaceCompletionTarget? =
-		lookup.findActiveWithCategory(placeId).orElse(null)?.let(::completionTargetOf)
+		lookup.findOpenWithCategory(placeId, today()).orElse(null)?.let(::completionTargetOf)
 
-	/** (quest 추가) 여러 장소의 인증 대상 값을 한 번에. [findCompletionTarget]처럼 활성 장소만 돌려준다(없는 id와 비활성 장소는 결과에 없다). */
+	/**
+	 * (quest 추가) 여러 장소의 인증 대상 값을 한 번에. [findCompletionTarget]처럼 지금 열린 장소만 돌려준다
+	 * (없는 id, 비활성 장소, 기간이 지난 행사는 결과에 없다).
+	 */
 	fun completionTargets(placeIds: Collection<Long>): Map<Long, PlaceCompletionTarget> {
 		if (placeIds.isEmpty()) return emptyMap()
-		return lookup.findAllWithCategory(placeIds.toSet()).filter { it.active }.associate { it.id!! to completionTargetOf(it) }
+		val today = today()
+		return lookup.findAllWithCategory(placeIds.toSet()).filter { it.isOpenOn(today) }.associate { it.id!! to completionTargetOf(it) }
 	}
 
 	/** 여러 장소의 표시 정보를 한 번에(비활성 포함). 없는 id는 결과에 없다. */
@@ -83,22 +98,34 @@ class PlaceQueryService(private val lookup: PlaceLookupRepository) {
 		}
 	}
 
-	/** (userquest 추가) 활성 장소 하나의 스냅숏. 없거나 비활성이면 null. */
+	/**
+	 * 활성 장소 하나의 스냅숏. 없거나 비활성이면 null. 기간은 보지 않는다(끝난 행사도 나온다).
+	 * 한줄평 목록처럼 지난 방문을 다시 보는 조회에 쓴다. 새로 인증하거나 퀘스트를 만드는 흐름에는 쓰지 않는다([findSnapshotOpenOn]).
+	 */
 	fun findSnapshot(placeId: Long): PlaceSnapshot? =
 		lookup.findActiveWithCategory(placeId).orElse(null)?.let(::snapshotOf)
 
 	/**
-	 * (userquest 추가) 카카오 장소 id로 활성 장소를 찾는다(결과는 kakao_place_id -> 스냅숏). 없는 id와 비활성 장소는 결과에 없다.
+	 * (userquest 추가) date에 열린 장소 하나의 스냅숏. 없거나 비활성이거나 date가 기간 밖이면 null.
+	 * 사용자 퀘스트는 만든 뒤 스냅숏 좌표로 인증하므로, 만들 때 수행일(date)이 행사 기간 안인지 여기서 거른다.
+	 */
+	fun findSnapshotOpenOn(placeId: Long, date: LocalDate): PlaceSnapshot? =
+		lookup.findOpenWithCategory(placeId, date).orElse(null)?.let(::snapshotOf)
+
+	/**
+	 * (userquest 추가) 카카오 장소 id로 지금 열린 장소를 찾는다(결과는 kakao_place_id -> 스냅숏). 없는 id, 비활성 장소, 오늘이 기간 밖인 장소는 결과에 없다.
 	 * kakao_place_id는 DB 유니크라 id마다 장소는 하나다.
 	 */
 	fun findSnapshotsByKakaoIds(kakaoPlaceIds: Collection<String>): Map<String, PlaceSnapshot> {
 		if (kakaoPlaceIds.isEmpty()) return emptyMap()
-		return lookup.findActiveByKakaoPlaceIds(kakaoPlaceIds.toSet()).associate { it.kakaoPlaceId to snapshotOf(it) }
+		return lookup.findOpenByKakaoPlaceIds(kakaoPlaceIds.toSet(), today()).associate { it.kakaoPlaceId to snapshotOf(it) }
 	}
 
 	fun isKnownCategory(code: String): Boolean = lookup.existsCategoryCode(code)
 
 	fun placeIdsByCategory(code: String): List<Long> = lookup.findIdsByCategoryCode(code)
+
+	private fun today(): LocalDate = LocalDate.now(clock)
 
 	private fun snapshotOf(place: Place) = PlaceSnapshot(
 		placeId = place.id!!,

@@ -22,10 +22,14 @@ class RecommendationContext(
 	val ageLabel: String? = profile.ageGroup?.let { AGE_LABELS[it] }
 	val genderLabel: String? = profile.gender?.let { GENDER_LABELS[it] }
 
-	/** 장소가 해당하는 추천 근거 전부. 순서: 연령대+성별 인기 → 연령대 인기 → 성별 인기 → 관심 카테고리 → 뽈뽈 추천 */
+	/**
+	 * 장소가 해당하는 추천 근거 전부. 순서: 기간 한정(행사 종료일) → 연령대+성별 인기 → 연령대 인기 → 성별 인기 → 관심 카테고리 → 뽈뽈 추천.
+	 * 종료일이 있는 장소에는 "12/25까지" 배지를 맨 앞에 단다(앱의 홈 카드는 첫 배지만 그린다).
+	 */
 	fun badgesOf(place: Place): List<Badge> {
 		val id = place.id!!
 		return buildList {
+			place.availableUntil?.let { add(Badge(BadgeType.EVENT, "${it.monthValue}/${it.dayOfMonth}까지")) }
 			if (id in ageGenderPopular) add(Badge(BadgeType.AGE_GENDER_POPULAR, "$ageLabel $genderLabel 인기"))
 			if (id in agePopular) add(Badge(BadgeType.AGE_POPULAR, "$ageLabel 인기"))
 			if (id in genderPopular) add(Badge(BadgeType.GENDER_POPULAR, "$genderLabel 인기"))

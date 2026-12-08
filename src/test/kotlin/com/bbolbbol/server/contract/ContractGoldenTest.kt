@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.reque
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Files
+import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -69,6 +70,7 @@ class ContractGoldenTest {
 	private var heritageId = 0L
 	private var cafeId = 0L
 	private var dormantId = 0L
+	private var eventId = 0L
 	private var otherNickname = "계약타인"
 	private var otherUserId = 0L
 	private var otherCompletionId = 0L
@@ -91,6 +93,11 @@ class ContractGoldenTest {
 		// 핫플(CURATED) + 도로명주소/전화번호가 있는 장소: null 가능 필드의 "값이 있는" 표본
 		cafeId = newPlace("CAFE", "계약카페", "서울 종로구 계약로 1", "02-000-0000", 100, 0.001, HotType.CURATED)
 		dormantId = newPlace("CAFE", "계약휴게소", null, null, 100, 0.002, null)
+		// 기간 한정 장소(행사): availableFrom, availableUntil, imageUrl의 "값이 있는" 표본. 계약 테스트의 날짜(2026-11-10 안팎)가 기간 안이다
+		eventId = newPlace(
+			"EVENT", "계약축제", null, null, 300, 0.003, HotType.CURATED,
+			from = LocalDate.of(2026, 11, 1), until = LocalDate.of(2026, 11, 30), imageUrl = "https://example.com/contract-event.jpg",
+		)
 		// 다른 사용자의 완료 기록(사진 업로드의 COMPLETION403, 랭킹의 isMe=false 표본)
 		val otherDone = request(HttpMethod.POST, "/places/$dormantId/completions")
 			.header("Authorization", otherBearer)
@@ -118,7 +125,10 @@ class ContractGoldenTest {
 		jdbc.update("DELETE FROM users WHERE email LIKE 'contract-%' OR nickname LIKE '계약%' OR nickname LIKE '새이름%'")
 	}
 
-	private fun newPlace(code: String, name: String, road: String?, phone: String?, radius: Int, dLat: Double, hot: HotType?, kakaoId: String? = null): Long {
+	private fun newPlace(
+		code: String, name: String, road: String?, phone: String?, radius: Int, dLat: Double, hot: HotType?, kakaoId: String? = null,
+		from: LocalDate? = null, until: LocalDate? = null, imageUrl: String? = null,
+	): Long {
 		val c = categories.findAll().first { it.code == code }
 		val n = seq.incrementAndGet()
 		val p = places.saveAndFlush(
@@ -126,7 +136,7 @@ class ContractGoldenTest {
 				category = c, name = name, address = "서울 종로구 $name 1", roadAddress = road, phone = phone,
 				lat = baseLat + dLat, lng = baseLng, radiusM = radius, notifyRadiusM = radius + 100, rewardPoint = null,
 				kakaoPlaceId = kakaoId ?: "contract-$n", kakaoPlaceUrl = "https://example.com/contract-$n",
-				hotType = hot, active = true,
+				hotType = hot, active = true, availableFrom = from, availableUntil = until, imageUrl = imageUrl,
 			),
 		)
 		return p.id!!.also { createdPlaces += it }
@@ -474,7 +484,8 @@ class ContractGoldenTest {
 		}
 
 		step("places-detail") {
-			val samples = listOf(heritageId, cafeId, dormantId).map { send(detail, token, vars = mapOf("placeId" to it)) }
+			// 행사(계약축제)는 기간과 포스터가 있는 표본, 나머지는 셋 다 null인 표본
+			val samples = listOf(heritageId, cafeId, dormantId, eventId).map { send(detail, token, vars = mapOf("placeId" to it)) }
 			golden(detail, "success", 200, "COMMON200", *samples.toTypedArray())
 			golden(detail, "error-PLACE404", 404, "PLACE404", send(detail, token, vars = mapOf("placeId" to 999_999_999L)))
 		}

@@ -84,18 +84,21 @@ class PlaceApiIntegrationTest {
 	// ---- /place-categories
 
 	@Test
-	@DisplayName("카테고리 목록: 8개, 명세 순서와 점수")
+	@DisplayName("카테고리 목록: 명세의 8개(명세 순서와 점수) 뒤에 행사(EVENT, 500점)가 있다")
 	fun categoriesOk() {
 		authed("/place-categories").andExpect {
 			status { isOk() }
 			jsonPath("$.success") { value(true) }
 			jsonPath("$.code") { value("COMMON200") }
-			jsonPath("$.data.categories.length()") { value(8) }
+			jsonPath("$.data.categories.length()") { value(9) }
 			jsonPath("$.data.categories[0].code") { value("CAFE") }
 			jsonPath("$.data.categories[0].name") { value("카페") }
 			jsonPath("$.data.categories[0].rewardPoint") { value(100) }
 			jsonPath("$.data.categories[7].code") { value("HERITAGE") }
 			jsonPath("$.data.categories[7].rewardPoint") { value(300) }
+			jsonPath("$.data.categories[8].code") { value("EVENT") }
+			jsonPath("$.data.categories[8].name") { value("행사") }
+			jsonPath("$.data.categories[8].rewardPoint") { value(500) }
 		}
 	}
 
@@ -139,20 +142,21 @@ class PlaceApiIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("JSON 키: 목록 항목은 명세 필드명에 isAccepted를 더한 것과 정확히 같다(isHot, isCompleted, isAccepted가 hot, completed, accepted로 바뀌지 않는다)")
+	@DisplayName("JSON 키: 목록 항목은 명세 필드명에 isAccepted, availableFrom, availableUntil을 더한 것과 정확히 같다(isHot, isCompleted, isAccepted가 hot, completed, accepted로 바뀌지 않는다)")
 	fun summaryExactJsonKeys() {
 		val keys = authed("/places?lat=$lat&lng=$lng&radius=2000").jsonKeys("/data/places/0")
 		assertEquals(
 			listOf(
 				"placeId", "name", "category", "lat", "lng", "distance", "radius", "notifyRadius",
 				"rewardPoint", "expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted",
+				"availableFrom", "availableUntil",
 			),
 			keys,
 		)
 	}
 
 	@Test
-	@DisplayName("JSON 키: 상세는 명세 필드명에 isAccepted, todayCompletion, badges, visitorStats를 더한 것과 정확히 같다")
+	@DisplayName("JSON 키: 상세는 명세 필드명에 isAccepted, todayCompletion, badges, availableFrom, availableUntil, imageUrl, visitorStats를 더한 것과 정확히 같다")
 	fun detailExactJsonKeys() {
 		val keys = authed("/places/$farId").jsonKeys("/data")
 		assertEquals(
@@ -160,7 +164,7 @@ class PlaceApiIntegrationTest {
 				"placeId", "name", "category", "categoryName", "address", "roadAddress", "phone", "lat", "lng",
 				"radius", "notifyRadius", "kakaoPlaceUrl", "rewardPoint", "expectedPoint", "photoBonusAvailable",
 				"isHot", "hotType", "completedCount", "visitedBefore", "isCompleted", "isAccepted", "myLastCompletedAt", "todayCompletion",
-				"badges", "visitorStats",
+				"badges", "availableFrom", "availableUntil", "imageUrl", "visitorStats",
 			),
 			keys,
 		)

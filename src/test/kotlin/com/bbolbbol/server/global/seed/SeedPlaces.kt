@@ -19,9 +19,12 @@ object SeedPlaces {
 	/** 종로구 시드(V900) 장소: `name IN (...)` */
 	val JONGNO = "name IN (${JONGNO_NAMES.joinToString(", ") { "'" + it.replace("'", "''") + "'" }})"
 
-	/** 테스트 지역 시드(V902, 동작구 24곳). 서울 시드(V903)는 동작구 주소를 넣지 않는다. */
-	const val DONGJAK = "address LIKE '서울 동작구 %'"
+	/** 행사 시드(V905, 17단계): 서울시 문화행사에서 온 기간 한정 장소. id가 `SEOUL-EVENT-<행사 번호>`다. */
+	const val EVENT = "kakao_place_id LIKE 'SEOUL-EVENT-%'"
 
-	/** 서울 시드(V903): 종로구 시드와 동작구 시드가 아닌 장소 */
-	val SEOUL = "NOT ($JONGNO) AND NOT ($DONGJAK)"
+	/** 테스트 지역 시드(V902, 동작구 24곳). 서울 시드(V903)는 동작구 주소를 넣지 않는다. 행사 시드(V905)에는 동작구 주소가 있어 따로 뺀다. */
+	const val DONGJAK = "(address LIKE '서울 동작구 %' AND NOT ($EVENT))"
+
+	/** 서울 시드(V903): 종로구 시드, 동작구 시드, 행사 시드가 아닌 장소 */
+	val SEOUL = "NOT ($JONGNO) AND NOT $DONGJAK AND NOT ($EVENT)"
 }

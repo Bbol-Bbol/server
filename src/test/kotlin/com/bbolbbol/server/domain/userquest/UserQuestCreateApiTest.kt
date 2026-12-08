@@ -181,6 +181,27 @@ class UserQuestCreateApiTest : UserQuestTestBase() {
 	}
 
 	@Test
+	@DisplayName("기간 한정 장소(행사)로는 수행일이 행사 기간 안일 때만 만들 수 있다: 기간 밖이면 PLACE404이고 퀘스트가 남지 않으며, 시작일과 종료일 당일은 된다")
+	fun eventPlacePeriod() {
+		// 오늘(11-10)은 행사 전이다. 행사는 11-12 ~ 11-14
+		val from = today.plusDays(2)
+		val until = today.plusDays(4)
+		val event = fx.place("EVENT", "가을축제", availableFrom = from, availableUntil = until)
+
+		createQuest(createBody(placeId = event, questDate = today)).expectError(404, "PLACE404")
+		createQuest(createBody(placeId = event, questDate = from.minusDays(1))).expectError(404, "PLACE404")
+		createQuest(createBody(placeId = event, questDate = until.plusDays(1))).expectError(404, "PLACE404")
+		assertThat(count("SELECT COUNT(*) FROM user_quests WHERE creator_id = ?", me)).isZero()
+
+		val first = created(createBody(placeId = event, questDate = from))
+		assertThat(first.at("/placeId").asLong()).isEqualTo(event)
+		assertThat(first.at("/category").asString()).isEqualTo("EVENT")
+		assertThat(first.at("/questDate").asString()).isEqualTo(from.toString())
+		created(createBody(placeId = event, questDate = until))
+		assertThat(count("SELECT COUNT(*) FROM user_quests WHERE creator_id = ? AND place_id = ?", me, event)).isEqualTo(2)
+	}
+
+	@Test
 	@DisplayName("카카오 장소를 확인하지 못하면 USERQUEST4003: 서울 밖, 모르는 id, 이름 힌트로 못 찾음, 좌표 힌트에서 2km 밖")
 	fun kakaoNotVerified() {
 		createQuest(kakaoBody("FAKE-1004", "해운대", 35.1587, 129.1604)).expectError(400, "USERQUEST4003")
