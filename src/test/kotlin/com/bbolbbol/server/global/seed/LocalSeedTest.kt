@@ -151,8 +151,8 @@ class LocalSeedTest {
 			count("SELECT COUNT(*) FROM places WHERE $seoul AND kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id)"),
 		).isZero()
 		// V903은 추천·포인트가 비고 모두 활성이었다. V904(17단계 장소 거르기·보상 차등)가 바꾼 뒤의 값이다(scripts/tune-places.mjs의 2026-12-09 리포트와 같다):
-		// 숨김 1,609곳, 추천 86곳(사적 4 + 주요 공원 82), 포인트는 500(사적 4)·400(시도 지정 3)·200(주요 공원 82)·100(남은 스터디카페 69)뿐이다
-		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND active = FALSE")).isEqualTo(1609)
+		// 숨김 1,614곳(아직 열지 않은 5곳 포함), 추천 86곳(사적 4 + 주요 공원 82), 포인트는 500(사적 4)·400(시도 지정 3)·200(주요 공원 82)·100(남은 스터디카페 69)뿐이다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND active = FALSE")).isEqualTo(1614)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND hot_type IS NOT NULL")).isEqualTo(86)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND hot_type IS NOT NULL AND hot_type <> 'CURATED'")).isZero()
 		assertThat(
@@ -187,24 +187,24 @@ class LocalSeedTest {
 	fun tunedPlaces() {
 		fun activeOf(code: String) = count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id WHERE p.active = TRUE AND c.code = '$code'")
 		val active = count("SELECT COUNT(*) FROM places WHERE active = TRUE")
-		// 3,739곳 중 원래 비활성 6곳(프랜차이즈 카페)과 V904가 숨긴 1,609곳을 뺀 2,124곳이 남는다
+		// 3,739곳 중 원래 비활성 6곳(프랜차이즈 카페)과 V904가 숨긴 1,614곳을 뺀 2,119곳이 남는다
 		assertThat(count("SELECT COUNT(*) FROM places")).isEqualTo(3739)
-		assertThat(active).isEqualTo(2124)
-		assertThat(count("SELECT COUNT(*) FROM places WHERE active = FALSE")).isEqualTo(1615)
-		// 작은도서관: 이름에 "작은도서관"(공백 무시)이 있는 활성 도서관은 없다. 도서관 688곳 중 367곳을 숨겨 321곳이 남는다
+		assertThat(active).isEqualTo(2119)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE active = FALSE")).isEqualTo(1620)
+		// 작은도서관: 이름에 "작은도서관"(공백 무시)이 있는 활성 도서관은 없다. 도서관 688곳 중 작은도서관 367곳과 아직 열지 않은 1곳을 숨겨 320곳이 남는다
 		assertThat(
 			count(
 				"SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id " +
 					"WHERE c.code = 'LIBRARY' AND p.active = TRUE AND REPLACE(p.name, ' ', '') LIKE '%작은도서관%'",
 			),
 		).isZero()
-		assertThat(activeOf("LIBRARY")).isEqualTo(321)
+		assertThat(activeOf("LIBRARY")).isEqualTo(320)
 		// 카페는 1km 칸마다 1곳(숨김 예외 2곳 포함 545곳)이라 활성 장소의 40%에서 26% 아래로 줄고, 스터디카페는 3km 칸마다 1곳이라 74곳이 남는다
 		assertThat(activeOf("CAFE")).isEqualTo(545)
 		assertThat(activeOf("CAFE") * 100 / active).isLessThan(26)
 		assertThat(activeOf("STUDY_CAFE")).isEqualTo(74)
-		// 그 밖의 분류는 숨기지 않았다
-		for ((code, total) in mapOf("PARK" to 835, "HERITAGE" to 44, "MUSEUM" to 156, "MOVIE" to 89, "SHOPPING" to 60)) {
+		// 그 밖의 분류는 아직 열지 않은 곳만 숨겼다(공원 835곳 중 1, 박물관 156곳 중 2, 쇼핑센터 60곳 중 1)
+		for ((code, total) in mapOf("PARK" to 834, "HERITAGE" to 44, "MUSEUM" to 154, "MOVIE" to 89, "SHOPPING" to 59)) {
 			assertThat(activeOf(code)).describedAs(code).isEqualTo(total)
 		}
 
@@ -231,8 +231,12 @@ class LocalSeedTest {
 		assertThat(count("SELECT COUNT(*) FROM places WHERE hot_type = 'CURATED' AND active = FALSE")).isZero()
 		// 이름의 "근린"·"도시자연"만 다른 주요 공원도 붙였다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")
 		assertThat(count("SELECT COUNT(*) FROM places WHERE name IN ('여의도공원', '선유도공원', '탑골공원', '효창공원') AND reward_point = 200 AND hot_type = 'CURATED'")).isEqualTo(4)
-		// 아직 열지 않은 곳(이름의 괄호 안에 "예정")은 5곳이고 점수와 추천을 주지 않았다
-		assertThat(count("SELECT COUNT(*) FROM places WHERE name LIKE '%(%예정)'")).isEqualTo(5)
+		// 아직 열지 않은 곳(이름의 괄호 안에 "예정")은 5곳이고 모두 숨겼다. 점수와 추천도 주지 않았다
+		assertThat(jdbc.queryForList("SELECT name FROM places WHERE name LIKE '%(%예정)'", String::class.java)).containsExactlyInAnyOrder(
+			"온수근린공원 (2026년 12월 예정)", "신세계백화점 수서역점(2029년예정)", "증권박물관 (2028년 4월 예정)",
+			"국립한국문학관 (2027년 4월 예정)", "서울시립김병주도서관 (2027년 9월 예정)",
+		)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE name LIKE '%(%예정)' AND active = TRUE")).isZero()
 		assertThat(count("SELECT COUNT(*) FROM places WHERE name LIKE '%(%예정)' AND (reward_point IS NOT NULL OR hot_type IS NOT NULL)")).isZero()
 
 		// 데모 기록(도착 인증, 파티 퀘스트)이 걸린 장소는 숨기지 않았다. 비활성은 전부터 비활성인 샘플 프랜차이즈 카페뿐이다

@@ -214,7 +214,7 @@ function main() {
     `점수: 유적지가 국가유산과 맞으면(${MATCH_METERS.heritage}m) ${HERITAGE_TOP_KINDS.join('·')} ${POINTS.heritageTop}점+CURATED, 보물·시도 지정 ${POINTS.heritage}점. 주요 공원(${MATCH_METERS.park}m) ${POINTS.park}점+CURATED. 남은 스터디카페 ${POINTS.studyCafe}점`,
     ...(args.heritageExact.length ? [`국가유산과 이름이 정확히 같으면 점수를 주는 분류: ${args.heritageExact.join(', ')}`] : []),
     ...(args.parkIgnoreWords.length ? [`주요 공원 이름을 견줄 때는 ${args.parkIgnoreWords.map((w) => `"${w}"`).join('·')}도 뺀다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")`] : []),
-    `이름의 괄호 안에 "${NOT_OPEN_WORD}"이 있는 곳(아직 열지 않은 곳)에는 점수와 CURATED를 주지 않는다`,
+    `이름의 괄호 안에 "${NOT_OPEN_WORD}"이 있는 곳(아직 열지 않은 곳)은 숨긴다(모든 파일, 모든 분류. 칸 상한 계산에도 넣지 않는다). 이번에 ${summary.hideReasons['not-open']}곳`,
     '이름 맞추기: 괄호·"서울"·공백·가운뎃점을 빼고, 같거나 서로 포함하면 같은 곳. 후보가 여럿이면 정확히 같은 이름 먼저',
     `시드에서 이미 비활성인 곳 ${summary.inactiveReconfirmed.length}곳(대형 프랜차이즈 카페)도 active = FALSE로 다시 적는다(원래 비활성 재확인). local 시드에서는 바뀌는 것이 없고, 시드를 그 전 상태로 넣은 DB에서는 그 장소가 숨는다`,
     'kakao_place_id 기준 UPDATE만 쓴다(장소 ID를 바꾸지 않는다). 두 번 돌려도 결과가 같다. 시드에만 있는 SAMPLE 행은 실서버에서 0행이 바뀐다',
@@ -268,7 +268,7 @@ function main() {
     otherCategoryHeritage: result.otherCategoryHeritage.map((h) => ({ ...brief(h.place), kind: h.match.item.kind, heritageName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM, rule: h.rule })),
     parkMatches: result.parkMatches.map((h) => ({ ...brief(h.place), parkName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM })),
     parkLosers: result.parkLosers.map((h) => ({ ...brief(h.place), parkName: h.match.item.name, wonBy: h.wonBy })),
-    notOpen: result.notOpen.map((n) => ({ ...brief(n.place), wouldMatch: n.wouldMatch })),
+    notOpen: result.notOpen.map((n) => ({ ...brief(n.place), wouldMatch: n.wouldMatch, kept: n.kept })),
     parkLooseExtra: result.parkLooseExtra.map((h) => ({ ...brief(h.place), parkName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM })),
     unmatched: summary.unmatched,
     demo: {
@@ -310,7 +310,9 @@ function main() {
   if (demo.missingFiles.length) console.log(`  확인하지 못한 데모 시드: ${demo.missingFiles.join(', ')}`);
   console.log(`갱신 SQL(UPDATE ${statements}문, 그중 원래 비활성 재확인 ${summary.inactiveReconfirmed.length}곳): ${args.sqlOut}`);
   if (args.deploySqlOut) console.log(`실서버용 갱신 SQL: ${args.deploySqlOut}`);
-  if (result.notOpen.length) console.log(`아직 열지 않은 곳(점수·추천 제외) ${result.notOpen.length}곳: ${result.notOpen.map((n) => n.place.name).join(', ')}`);
+  if (result.notOpen.length) {
+    console.log(`아직 열지 않은 곳 ${result.notOpen.length}곳(숨김 ${summary.hideReasons['not-open']}곳): ${result.notOpen.map((n) => `${n.place.name}${n.kept ? '(숨김 예외로 남김)' : ''}`).join(', ')}`);
+  }
   console.log(`리포트: ${args.report}`);
   console.log(`숫자와 목록(JSON): ${args.reportJson}`);
 }

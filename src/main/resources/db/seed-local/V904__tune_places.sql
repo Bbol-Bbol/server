@@ -8,7 +8,7 @@
 -- 숨김(active=FALSE): 도서관 중 이름에 "작은도서관"이 있거나 공공데이터 종류가 작은도서관인 곳(80m), V903 안에서 CAFE 0.01도 칸마다 1곳, STUDY_CAFE 0.03도 칸마다 1곳만 남김(selectPerCell 순서). 숨김 예외 목록의 장소는 숨기지 않는다
 -- 점수: 유적지가 국가유산과 맞으면(1000m) 국보·사적·사적및명승 500점+CURATED, 보물·시도 지정 400점. 주요 공원(500m) 200점+CURATED. 남은 스터디카페 100점
 -- 주요 공원 이름을 견줄 때는 "근린"·"도시자연"도 뺀다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")
--- 이름의 괄호 안에 "예정"이 있는 곳(아직 열지 않은 곳)에는 점수와 CURATED를 주지 않는다
+-- 이름의 괄호 안에 "예정"이 있는 곳(아직 열지 않은 곳)은 숨긴다(모든 파일, 모든 분류. 칸 상한 계산에도 넣지 않는다). 이번에 5곳
 -- 이름 맞추기: 괄호·"서울"·공백·가운뎃점을 빼고, 같거나 서로 포함하면 같은 곳. 후보가 여럿이면 정확히 같은 이름 먼저
 -- 시드에서 이미 비활성인 곳 6곳(대형 프랜차이즈 카페)도 active = FALSE로 다시 적는다(원래 비활성 재확인). local 시드에서는 바뀌는 것이 없고, 시드를 그 전 상태로 넣은 DB에서는 그 장소가 숨는다
 -- kakao_place_id 기준 UPDATE만 쓴다(장소 ID를 바꾸지 않는다). 두 번 돌려도 결과가 같다. 시드에만 있는 SAMPLE 행은 실서버에서 0행이 바뀐다
@@ -1638,6 +1638,13 @@ UPDATE places SET active = FALSE WHERE kakao_place_id = '2106107660'; -- 공라�
 UPDATE places SET active = FALSE WHERE kakao_place_id = '2115667151'; -- 일취월장관리형스터디카페 목동1관
 UPDATE places SET active = FALSE WHERE kakao_place_id = '2136571103'; -- 카공족 휘경점
 UPDATE places SET active = FALSE WHERE kakao_place_id = '2139694897'; -- 카공족 회기경희대점
+
+-- 아직 열지 않은 곳 숨김(이름의 괄호 안에 "예정"): 5곳
+UPDATE places SET active = FALSE WHERE kakao_place_id = '34236158'; -- 온수근린공원 (2026년 12월 예정)
+UPDATE places SET active = FALSE WHERE kakao_place_id = '634189251'; -- 신세계백화점 수서역점(2029년예정)
+UPDATE places SET active = FALSE WHERE kakao_place_id = '989142745'; -- 증권박물관 (2028년 4월 예정)
+UPDATE places SET active = FALSE WHERE kakao_place_id = '1428605478'; -- 국립한국문학관 (2027년 4월 예정)
+UPDATE places SET active = FALSE WHERE kakao_place_id = '1498489534'; -- 서울시립김병주도서관 (2027년 9월 예정)
 
 -- 국보·사적·사적및명승: 500점, 뽈뽈 추천: 11곳
 UPDATE places SET reward_point = 500, hot_type = 'CURATED' WHERE kakao_place_id = '8075129'; -- 종묘

@@ -376,26 +376,74 @@ test('isNotOpenName: 괄호 안에 "예정"이 있으면 아직 열지 않은 �
   assert.equal(isNotOpenName(null), false);
 });
 
-test('tunePlaces: 아직 열지 않은 곳("예정")에는 점수와 추천을 주지 않고, 주요 공원 자리도 차지하지 않는다', () => {
+test('tunePlaces: 아직 열지 않은 곳("예정")은 파일과 분류를 가리지 않고 숨기고, 점수와 주요 공원 자리도 주지 않는다', () => {
   const notYet = place('온수근린공원 (2026년 12월 예정)', 'PARK', { lat: north(37.50, 10) });
   const open = place('온수공원 산책로', 'PARK', { lat: north(37.50, 200) });
-  const heritageNotYet = place('새 유적전시관 (2027년 예정)', 'HERITAGE', { lat: 37.56 });
+  const heritageNotYet = place('새 유적전시관 (2027년 예정)', 'HERITAGE', { file: 'V900', lat: 37.56, hotType: CURATED });
   const studyNotYet = place('열공스터디카페 (12월 오픈 예정)', 'STUDY_CAFE', { file: 'V902', lat: 37.58 });
+  const mallNotYet = place('신세계백화점 수서역점(2029년예정)', 'SHOPPING', { lat: 37.59 });
+  const alreadyOff = place('문 닫은 카페 (재오픈 예정)', 'CAFE', { file: 'V902', active: false });
   const parks = [{ id: '1', name: '온수도시자연공원', lat: 37.50, lng: 127.005 }];
   const heritage = [{ id: 'h1', kind: '사적', name: '새 유적전시관', lat: 37.56, lng: 127.005, cancelled: false }];
-  const r = tune({ places: [notYet, open, heritageNotYet, studyNotYet], parks, heritage });
-  for (const name of [notYet.name, heritageNotYet.name, studyNotYet.name]) {
-    const d = decisionOf(r, name);
-    assert.equal(d.score, null, name);
-    assert.equal(d.hide, null, name); // 숨기지는 않는다
-    assert.equal(updateStatement(d), null, name);
+  const r = tune({ places: [notYet, open, heritageNotYet, studyNotYet, mallNotYet, alreadyOff], parks, heritage });
+  for (const p of [notYet, heritageNotYet, studyNotYet, mallNotYet]) {
+    const d = decisionOf(r, p.name);
+    assert.equal(d.hide.reason, 'not-open', p.name);
+    assert.equal(d.keptBy, null, p.name);
+    assert.equal(d.score, null, p.name);
+    assert.equal(finalState(d).active, false, p.name);
+    assert.equal(updateStatement(d), `UPDATE places SET active = FALSE WHERE kakao_place_id = '${p.kakaoPlaceId}'; -- ${p.name}`);
   }
   // 열지 않은 곳이 빠지면 같은 주요 공원은 다음 후보에 붙는다
   assert.deepEqual(finalState(decisionOf(r, '온수공원 산책로')), { active: true, rewardPoint: 200, hotType: CURATED });
-  assert.deepEqual(r.notOpen.map((n) => [n.place.name, n.wouldMatch]), [
-    [notYet.name, '온수도시자연공원'], [heritageNotYet.name, '새 유적전시관'], [studyNotYet.name, null],
+  // 시드에서 이미 비활성인 곳은 판정 대상이 아니다(원래 비활성 재확인으로만 적힌다)
+  assert.equal(decisionOf(r, alreadyOff.name).hide, null);
+  assert.deepEqual(r.notOpen.map((n) => [n.place.name, n.wouldMatch, n.kept]), [
+    [notYet.name, '온수도시자연공원', false], [heritageNotYet.name, '새 유적전시관', false], [studyNotYet.name, null, false], [mallNotYet.name, null, false],
   ]);
   assert.equal(r.heritageMatches.length, 0);
+  // 기존 뽈뽈 추천이었던 곳이 숨으면 요약의 "추천인데 숨는 곳"에 나온다
+  assert.deepEqual(summarize(r, { library: [], parks, heritage }).curatedHidden.map((d) => d.name), [heritageNotYet.name]);
+});
+
+test('tunePlaces: 아직 열지 않은 곳은 다른 숨김 규칙보다 먼저 보고, 칸 상한의 자리를 차지하지 않는다', () => {
+  const notYetCafe = place('새 카페 (2027년 예정)', 'CAFE');
+  const second = place('순번 2', 'CAFE', { lat: 37.516 });
+  const third = place('순번 3', 'CAFE', { lat: 37.517 });
+  const notYetLib = place('새작은도서관 (2027년 9월 예정)', 'LIBRARY');
+  const candidates = [cand(notYetCafe, 1), cand(second, 2), cand(third, 3)];
+  const r = tune({ places: [notYetCafe, second, third, notYetLib], candidates });
+  // 순번 1이 아직 열지 않은 곳이면 그 칸에는 순번 2가 남는다
+  assert.equal(decisionOf(r, notYetCafe.name).hide.reason, 'not-open');
+  assert.equal(decisionOf(r, '순번 2').hide, null);
+  assert.equal(decisionOf(r, '순번 3').hide.reason, 'cafe-cap');
+  // 이름에 "작은도서관"이 있어도 사유는 "아직 열지 않은 곳"이다
+  assert.equal(decisionOf(r, notYetLib.name).hide.reason, 'not-open');
+  assert.deepEqual(summarize(r, { library: [], parks: [], heritage: [] }).hideReasons, {
+    'small-library-name': 0, 'small-library-pubdata': 0, 'cafe-cap': 1, 'study-cafe-cap': 0, 'not-open': 2,
+  });
+});
+
+test('tunePlaces: 아직 열지 않은 곳도 숨김 예외 목록에 있으면 남기지만 점수와 추천은 주지 않고, 데모 시드가 쓰는데 숨으면 경고한다', () => {
+  const notYet = place('온수근린공원 (2026년 12월 예정)', 'PARK', { lat: north(37.50, 10) });
+  const parks = [{ id: '1', name: '온수도시자연공원', lat: 37.50, lng: 127.005 }];
+  const demoFiles = [{ file: '03-activity.sql', sql: "VALUES ('demo7@example.com', '온수근린공원 (2026년 12월 예정)');" }];
+
+  const kept = tune({ places: [notYet], parks, keepNames: [notYet.name] });
+  const d = decisionOf(kept, notYet.name);
+  assert.equal(d.hide, null);
+  assert.equal(d.keptBy.reason, 'not-open');
+  assert.equal(d.score, null);
+  assert.equal(updateStatement(d), null);
+  assert.deepEqual(finalState(d), { active: true, rewardPoint: null, hotType: null });
+  assert.deepEqual(kept.notOpen.map((n) => [n.place.name, n.wouldMatch, n.kept]), [[notYet.name, '온수도시자연공원', true]]);
+  const keptDemo = demoSeedCheck(kept.decisions, demoFiles);
+  assert.deepEqual([keptDemo.hidden.length, keptDemo.kept.map((u) => u.name)], [0, [notYet.name]]);
+
+  // 예외 목록이 없으면 숨고, 데모 시드 확인이 경고한다
+  const hidden = tune({ places: [notYet], parks });
+  assert.equal(decisionOf(hidden, notYet.name).hide.reason, 'not-open');
+  assert.deepEqual(demoSeedCheck(hidden.decisions, demoFiles).hidden.map((u) => u.name), [notYet.name]);
 });
 
 test('oneSeedPerItem: 정확히 같은 이름, 이름 길이 차이가 작은 곳, 가까운 곳 순으로 한 곳만 남긴다', () => {
@@ -435,8 +483,9 @@ test('updateStatement, toUpdateSql: kakao_place_id 기준 UPDATE만 만들고 �
   // 시드에서 이미 비활성인 프랜차이즈 카페: 스터디카페 이름이어도 점수 없이 비활성으로만 다시 적는다
   const franchise = place('스타벅스 중앙대점', 'CAFE', { file: 'V902', id: 5, active: false });
   const franchiseSample = place('스타벅스 종로 일대 매장(샘플)', 'CAFE', { file: 'V900', id: 'SAMPLE-032', active: false });
+  const notYet = place('국립한국문학관 (2027년 4월 예정)', 'MUSEUM', { id: 80, lat: 37.68 });
   const input = {
-    places: [lib, cafeTop, cafeDrop, palace, sido, park, study, sample, franchise, franchiseSample],
+    places: [lib, cafeTop, cafeDrop, palace, sido, park, study, sample, franchise, franchiseSample, notYet],
     candidates: [cand(cafeTop, 1), cand(cafeDrop, 2)],
     heritage: [
       { id: 'h1', kind: '사적', name: '경복궁', lat: 37.60, lng: 127.005, cancelled: false },
@@ -455,19 +504,21 @@ test('updateStatement, toUpdateSql: kakao_place_id 기준 UPDATE만 만들고 �
   assert.equal(updateStatement(decisionOf(r, '스타벅스 중앙대점')), "UPDATE places SET active = FALSE WHERE kakao_place_id = '5'; -- 스타벅스 중앙대점");
 
   const { sql, statements } = toUpdateSql(r.decisions, { header: ['생성: 테스트', '둘째 줄'] });
-  assert.equal(statements, 8);
+  assert.equal(statements, 9);
   const lines = sql.trimEnd().split('\n');
   assert.deepEqual(lines.slice(0, 2), ['-- 생성: 테스트', '-- 둘째 줄']);
   const body = lines.filter((line) => line && !line.startsWith('--'));
-  assert.equal(body.length, 8);
+  assert.equal(body.length, 9);
   for (const line of body) {
     assert.match(line, /^UPDATE places SET (active = FALSE|reward_point = \d+(, hot_type = 'CURATED')?) WHERE kakao_place_id = '[^']+'; -- .+$/);
   }
   assert.ok(!/\b(DELETE|INSERT|DROP|ALTER)\b/i.test(sql));
-  // 묶음 순서: 원래 비활성 재확인(숫자 id 먼저, SAMPLE id는 뒤) -> 숨김(작은도서관, 카페) -> 점수(500, 400, 200, 100)
-  assert.deepEqual(body.map((line) => /kakao_place_id = '([^']+)'/.exec(line)[1]), ['5', 'SAMPLE-032', '30', '10', '40', '50', '60', '70']);
+  // 묶음 순서: 원래 비활성 재확인(숫자 id 먼저, SAMPLE id는 뒤) -> 숨김(작은도서관, 카페, 아직 열지 않은 곳) -> 점수(500, 400, 200, 100)
+  assert.deepEqual(body.map((line) => /kakao_place_id = '([^']+)'/.exec(line)[1]), ['5', 'SAMPLE-032', '30', '10', '80', '40', '50', '60', '70']);
   assert.ok(sql.includes(`-- ${RECONFIRM_TITLE}: 2곳`));
-  assert.equal(body.filter((line) => line.includes('active = FALSE')).length, 4);
+  assert.equal(body.filter((line) => line.includes('active = FALSE')).length, 5);
+  assert.ok(sql.includes('-- 아직 열지 않은 곳 숨김(이름의 괄호 안에 "예정"): 1곳'));
+  assert.ok(sql.includes("UPDATE places SET active = FALSE WHERE kakao_place_id = '80'; -- 국립한국문학관 (2027년 4월 예정)"));
   assert.ok(sql.includes('-- 카페 숨김(V903, 1km 칸마다 1곳만 남김): 1곳'));
   // 입력 순서가 달라도 같은 SQL이 나온다
   const again = toUpdateSql(tune({ ...input, places: [...input.places].reverse() }).decisions, { header: ['생성: 테스트', '둘째 줄'] });
@@ -539,6 +590,7 @@ test('summarize, toReportMarkdown: 카테고리별 남김·숨김, 점수별 수
   const palace = place('창경궁', 'HERITAGE', { file: 'V900', lat: 37.60 });
   const park = place('남산공원', 'PARK', { lat: 37.64 });
   const study = place('사계스터디카페 중앙대점', 'STUDY_CAFE', { file: 'V902' });
+  const notYet = place('증권박물관 (2028년 4월 예정)', 'MUSEUM', { lat: 37.66 });
   const pubdata = {
     library: [{ id: 'l1', name: '다른도서관', type: '공공도서관', lat: 37.7, lng: 127.1 }],
     parks: [{ id: '1', name: '남산공원', lat: 37.64, lng: 127.005 }, { id: '2', name: '서울대공원', lat: 37.43, lng: 127.02 }, { id: '3', name: '서울로7017', lat: null, lng: null }],
@@ -548,13 +600,14 @@ test('summarize, toReportMarkdown: 카테고리별 남김·숨김, 점수별 수
       { id: 'h3', kind: '보물', name: '해제된 것', lat: 37.59, lng: 127.0, cancelled: true },
     ],
   };
-  const r = tune({ places: [top, drop, inactive, special, small, lib, palace, park, study], candidates: [cand(top, 1), cand(drop, 2)], ...pubdata });
+  const r = tune({ places: [top, drop, inactive, special, small, lib, palace, park, study, notYet], candidates: [cand(top, 1), cand(drop, 2)], ...pubdata });
   const s = summarize(r, pubdata);
   assert.deepEqual(s.byCategory.CAFE, { total: 4, inactiveBefore: 1, hidden: 1, remaining: 2 });
   assert.deepEqual(s.byCategory.LIBRARY, { total: 2, inactiveBefore: 0, hidden: 1, remaining: 1 });
-  assert.deepEqual(s.totals, { total: 9, inactiveBefore: 1, hidden: 2, remaining: 6 });
+  assert.deepEqual(s.byCategory.MUSEUM, { total: 1, inactiveBefore: 0, hidden: 1, remaining: 0 });
+  assert.deepEqual(s.totals, { total: 10, inactiveBefore: 1, hidden: 3, remaining: 6 });
   assert.deepEqual(s.inactiveReconfirmed.map((d) => d.name), ['스타벅스 중앙대점']);
-  assert.deepEqual(s.hideReasons, { 'small-library-name': 1, 'small-library-pubdata': 0, 'cafe-cap': 1, 'study-cafe-cap': 0 });
+  assert.deepEqual(s.hideReasons, { 'small-library-name': 1, 'small-library-pubdata': 0, 'cafe-cap': 1, 'study-cafe-cap': 0, 'not-open': 1 });
   assert.deepEqual(s.points, { 500: 1, 200: 1, 150: 1, 100: 1, default: 2 });
   assert.equal(s.curatedTotal, 3);
   assert.deepEqual(s.curated.existing.map((d) => d.name), ['어니언 안국(한옥 카페)']);
@@ -568,7 +621,10 @@ test('summarize, toReportMarkdown: 카테고리별 남김·숨김, 점수별 수
 
   const md = toReportMarkdown({ generatedAt: '2026-12-09 02:00', command: 'node scripts/tune-places.mjs', inputs: ['시드'], sqlPath: 'scripts/out/tune-places.sql', statements: 6, keepNames: [] }, r, s);
   assert.ok(md.includes('| 카페(CAFE) | 4 | 1 | 1 | 2 |'));
-  assert.ok(md.includes('| 합계 | 9 | 1 | 2 | 6 |'));
+  assert.ok(md.includes('| 합계 | 10 | 1 | 3 | 6 |'));
+  assert.ok(md.includes('- 숨김 사유: 작은도서관(이름) 1, 작은도서관(공공데이터 종류) 0, 카페 1km 칸 상한 1, 스터디카페 3km 칸 상한 0, 아직 열지 않은 곳 1'));
+  assert.ok(md.includes('- 아직 열지 않은 곳(이름의 괄호 안에 "예정") 1곳을 숨겼다: 증권박물관 (2028년 4월 예정)(MUSEUM)'));
+  assert.ok(!md.includes('숨김 예외 목록에 있어 남긴 곳'));
   assert.ok(md.includes('- 원래 비활성 재확인 1곳: 스타벅스 중앙대점(V902)'));
   assert.ok(md.includes('| 500 | 1 | 국보·사적·사적및명승(뽈뽈 추천) |'));
   assert.ok(md.includes('| 150 | 1 | 시드의 기존 값 그대로 |'));

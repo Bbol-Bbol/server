@@ -52,7 +52,8 @@ export const PARK_LOOSE_WORDS = Object.freeze(['근린', '도시자연']);
 
 /**
  * 아직 문을 열지 않은 곳의 이름에 붙는 말. 카카오는 "온수근린공원 (2026년 12월 예정)"처럼 괄호 안에 적는다.
- * 이런 장소에는 점수와 뽈뽈 추천을 주지 않는다(2026-12-09 사용자 결정). 숨기지는 않는다.
+ * 이런 장소는 숨긴다(2026-12-09 사용자 결정. 처음에는 점수와 뽈뽈 추천만 주지 않았고 같은 날 숨기기로 바꿨다).
+ * 숨김 예외 목록에 있어 남긴 곳에도 점수와 뽈뽈 추천은 주지 않는다.
  */
 export const NOT_OPEN_WORD = '예정';
 
@@ -67,6 +68,7 @@ export const HIDE_REASONS = Object.freeze({
   'small-library-pubdata': '작은도서관(공공데이터 종류)',
   'cafe-cap': '카페 1km 칸 상한',
   'study-cafe-cap': '스터디카페 3km 칸 상한',
+  'not-open': '아직 열지 않은 곳',
 });
 
 /** 점수 규칙 코드와 리포트에 쓰는 이름. */
@@ -272,6 +274,8 @@ function compareForItem(a, b) {
  * 판정(순수 함수). 시드 장소마다 숨길지(hide), 점수와 뽈뽈 추천을 바꿀지(score)를 정한다.
  *
  * 숨김(active=false)
+ *  - 아직 열지 않은 곳: 이름의 괄호 안에 "예정"이 있는 곳(모든 파일, 모든 분류). 다른 숨김 규칙보다 먼저 보고, 칸 상한 계산에 넣지 않는다
+ *    (그 칸의 한 곳 자리를 차지하지 않는다)
  *  - 작은도서관: 도서관(LIBRARY) 중 이름에 "작은도서관"이 있거나, 가장 잘 맞는 공공데이터 도서관의 종류가 작은도서관인 곳(모든 파일)
  *  - 카페·스터디카페 상한: V903 안에서만 TUNE_CAPS대로 다시 줄인다
  *  - 숨김 예외(keepNames)의 장소는 어느 규칙으로도 숨기지 않는다. 상한 계산은 그대로라서 그 칸에는 한 곳이 더 남는다
@@ -284,7 +288,7 @@ function compareForItem(a, b) {
  *  - 공원(PARK)이 주요 공원 목록과 맞으면 200점+CURATED. 주요 공원 하나는 시드 한 곳에만 붙인다(oneSeedPerItem)
  *  - 주요 공원 이름을 견줄 때는 parkIgnoreWords(기본 PARK_LOOSE_WORDS)도 뺀다. 공공데이터는 "여의도근린공원", 카카오는 "여의도공원"처럼 적는다
  *  - 스터디카페는 100점
- *  - 이름의 괄호 안에 "예정"이 있는 곳(아직 열지 않은 곳)에는 어느 점수 규칙도 적용하지 않는다(주요 공원 자리도 차지하지 않는다)
+ *  - 아직 열지 않은 곳은 숨김 예외 목록 덕분에 남더라도 어느 점수 규칙도 적용하지 않는다(주요 공원 자리도 차지하지 않는다)
  *  - hot_type은 CURATED로 올리기만 하고 내리지 않는다(V900·V902의 기존 CURATED는 그대로다)
  *
  * @param input {
@@ -299,7 +303,8 @@ function compareForItem(a, b) {
  *   decisions, libraryMatches, parkMatches, parkLosers, heritageMatches,
  *   parkLooseExtra: parkIgnoreWords가 비었을 때, PARK_LOOSE_WORDS를 빼면 붙는 주요 공원(점수를 주지 않은 것. 리포트 참고용),
  *   otherCategoryHeritage: 유적이 아닌 분류의 국가유산 일치(점수를 주지 않은 것. relation으로 정확·포함을 나눈다),
- *   notOpen: 아직 열지 않아 점수를 주지 않은 곳 [{ place, wouldMatch }](wouldMatch는 붙었을 국가유산·주요 공원 이름, 없으면 null),
+ *   notOpen: 아직 열지 않은 곳 [{ place, wouldMatch, kept }](wouldMatch는 열려 있었다면 붙었을 국가유산·주요 공원 이름, 없으면 null.
+ *            kept는 숨김 예외 목록에 있어 숨기지 않은 곳),
  *   missingRank, keepUnknown
  * }
  */
@@ -316,18 +321,25 @@ export function tunePlaces({
   const liveHeritage = heritage.filter((h) => !h.cancelled);
 
   const hideOf = new Map(); // kakaoPlaceId -> { reason, match? }
+  // 아직 열지 않은 곳("예정"): 파일과 분류를 가리지 않고 먼저 숨긴다
+  for (const p of places) {
+    if (p.active && isNotOpenName(p.name)) hideOf.set(p.kakaoPlaceId, { reason: 'not-open' });
+  }
+
   const libraryMatches = [];
   for (const p of places) {
     if (p.category !== 'LIBRARY' || !p.active) continue;
     const match = bestMatch(p, library, MATCH_METERS.library);
     if (match) libraryMatches.push({ place: p, match });
+    if (hideOf.has(p.kakaoPlaceId)) continue; // 아직 열지 않은 곳으로 이미 숨겼다
     if (isSmallLibraryName(p.name)) hideOf.set(p.kakaoPlaceId, { reason: 'small-library-name', match });
     else if (match?.item.type === SMALL_LIBRARY_TYPE) hideOf.set(p.kakaoPlaceId, { reason: 'small-library-pubdata', match });
   }
 
   const missingRank = [];
   for (const [category, rule] of Object.entries(TUNE_CAPS)) {
-    const pool = places.filter((p) => p.file === CAP_FILE && p.category === category && p.active);
+    // 아직 열지 않은 곳은 칸의 자리를 차지하지 않게 상한 계산에서 뺀다
+    const pool = places.filter((p) => p.file === CAP_FILE && p.category === category && p.active && !isNotOpenName(p.name));
     const { keepIds, missingRank: missing } = capKeepIds(pool, candidatesById, { ...rule, bounds });
     missingRank.push(...missing);
     const reason = category === 'CAFE' ? 'cafe-cap' : 'study-cafe-cap';
@@ -337,7 +349,7 @@ export function tunePlaces({
   }
 
   const remains = (p) => p.active && (!hideOf.has(p.kakaoPlaceId) || keep.has(p.name));
-  // 점수 규칙의 대상: 남는 곳 가운데 아직 열지 않은 곳("예정")을 뺀 것
+  // 점수 규칙의 대상: 남는 곳 가운데 아직 열지 않은 곳("예정")을 뺀 것(숨김 예외로 남긴 "예정" 장소에도 점수를 주지 않는다)
   const scorable = (p) => remains(p) && !isNotOpenName(p.name);
   const scoreOfPlace = new Map(); // kakaoPlaceId -> [{ rule, match? }]
   const addScore = (p, entry) => {
@@ -384,14 +396,14 @@ export function tunePlaces({
     if (scorable(p) && p.category === 'STUDY_CAFE') addScore(p, { rule: 'study-cafe' });
   }
 
-  // 아직 열지 않아 점수를 주지 않은 곳과, 규칙대로였다면 붙었을 공공데이터 이름(리포트용)
-  const notOpen = places.filter((p) => remains(p) && isNotOpenName(p.name)).map((p) => {
+  // 아직 열지 않은 곳과, 열려 있었다면 붙었을 공공데이터 이름(리포트용)
+  const notOpen = places.filter((p) => hideOf.get(p.kakaoPlaceId)?.reason === 'not-open').map((p) => {
     const match = HERITAGE_CATEGORIES.includes(p.category)
       ? bestMatch(p, liveHeritage, MATCH_METERS.heritage)
       : PARK_CATEGORIES.includes(p.category)
         ? bestMatch(p, parks, MATCH_METERS.park, { ignoreWords: parkIgnoreWords })
         : null;
-    return { place: p, wouldMatch: match ? match.item.name : null };
+    return { place: p, wouldMatch: match ? match.item.name : null, kept: keep.has(p.name) };
   });
 
   const decisions = places.map((p) => {
@@ -449,6 +461,7 @@ const SQL_SECTIONS = [
   { title: '작은도서관 숨김(공공데이터 종류가 작은도서관)', pick: (d) => d.hide?.reason === 'small-library-pubdata' },
   { title: '카페 숨김(V903, 1km 칸마다 1곳만 남김)', pick: (d) => d.hide?.reason === 'cafe-cap' },
   { title: '스터디카페 숨김(V903, 3km 칸마다 1곳만 남김)', pick: (d) => d.hide?.reason === 'study-cafe-cap' },
+  { title: `아직 열지 않은 곳 숨김(이름의 괄호 안에 "${NOT_OPEN_WORD}")`, pick: (d) => d.hide?.reason === 'not-open' },
   { title: `국보·사적·사적및명승: ${POINTS.heritageTop}점, 뽈뽈 추천`, pick: (d) => !d.hide && d.score?.rule === 'heritage-top' },
   { title: `보물·시도 지정: ${POINTS.heritage}점`, pick: (d) => !d.hide && d.score?.rule === 'heritage' },
   { title: `주요 공원: ${POINTS.park}점, 뽈뽈 추천`, pick: (d) => !d.hide && d.score?.rule === 'park' },
@@ -759,6 +772,16 @@ export function toReportMarkdown(meta, result, summary) {
     L.push('', `- 카페 비율(활성 장소 기준): 이전 ${num(cafe.total - cafe.inactiveBefore)}/${num(activeBefore)}(${percent(cafe.total - cafe.inactiveBefore, activeBefore)}) -> 이후 ${num(cafe.remaining)}/${num(s.totals.remaining)}(${percent(cafe.remaining, s.totals.remaining)})`);
   }
   L.push(`- 숨김 사유: ${Object.entries(s.hideReasons).map(([k, v]) => `${HIDE_REASONS[k]} ${num(v)}`).join(', ')}`);
+  const notOpen = result.notOpen ?? [];
+  if (notOpen.length) {
+    const label = (n) => `${n.place.name}(${n.place.category}${n.place.file === CAP_FILE ? '' : ` ${n.place.file}`}${n.wouldMatch ? `, 열려 있었다면 ${n.wouldMatch}에 붙음` : ''})`;
+    const hiddenNotOpen = notOpen.filter((n) => !n.kept);
+    const keptNotOpen = notOpen.filter((n) => n.kept);
+    L.push(`- 아직 열지 않은 곳(이름의 괄호 안에 "${NOT_OPEN_WORD}") ${num(hiddenNotOpen.length)}곳을 숨겼다: ${nameList(hiddenNotOpen.map(label))}`);
+    if (keptNotOpen.length) {
+      L.push(`- 아직 열지 않았지만 숨김 예외 목록에 있어 남긴 곳 ${num(keptNotOpen.length)}곳(점수와 뽈뽈 추천은 주지 않는다): ${nameList(keptNotOpen.map(label))}`);
+    }
+  }
   const reconfirmed = s.inactiveReconfirmed ?? [];
   L.push(
     '- "원래 비활성"은 시드에서 이미 active=FALSE인 프랜차이즈 카페다. 상한과 점수 판정에서는 빼고, 갱신 SQL에는 active = FALSE로 다시 적는다' +
@@ -777,10 +800,6 @@ export function toReportMarkdown(meta, result, summary) {
       ['기본(NULL)', num(s.points.default ?? 0), '카테고리 기본값(카페·공원·쇼핑 100, 그 밖 300)'],
     ],
   ));
-  const notOpen = result.notOpen ?? [];
-  if (notOpen.length) {
-    L.push('', `- 이름의 괄호 안에 "${NOT_OPEN_WORD}"이 있는 곳(아직 열지 않은 곳) ${num(notOpen.length)}곳에는 점수와 뽈뽈 추천을 주지 않았다(숨기지는 않음): ${nameList(notOpen.map((n) => `${n.place.name}(${n.place.category}${n.wouldMatch ? `, 규칙대로면 ${n.wouldMatch}에 붙음` : ''})`))}`);
-  }
   L.push('');
 
   // 3. CURATED
