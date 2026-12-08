@@ -27,7 +27,11 @@ data class PlaceBrief(
 	val categoryName: String,
 )
 
-/** (ranking 추가) 장소 랭킹 표시용. active=false(폐업)면 랭킹에서 뺀다. rewardPoint는 RewardPolicy 적용 후 값. */
+/**
+ * (ranking 추가) 장소 랭킹 표시용. rewardPoint는 RewardPolicy 적용 후 값.
+ * openToday는 "지금 열린 장소"(활성이고 오늘이 기간 안, [Place.isOpenOn])인지다. 인기 장소 랭킹은 지금 갈 수 있는 곳의 목록이라
+ * openToday=false(폐업했거나, 끝났거나 아직 열지 않은 행사)면 뺀다. active는 기간을 보지 않은 활성 여부다.
+ */
 data class PlaceRankingBrief(
 	val placeId: Long,
 	val name: String,
@@ -35,6 +39,7 @@ data class PlaceRankingBrief(
 	val address: String,
 	val rewardPoint: Int,
 	val active: Boolean,
+	val openToday: Boolean,
 )
 
 /**
@@ -59,7 +64,8 @@ data class PlaceSnapshot(
  * - 지금 열린 장소(활성이고 오늘이 기간 available_from~available_until 안): 도착 인증, 퀘스트 수락, 진행 중 퀘스트([findCompletionTarget], [completionTargets]),
  *   카카오 id로 찾기([findSnapshotsByKakaoIds]). 기간이 지난 행사는 없는 장소처럼 빠진다. 사용자 퀘스트는 오늘이 아니라 수행일로 본다([findSnapshotOpenOn]).
  * - 활성 장소(기간을 보지 않음): 한줄평 목록([findSnapshot]). 끝난 행사의 한줄평도 내 기록에서 열 수 있어야 한다.
- * - 모든 장소(비활성 포함): 과거 기록의 표시 정보([briefs], [rankingBriefs]). 지난 행사의 인증 기록과 이름은 계속 보인다.
+ * - 모든 장소(비활성 포함): 과거 기록의 표시 정보([briefs]). 지난 행사의 인증 기록과 이름은 계속 보인다.
+ *   [rankingBriefs]도 모든 장소를 돌려주되 지금 열린 장소인지(openToday)를 같이 준다. 인기 장소 랭킹은 그것으로 지금 못 가는 곳을 뺀다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -90,11 +96,17 @@ class PlaceQueryService(
 		}
 	}
 
-	/** (ranking 추가) 장소 랭킹 표시 정보. 없는 id는 결과에 없다. */
+	/**
+	 * (ranking 추가) 장소 랭킹 표시 정보(비활성, 기간 밖 장소 포함). 없는 id는 결과에 없다.
+	 * 지금 열린 장소인지는 openToday로 알려 주고 거르는 것은 랭킹이 한다.
+	 */
 	fun rankingBriefs(placeIds: Collection<Long>): Map<Long, PlaceRankingBrief> {
 		if (placeIds.isEmpty()) return emptyMap()
+		val today = today()
 		return lookup.findAllWithCategory(placeIds.toSet()).associate {
-			it.id!! to PlaceRankingBrief(it.id!!, it.name, it.category.code, it.address, it.effectiveRewardPoint(), it.active)
+			it.id!! to PlaceRankingBrief(
+				it.id!!, it.name, it.category.code, it.address, it.effectiveRewardPoint(), it.active, it.isOpenOn(today),
+			)
 		}
 	}
 

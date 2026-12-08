@@ -82,8 +82,8 @@ class PlaceEventPeriodApiTest {
 
 	// ---- 도우미
 
-	private fun call(request: MockHttpServletRequestBuilder): ResultActions =
-		mvc.perform(request.header("Authorization", "Bearer ${jwt.createAccessToken(userId)}"))
+	private fun call(request: MockHttpServletRequestBuilder, asUser: Long = userId): ResultActions =
+		mvc.perform(request.header("Authorization", "Bearer ${jwt.createAccessToken(asUser)}"))
 
 	private fun data(r: ResultActions): JsonNode =
 		mapper.readTree(r.andExpect(status().isOk).andReturn().response.getContentAsString(Charsets.UTF_8)).at("/data")
@@ -105,10 +105,15 @@ class PlaceEventPeriodApiTest {
 	private fun accept(placeId: Long): ResultActions = call(post("/places/$placeId/quest"))
 
 	/** 장소 위치에서 하는 도착 인증. */
-	private fun arrive(placeId: Long): ResultActions = call(
+	private fun arrive(placeId: Long, asUser: Long = userId): ResultActions = call(
 		post("/places/$placeId/completions").contentType(MediaType.APPLICATION_JSON)
 			.content("""{"lat":37.58,"lng":126.98,"accuracy":10.0,"isMockLocation":false}"""),
+		asUser,
 	)
+
+	/** 인기 장소 랭킹의 (placeId, rank) 목록. */
+	private fun placeRanking(query: String): List<Pair<Long, Int>> =
+		data(call(get("/rankings/places?$query"))).at("/rankings").toList().map { it.at("/placeId").asLong() to it.at("/rank").asInt() }
 
 	private fun ResultActions.expectPlace404(): ResultActions =
 		andExpect(status().isNotFound).andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.code").value("PLACE404"))
@@ -283,7 +288,7 @@ class PlaceEventPeriodApiTest {
 	// ---- 지난 행사의 기록
 
 	@Test
-	@DisplayName("지난 행사의 인증 기록은 남는다: 행사가 끝나 상세는 PLACE404여도 내 기록, 인증 카드, 포인트 내역, 사용자 랭킹, 인기 장소 랭킹에 그대로 나온다")
+	@DisplayName("지난 행사의 인증 기록은 남는다: 행사가 끝나 상세는 PLACE404여도 내 기록, 인증 카드, 포인트 내역, 사용자 랭킹 점수는 그대로다. 인기 장소 랭킹에서만 빠진다")
 	fun pastEventRecordsRemain() {
 		clock.setKst("2026-12-25T15:00:00")
 		val completionId = mapper.readTree(
@@ -311,8 +316,48 @@ class PlaceEventPeriodApiTest {
 		assertThat(ranking.at("/me/point").asLong()).isEqualTo(500)
 		assertThat(ranking.at("/me/completionCount").asLong()).isEqualTo(1)
 
-		val placeRanking = data(call(get("/rankings/places?period=WEEK&category=EVENT"))).at("/rankings").toList()
-		assertThat(placeRanking.map { it.at("/placeId").asLong() }).containsExactly(eventId)
+		// 인기 장소 랭킹은 "가 볼 곳" 목록이라 끝난 행사는 같은 주의 기록이 있어도 싣지 않는다(누르면 PLACE404가 되므로)
+		assertThat(placeRanking("period=WEEK&category=EVENT")).isEmpty()
+		assertThat(placeRanking("period=WEEK")).isEmpty()
+	}
+
+	// ---- 인기 장소 랭킹
+
+	@Test
+	@DisplayName("인기 장소 랭킹은 오늘 열린 행사만 싣는다: 기간 중(종료일 포함)에는 나오고, 아직 열지 않았거나 끝난 행사는 빠지며 남은 장소로 순위를 다시 매긴다")
+	fun placeRankingListsOnlyEventsOpenToday() {
+		// 12-18(금): 행사 2회(두 사람), 공원 1회
+		val other = fx.user()
+		arrive(eventId).andExpect(status().isCreated)
+		arrive(eventId, other).andExpect(status().isCreated)
+		arrive(parkId).andExpect(status().isCreated)
+
+		assertThat(placeRanking("period=WEEK")).containsExactly(eventId to 1, parkId to 2)
+		assertThat(placeRanking("period=WEEK&category=EVENT")).containsExactly(eventId to 1)
+
+		// 아직 열지 않은 행사(시작일이 내일로 밀린 경우): 이번 주 기록이 있어도 빠지고 공원이 1위가 된다
+		jdbc.update("UPDATE places SET available_from = ? WHERE id = ?", LocalDate.of(2026, 12, 19), eventId)
+		detail(eventId).expectPlace404()
+		assertThat(placeRanking("period=WEEK")).containsExactly(parkId to 1)
+		assertThat(placeRanking("period=WEEK&category=EVENT")).isEmpty()
+		jdbc.update("UPDATE places SET available_from = ? WHERE id = ?", from, eventId)
+
+		// 종료일 당일까지는 나온다
+		clock.setKst(LAST_DAY)
+		assertThat(placeRanking("period=MONTH")).containsExactly(eventId to 1, parkId to 2)
+
+		// 끝난 다음 날: 같은 달의 기록이 있어도 빠진다
+		clock.setKst(AFTER)
+		detail(eventId).expectPlace404()
+		assertThat(placeRanking("period=MONTH")).containsExactly(parkId to 1)
+		assertThat(placeRanking("period=MONTH&category=EVENT")).isEmpty()
+
+		// 빠지는 것은 목록뿐이다. 두 사람의 포인트와 유저 랭킹 점수는 그대로다
+		val users = data(call(get("/rankings/users?period=MONTH")))
+		assertThat(users.at("/me/point").asLong()).isEqualTo(600) // 행사 500 + 공원 100
+		assertThat(users.at("/me/completionCount").asLong()).isEqualTo(2)
+		assertThat(data(call(get("/users/me/completions"))).at("/completions").toList().map { it.at("/placeId").asLong() })
+			.containsExactlyInAnyOrder(eventId, parkId)
 	}
 
 	@Test

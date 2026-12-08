@@ -49,8 +49,10 @@ class RankingController(private val rankingService: RankingService) {
 			"- `period`: `DAY`, `WEEK`, `MONTH`. 기본 `WEEK`\n" +
 			"- `category`: 카테고리 코드 하나로 거릅니다.\n" +
 			"- `size`: 기본 10, 1~50\n" +
-			"- 탈퇴한 사용자의 인증도 셉니다. 운영하지 않는(비활성) 장소는 뺍니다.\n\n" +
-			"**Notion과 다른 점**: 비활성 장소를 빼는 규칙은 Notion에 없습니다.",
+			"- 탈퇴한 사용자의 인증도 셉니다.\n" +
+			"- 지금 갈 수 없는 장소는 뺍니다: 운영하지 않는(비활성) 장소, 그리고 오늘이 기간 밖인 행사(끝났거나 아직 열지 않은 행사). " +
+			"목록의 장소는 모두 `GET /places/{placeId}`로 열 수 있습니다. 빠진 행사의 인증 기록, 포인트, 유저 랭킹 점수는 그대로입니다.\n\n" +
+			"**Notion과 다른 점**: 비활성 장소와 기간 밖 행사를 빼는 규칙은 Notion에 없습니다.",
 	)
 	@ApiErrorCodes("COMMON400")
 	@GetMapping("/places")

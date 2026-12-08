@@ -71,6 +71,10 @@ class PlaceQueryServiceEventTest {
 			assertThat(service.completionTargets(ids).keys).describedAs("completionTargets $at").isEqualTo(expected)
 			assertThat(service.findSnapshotsByKakaoIds(kakaoIds).values.map { it.placeId }.toSet())
 				.describedAs("findSnapshotsByKakaoIds $at").isEqualTo(expected)
+			// 랭킹용 조회는 모든 장소를 돌려주고 지금 열린 곳만 openToday로 표시한다
+			val ranking = service.rankingBriefs(ids)
+			assertThat(ranking.keys).describedAs("rankingBriefs $at").containsExactlyInAnyOrderElementsOf(ids)
+			assertThat(ranking.filterValues { it.openToday }.keys).describedAs("rankingBriefs openToday $at").isEqualTo(expected)
 			// 기간이 없는 장소와 비활성 장소는 날짜와 상관없다
 			assertThat(service.findCompletionTarget(parkId)).isNotNull()
 			assertThat(service.findCompletionTarget(inactiveId)).isNull()
@@ -96,7 +100,7 @@ class PlaceQueryServiceEventTest {
 	}
 
 	@Test
-	@DisplayName("끝난 행사도 활성 장소 조회(findSnapshot, 한줄평용)와 기록용 조회(briefs, rankingBriefs)에는 그대로 나온다")
+	@DisplayName("끝난 행사도 활성 장소 조회(findSnapshot, 한줄평용)와 기록용 조회(briefs, rankingBriefs)에는 그대로 나온다. rankingBriefs는 지금 열리지 않았다고 표시한다")
 	fun endedEventStaysInRecordLookups() {
 		clock.setKst("2026-12-26T00:00:00")
 		assertThat(service.findCompletionTarget(eventId)).isNull()
@@ -112,8 +116,10 @@ class PlaceQueryServiceEventTest {
 
 		val ranking = service.rankingBriefs(listOf(eventId, inactiveId))
 		assertThat(ranking.getValue(eventId).active).isTrue()
+		assertThat(ranking.getValue(eventId).openToday).isFalse()
 		assertThat(ranking.getValue(eventId).rewardPoint).isEqualTo(500)
 		assertThat(ranking.getValue(inactiveId).active).isFalse()
+		assertThat(ranking.getValue(inactiveId).openToday).isFalse()
 	}
 
 	@Test

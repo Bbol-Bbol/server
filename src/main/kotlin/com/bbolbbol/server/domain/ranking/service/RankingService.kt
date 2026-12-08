@@ -87,7 +87,9 @@ class RankingService(
 	/**
 	 * 인기 장소 랭킹. 기간 내 인증 횟수 내림차순, 같으면 서로 다른 사용자 수 내림차순(명세), 그래도 같으면 같은 순위
 	 * (표시 순서는 placeId). 최소 횟수 조건은 없다(명세에 없음, 핫플 표시의 "최소 2회"는 지도 쪽 규칙).
-	 * 탈퇴 사용자의 기록도 센다(D4). 폐업(비활성) 장소는 뺀다.
+	 * 탈퇴 사용자의 기록도 센다(D4). 지금 열리지 않은 장소는 뺀다: 폐업(비활성) 장소, 그리고 오늘이 기간 밖인 행사(끝났거나 아직 열지 않음).
+	 * 이 랭킹은 "가 볼 곳" 목록이라 눌렀을 때 상세가 PLACE404인 곳을 두지 않는다. 빠지는 것은 이 목록뿐이고
+	 * 인증 기록, 포인트, 유저 랭킹 점수는 그대로다.
 	 */
 	fun placeRanking(period: RankingPeriod?, category: String?, size: Int?): PlaceRankingResponse {
 		val p = period ?: RankingPeriod.WEEK
@@ -102,7 +104,7 @@ class RankingService(
 		val rows = completionService.placeRanking(range.start.atStartOfDay(), range.endExclusive.atStartOfDay(), placeIds)
 		val briefs = placeQueryService.rankingBriefs(rows.map { it.placeId })
 		val sorted = rows
-			.filter { briefs[it.placeId]?.active == true }
+			.filter { briefs[it.placeId]?.openToday == true }
 			.sortedWith(
 				compareByDescending<PlaceRankingRow> { it.total }.thenByDescending { it.users }.thenBy { it.placeId },
 			)
