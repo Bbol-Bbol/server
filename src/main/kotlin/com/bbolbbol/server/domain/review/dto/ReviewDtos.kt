@@ -19,6 +19,7 @@ data class ReviewTagItem(val code: String, val name: String) {
 /**
  * 내 한줄평(쓰기, 고치기, 사진 올리기 응답). content는 키워드만 고르면 null이고, photoUrl은 사진이 없으면 null이다.
  * hidden은 신고가 쌓여 다른 사람에게 숨겨졌으면 true다(쓴 사람에게만 알린다).
+ * shareProfile은 이 한줄평에 내 정보(연령대, 성별, 관심 카테고리)를 함께 보이기로 했으면 true다(쓰기, 고치기 요청의 값).
  */
 data class MyPlaceReview(
 	val reviewId: Long,
@@ -26,6 +27,7 @@ data class MyPlaceReview(
 	val tags: List<ReviewTagItem>,
 	val photoUrl: String?,
 	val hidden: Boolean,
+	val shareProfile: Boolean,
 	/** 이 한줄평이 묶인 방문(도착 인증) 시각. */
 	val visitedAt: LocalDateTime,
 	val createdAt: LocalDateTime,
@@ -39,6 +41,7 @@ data class MyPlaceReview(
 			tags = ReviewTagItem.sorted(review.tags),
 			photoUrl = photoUrl,
 			hidden = review.hidden,
+			shareProfile = review.shareProfile,
 			visitedAt = visitedAt,
 			createdAt = review.createdAt,
 			updatedAt = review.updatedAt,
@@ -88,12 +91,14 @@ data class PlaceReviewPage(
 )
 
 /**
- * 한줄평 쓰기, 고치기 요청. 둘 다 선택이지만 하나는 있어야 한다(content는 앞뒤 공백을 지우고 100자까지, tags는 키워드 코드 최대 3개).
+ * 한줄평 쓰기, 고치기 요청. content와 tags는 둘 다 선택이지만 하나는 있어야 한다(content는 앞뒤 공백을 지우고 100자까지, tags는 키워드 코드 최대 3개).
  * 규칙 검사는 서비스가 한다(어긋나면 COMMON400의 data.errors에 content나 tags 칸이 담긴다). 고치기는 보낸 값으로 통째로 바꾼다(뺀 칸은 비운다).
+ * shareProfile은 이 한줄평에 내 정보(연령대, 성별, 관심 카테고리)를 함께 보일지다. 빼거나 null이면 false(공개 안 함)이고, 고치기에서도 빼면 false로 돌아간다.
  */
 data class PlaceReviewRequest(
 	val content: String? = null,
 	val tags: List<String>? = null,
+	val shareProfile: Boolean? = null,
 )
 
 /**

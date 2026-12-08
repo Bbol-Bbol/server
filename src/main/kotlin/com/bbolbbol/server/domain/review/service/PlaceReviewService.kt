@@ -44,6 +44,7 @@ import java.time.LocalDateTime
  * 고치기는 입력 오류 -> 금칙어 -> 한줄평 없음 REVIEW404 -> 내 한줄평이 아님 REVIEW403 순서다(지우기, 사진은 뒤의 둘만).
  * 내용은 앞뒤 공백을 지우고, 빈칸만 있으면 없는 것(null)으로 본다. 키워드나 내용 중 하나는 있어야 한다.
  * 글자 수는 UTF-16 길이로 센다(이모지는 2칸). 앱(JavaScript의 length)과 H2 DB가 세는 방식과 같다.
+ * 쓴 사람 정보(연령대, 성별, 관심 카테고리)는 한줄평마다 공개를 고른 것(shareProfile)에만 붙인다. 값은 저장하지 않고 목록을 읽을 때의 회원 정보를 쓴다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -118,9 +119,18 @@ class PlaceReviewService(
 	private fun visitedAtOf(review: PlaceReview): LocalDateTime =
 		completionService.findVisit(review.completionId)!!.visitedAt
 
-	/** 방문(completionId) 하나에 한줄평을 쓴다. 장소는 방문 기록의 장소다(그 뒤 장소가 닫혀도 쓸 수 있다). */
+	/**
+	 * 방문(completionId) 하나에 한줄평을 쓴다. 장소는 방문 기록의 장소다(그 뒤 장소가 닫혀도 쓸 수 있다).
+	 * shareProfile은 이 한줄평에 내 정보(연령대, 성별, 관심 카테고리)를 함께 보일지다(기본은 공개 안 함).
+	 */
 	@Transactional
-	fun write(userId: Long, completionId: Long, content: String?, tagCodes: Collection<String>?): MyPlaceReview {
+	fun write(
+		userId: Long,
+		completionId: Long,
+		content: String?,
+		tagCodes: Collection<String>?,
+		shareProfile: Boolean = false,
+	): MyPlaceReview {
 		val input = validate(content, tagCodes)
 		val visit = completionService.findVisit(completionId) ?: throw BusinessException(CompletionErrorCode.COMPLETION_NOT_FOUND)
 		if (visit.userId != userId) throw BusinessException(CompletionErrorCode.NOT_MY_COMPLETION)
@@ -135,6 +145,7 @@ class PlaceReviewService(
 			tags = input.tags.toMutableSet(),
 			createdAt = now,
 			updatedAt = now,
+			shareProfile = shareProfile,
 		)
 		val saved = try {
 			reviews.saveAndFlush(review)
@@ -146,11 +157,18 @@ class PlaceReviewService(
 		return MyPlaceReview.of(saved, null, visit.visitedAt)
 	}
 
+	/** 내 한줄평을 보낸 값으로 통째로 바꾼다. shareProfile도 같아서 빼면 false(공개 안 함)로 돌아간다. */
 	@Transactional
-	fun edit(userId: Long, reviewId: Long, content: String?, tagCodes: Collection<String>?): MyPlaceReview {
+	fun edit(
+		userId: Long,
+		reviewId: Long,
+		content: String?,
+		tagCodes: Collection<String>?,
+		shareProfile: Boolean = false,
+	): MyPlaceReview {
 		val input = validate(content, tagCodes)
 		val review = mine(userId, reviewId)
-		review.edit(input.content, input.tags, LocalDateTime.now(clock))
+		review.edit(input.content, input.tags, LocalDateTime.now(clock), shareProfile)
 		val saved = reviews.saveAndFlush(review)
 		return MyPlaceReview.of(saved, photoUrlOf(saved), visitedAtOf(saved))
 	}
