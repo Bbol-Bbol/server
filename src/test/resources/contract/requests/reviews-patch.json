@@ -7,6 +7,7 @@
   "requiredBody": [],
   "body": {
     "content": "주말엔 붐벼요",
-    "tags": ["FAMILY", "NIGHT"]
+    "tags": ["FAMILY", "NIGHT"],
+    "shareProfile": true
   }
 }

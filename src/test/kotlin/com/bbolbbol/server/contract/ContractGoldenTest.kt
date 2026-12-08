@@ -749,6 +749,8 @@ class ContractGoldenTest {
 		// ---- 장소 한줄평. 이 시점(11/11): token의 사용자는 계약궁을 두 번(11/10 첫 방문, 11/11 재방문), 계약카페를 한 번 인증했다.
 		// 한줄평은 방문(도착 인증 기록) 하나에 하나다. 계약궁 재방문에는 쓰지 않고 남겨 둔다(목록의 canWrite = true 표본).
 		// 계약타인(otherToken)은 계약휴게소를 인증했고(otherCompletionId), 아래에서 계약궁도 인증해 한줄평을 쓴다(계약궁 한줄평 2개: 다음 쪽 표본).
+		// 쓰기 요청 골든이 shareProfile = true라 세 한줄평 모두 쓴 사람 정보를 공개한다. 목록 단계에서 계약타인의 관심 카테고리를 token의 사용자와 겹치게 넣어
+		// writer, matchedInterests, similarItems 표본을 만들고, 끝에 계약타인이 공개를 꺼서 writer = null 표본을 만든다.
 		var myReviewId = 0L
 		var cafeReviewId = 0L
 		var otherReviewId = 0L
@@ -804,16 +806,30 @@ class ContractGoldenTest {
 
 		step("places-reviews") {
 			val heritage = mapOf("placeId" to heritageId)
-			val firstPage = send(rvList, token, query = mapOf("size" to "1"), vars = heritage)
-			val nextPage = send(rvList, token, query = mapOf("size" to "1", "cursor" to firstPage.data("nextCursor").asString()), vars = heritage)
+			fun firstPage() = send(rvList, token, query = mapOf("size" to "1"), vars = heritage)
+			fun nextPage() = send(rvList, token, query = mapOf("size" to "1", "cursor" to firstPage().data("nextCursor").asString()), vars = heritage)
 			// 계약궁: token은 재방문에 아직 안 써서 canWrite = true, 계약타인은 쓸 방문이 없어 false. 계약카페: 키워드만 쓴 한줄평(content null, 사진 없음) 하나(다음 쪽 없음).
 			// 계약타인은 프로필 사진이 있고(profileImageUrl 값 표본) token의 사용자는 앞 단계에서 지웠다
 			check(jdbc.update("UPDATE users SET profile_image_key = 'profiles/contract-review.jpg' WHERE id = ?", otherUserId) == 1)
-			golden(
-				rvList, "success", 200, "COMMON200",
-				send(rvList, token, vars = heritage), send(rvList, otherToken, vars = heritage), firstPage, nextPage,
+			// 쓴 사람 정보: 세 한줄평 모두 공개(shareProfile = true)로 썼다. token의 사용자는 20대, 여성, 관심 카페·유적지(온보딩 단계)이고
+			// 계약타인(30대, 남성)에게 관심 카테고리 유적지·공원을 넣어 유적지가 겹치게 한다(지원되는 경로인 온보딩 수정으로 넣는다).
+			//  - items[].writer 값, matchedInterests 원소: 서로의 한줄평을 볼 때. 내 한줄평은 writer만 있고 matchedInterests는 빈 배열이다
+			//  - similarItems[] 원소: token이 본 계약궁(계약타인의 글만 쓴 한줄평), 계약타인이 본 계약궁(사진 있는 한줄평)과 계약카페(키워드만, content null)
+			//  - 다음 쪽(cursor)은 similarItems가 빈 배열이다
+			val overlap = send(onbPatch, otherToken, """{"interests":["HERITAGE","PARK"]}""")
+			check(overlap.status == 200) { "계약타인 관심 카테고리 준비 실패: ${overlap.status} ${overlap.body}" }
+			val shared = arrayOf(
+				send(rvList, token, vars = heritage), send(rvList, otherToken, vars = heritage), firstPage(), nextPage(),
 				send(rvList, otherToken, vars = mapOf("placeId" to cafeId)), send(rvList, token, vars = mapOf("placeId" to cafeId)),
 			)
+			// writer.ageGroup, writer.gender의 null 표본: 계약타인이 연령대와 성별을 비공개로 한 경우(예전에 저장된 값이라 DB로 넣고 되돌린다)
+			check(jdbc.update("UPDATE users SET age_group = 'UNDISCLOSED', gender = 'UNDISCLOSED' WHERE id = ?", otherUserId) == 1)
+			val undisclosed = send(rvList, token, vars = heritage)
+			check(jdbc.update("UPDATE users SET age_group = 'THIRTIES', gender = 'MALE' WHERE id = ?", otherUserId) == 1)
+			// writer = null 표본: 계약타인이 shareProfile을 빼고 고치면 공개가 꺼진다(통째로 바꾸는 규칙). 이때 token의 similarItems도 빈다
+			val unshared = send(rvPatch, otherToken, editBody(rvPatch.bodyJson()!!, remove = listOf("shareProfile")), vars = mapOf("reviewId" to otherReviewId))
+			check(unshared.status == 200 && !unshared.data("shareProfile").asBoolean()) { "계약타인 공개 끄기 준비 실패: ${unshared.status} ${unshared.body}" }
+			golden(rvList, "success", 200, "COMMON200", *shared, undisclosed, send(rvList, token, vars = heritage))
 			golden(
 				rvList, "error-COMMON400", 400, "COMMON400",
 				send(rvList, token, query = mapOf("size" to "0"), vars = heritage), send(rvList, token, query = mapOf("cursor" to "0"), vars = heritage),
