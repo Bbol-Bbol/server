@@ -328,6 +328,81 @@ class PlaceReviewShareProfileListTest {
 	}
 
 	@Test
+	@DisplayName("목록(items)에 없고 비슷한 사람(similarItems)에만 나온 한줄평도 키워드, 사진, 방문 시각, 쓴 사람 정보가 채워지고 다음 쪽에서 받는 값과 같다")
+	fun similarOnlyItemIsComplete() {
+		val viewer = person("보는이", "TWENTIES", "MALE", "CAFE")
+		val writer = person("비슷한이", "TWENTIES", "FEMALE", "PARK", "CAFE")
+		val visitedAt = firstVisit.plusDays(visitDay++)
+		val visit = fx.completion(writer, placeId, visitedAt)
+		clock.setKst(start.plusMinutes(minutes++))
+		val similar = service.write(writer, visit, null, listOf("QUIET", "COZY"), shareProfile = true).reviewId
+		check(jdbc.update("UPDATE place_reviews SET photo_key = ? WHERE id = ?", "reviews/similar-only.jpg", similar) == 1)
+		val newer = review(person("공개안함", "TWENTIES", "MALE", "CAFE"), "최신", share = false)
+
+		val page = service.list(viewer, placeId, null, 1)
+
+		assertThat(page.items.map { it.reviewId }).containsExactly(newer)
+		val item = page.similarItems.single()
+		assertThat(item.reviewId).isEqualTo(similar)
+		assertThat(item.content).isNull()
+		assertThat(item.tags.map { it.code }).containsExactly("COZY", "QUIET")
+		assertThat(item.photoUrl).endsWith("/files/reviews/similar-only.jpg")
+		assertThat(item.visitedAt).isEqualTo(visitedAt)
+		assertThat(item.nickname).isEqualTo("비슷한이")
+		assertThat(item.shareProfile).isTrue()
+		assertThat(item.writer).isEqualTo(ReviewWriter("TWENTIES", "FEMALE", listOf("PARK", "CAFE")))
+		assertThat(item.matchedInterests).containsExactly("CAFE")
+		assertThat(item.isMine).isFalse()
+		assertThat(item.hidden).isFalse()
+		// 다음 쪽에서 목록(items)으로 받을 때와 모든 칸이 같다
+		assertThat(service.list(viewer, placeId, page.nextCursor, 1).items.single()).isEqualTo(item)
+	}
+
+	@Test
+	@DisplayName("비슷한 사람 후보는 공개 한줄평 중 최신 100개까지다: 101번째(가장 오래된 것)는 순위가 높아도 빠지고, 하나가 숨겨져 100개 안에 들면 나온다")
+	fun similarScanLimit() {
+		val viewer = person("보는이", "TWENTIES", "MALE", "CAFE")
+		// 같은 연령대라 점수가 더 높지만(3점) 가장 오래된 공개 한줄평이다
+		val oldest = review(person("오래된이", "TWENTIES", "MALE", "CAFE"), "가장 오래됨", share = true)
+		val regular = person("단골", "THIRTIES", "FEMALE", "CAFE")
+		val regularIds = bulkSharedReviews(regular, PlaceReviewService.SIMILAR_SCAN_LIMIT)
+		// 공개하지 않은 한줄평은 100개에 세지 않는다
+		review(person("공개안함", "TWENTIES", "MALE", "CAFE"), "공개 안 함", share = false)
+
+		// 단골의 공개 한줄평 100개가 후보를 다 채워 oldest는 후보에 들지 못한다(단골은 최신 하나로 줄어 한 칸)
+		assertThat(similarIds(viewer)).containsExactly(regularIds.last())
+
+		// 단골의 최신 하나가 숨겨지면 후보 100개 안에 oldest가 들어온다
+		hide(regularIds.last())
+		assertThat(similarIds(viewer)).containsExactly(oldest, regularIds[regularIds.size - 2])
+	}
+
+	/**
+	 * 한 사람이 이 장소를 [count]번 방문해 모두 공개 한줄평을 쓴 데이터를 JDBC로 한꺼번에 넣는다(서비스로 하나씩 쓰면 느리다).
+	 * 그 사람의 이 장소 한줄평 id를 오래된 순으로 돌려준다.
+	 */
+	private fun bulkSharedReviews(userId: Long, count: Int): List<Long> {
+		val firstDay = firstVisit.plusDays(visitDay)
+		visitDay += count
+		jdbc.batchUpdate(
+			"INSERT INTO completions (user_id, place_id, completion_date, completed_at, first_visit, earned_point, lat, lng, accuracy_m) " +
+				"VALUES (?, ?, ?, ?, FALSE, 100, 37.58, 126.98, 5.0)",
+			(0 until count).map { val at = firstDay.plusDays(it.toLong()); arrayOf<Any>(userId, placeId, at.toLocalDate(), at) },
+		)
+		val completionIds = jdbc.queryForList(
+			"SELECT id FROM completions WHERE user_id = ? AND place_id = ? ORDER BY id", Long::class.java, userId, placeId,
+		).map { it!! }
+		check(completionIds.size == count)
+		val at = start.plusMinutes(minutes++)
+		jdbc.batchUpdate(
+			"INSERT INTO place_reviews (user_id, place_id, completion_id, content, created_at, updated_at, share_profile) VALUES (?, ?, ?, ?, ?, ?, TRUE)",
+			completionIds.mapIndexed { i, completionId -> arrayOf<Any>(userId, placeId, completionId, "방문 $i", at, at) },
+		)
+		return jdbc.queryForList("SELECT id FROM place_reviews WHERE user_id = ? AND place_id = ? ORDER BY id", Long::class.java, userId, placeId)
+			.map { it!! }
+	}
+
+	@Test
 	@DisplayName("쓴 사람과 후보가 늘어도 목록 한 번에 쓰는 쿼리 수는 같다(프로필과 방문 시각을 묶어 읽는다, N+1 없음)")
 	fun noNPlusOne() {
 		val viewer = person("보는이", "TWENTIES", "MALE", "CAFE")
