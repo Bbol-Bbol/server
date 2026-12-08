@@ -275,7 +275,9 @@ function compareForItem(a, b) {
  *  - 작은도서관: 도서관(LIBRARY) 중 이름에 "작은도서관"이 있거나, 가장 잘 맞는 공공데이터 도서관의 종류가 작은도서관인 곳(모든 파일)
  *  - 카페·스터디카페 상한: V903 안에서만 TUNE_CAPS대로 다시 줄인다
  *  - 숨김 예외(keepNames)의 장소는 어느 규칙으로도 숨기지 않는다. 상한 계산은 그대로라서 그 칸에는 한 곳이 더 남는다
- *  - 시드에서 이미 비활성인 장소(프랜차이즈 카페)는 건드리지 않는다
+ *  - 시드에서 이미 비활성인 장소(프랜차이즈 카페)는 판정 대상이 아니다(상한에 넣지 않고 점수도 주지 않는다).
+ *    갱신 SQL에는 active = FALSE로 다시 적는다("원래 비활성 재확인"). 시드를 비활성으로 바꾸기 전 상태로 넣은 DB(실서버)를 맞추려는 것이고
+ *    local 시드에서는 바뀌는 것이 없다
  * 점수(남는 장소만)
  *  - 유적(HERITAGE)이 국가유산과 맞으면 종목에 따라 500점+CURATED(국보·사적·사적및명승) 또는 400점(보물·시도 지정)
  *  - heritageExactCategories의 분류는 국가유산과 이름이 정확히 같을 때만 같은 점수를 준다(기본은 없음)
@@ -427,7 +429,8 @@ function commentText(s) {
 /** 판정 한 건 -> UPDATE 문. 바꿀 것이 없으면 null. H2와 PostgreSQL에서 똑같이 도는 문법만 쓴다. */
 export function updateStatement(d) {
   const sets = [];
-  if (d.hide) sets.push('active = FALSE');
+  // 시드에서 이미 비활성인 곳도 다시 적는다(원래 비활성 재확인). 그런 곳에는 hide도 score도 없다
+  if (!d.active || d.hide) sets.push('active = FALSE');
   else if (d.score) {
     sets.push(`reward_point = ${d.score.rewardPoint}`);
     if (d.score.curated) sets.push(`hot_type = ${sqlLiteral(CURATED)}`);
@@ -436,8 +439,12 @@ export function updateStatement(d) {
   return `UPDATE places SET ${sets.join(', ')} WHERE kakao_place_id = ${sqlLiteral(d.kakaoPlaceId)}; -- ${commentText(d.name)}`;
 }
 
+/** 갱신 SQL에서 "원래 비활성 재확인" 묶음의 제목. */
+export const RECONFIRM_TITLE = '원래 비활성 재확인(시드에서 이미 active=FALSE인 대형 프랜차이즈 카페. 시드를 그 전 상태로 넣은 DB에서도 숨긴다)';
+
 /** SQL에서 묶음을 나누는 순서와 제목. */
 const SQL_SECTIONS = [
+  { title: RECONFIRM_TITLE, pick: (d) => !d.active },
   { title: '작은도서관 숨김(이름에 "작은도서관")', pick: (d) => d.hide?.reason === 'small-library-name' },
   { title: '작은도서관 숨김(공공데이터 종류가 작은도서관)', pick: (d) => d.hide?.reason === 'small-library-pubdata' },
   { title: '카페 숨김(V903, 1km 칸마다 1곳만 남김)', pick: (d) => d.hide?.reason === 'cafe-cap' },
@@ -646,6 +653,8 @@ export function summarize(result, pubdata, demo = null) {
     curated: curatedGroups,
     curatedTotal: curated.length,
     curatedHidden,
+    // 시드에서 이미 비활성인 곳: 갱신 SQL에 active = FALSE로 다시 적는다
+    inactiveReconfirmed: decisions.filter((d) => !d.active),
     kept: decisions.filter((d) => d.keptBy !== null),
     unmatched,
     demo,
@@ -750,7 +759,12 @@ export function toReportMarkdown(meta, result, summary) {
     L.push('', `- 카페 비율(활성 장소 기준): 이전 ${num(cafe.total - cafe.inactiveBefore)}/${num(activeBefore)}(${percent(cafe.total - cafe.inactiveBefore, activeBefore)}) -> 이후 ${num(cafe.remaining)}/${num(s.totals.remaining)}(${percent(cafe.remaining, s.totals.remaining)})`);
   }
   L.push(`- 숨김 사유: ${Object.entries(s.hideReasons).map(([k, v]) => `${HIDE_REASONS[k]} ${num(v)}`).join(', ')}`);
-  L.push('- "원래 비활성"은 시드에서 이미 active=FALSE인 프랜차이즈 카페이고 이번 판정이 건드리지 않는다.', '');
+  const reconfirmed = s.inactiveReconfirmed ?? [];
+  L.push(
+    '- "원래 비활성"은 시드에서 이미 active=FALSE인 프랜차이즈 카페다. 상한과 점수 판정에서는 빼고, 갱신 SQL에는 active = FALSE로 다시 적는다' +
+      '(시드를 그 전 상태로 넣은 DB, 곧 실서버를 맞추려는 것. local 시드에서는 바뀌는 것이 없다).',
+  );
+  L.push(`- 원래 비활성 재확인 ${num(reconfirmed.length)}곳: ${nameList([...reconfirmed].sort(byName).map((d) => `${d.name}${seedTag(d)}`))}`, '');
 
   // 2. 점수별
   L.push('## 2. 점수별 수(남는 장소)', '');
@@ -850,7 +864,7 @@ export function toReportMarkdown(meta, result, summary) {
       L.push('- 경고 없음: 데모 시드가 쓰는 장소 가운데 이번에 숨는 곳은 없다.');
     }
     L.push(`- 데모 시드가 쓰는 장소 중 점수가 바뀌는 곳 ${num(d.rescored.length)}곳(local은 이 갱신이 데모 시드보다 먼저 돌아 데모 인증 점수가 달라진다): ${nameList(d.rescored.map((u) => `${u.name}(${u.places.filter((p) => p.score).map((p) => `${p.rewardPoint ?? '기본'}→${p.score.rewardPoint}`).join(', ')})`))}`);
-    L.push(`- 시드에서 이미 비활성인 곳(이번 판정과 상관없음): ${nameList(d.inactive.map((u) => u.name))}`);
+    L.push(`- 시드에서 이미 비활성인 곳(판정 대상이 아니고 갱신 SQL에 비활성으로 다시 적힌다): ${nameList(d.inactive.map((u) => u.name))}`);
     L.push(`- 같은 이름의 시드 장소가 여러 곳인 것: ${nameList(d.duplicated.map((u) => `${u.name}(${u.places.length}곳)`))}`);
   }
   const keptNames = new Set(s.kept.map((d) => d.name));

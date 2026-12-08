@@ -216,6 +216,7 @@ function main() {
     ...(args.parkIgnoreWords.length ? [`주요 공원 이름을 견줄 때는 ${args.parkIgnoreWords.map((w) => `"${w}"`).join('·')}도 뺀다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")`] : []),
     `이름의 괄호 안에 "${NOT_OPEN_WORD}"이 있는 곳(아직 열지 않은 곳)에는 점수와 CURATED를 주지 않는다`,
     '이름 맞추기: 괄호·"서울"·공백·가운뎃점을 빼고, 같거나 서로 포함하면 같은 곳. 후보가 여럿이면 정확히 같은 이름 먼저',
+    `시드에서 이미 비활성인 곳 ${summary.inactiveReconfirmed.length}곳(대형 프랜차이즈 카페)도 active = FALSE로 다시 적는다(원래 비활성 재확인). local 시드에서는 바뀌는 것이 없고, 시드를 그 전 상태로 넣은 DB에서는 그 장소가 숨는다`,
     'kakao_place_id 기준 UPDATE만 쓴다(장소 ID를 바꾸지 않는다). 두 번 돌려도 결과가 같다. 시드에만 있는 SAMPLE 행은 실서버에서 0행이 바뀐다',
     '이 파일은 생성 결과다. 손으로 고치지 말고 규칙이나 숨김 예외 목록을 바꿔 다시 만든다.',
   ];
@@ -261,6 +262,7 @@ function main() {
     curatedTotal: summary.curatedTotal,
     curated: Object.fromEntries(Object.entries(summary.curated).map(([k, list]) => [k, list.map((d) => d.name)])),
     curatedHidden: summary.curatedHidden.map((d) => d.name),
+    inactiveReconfirmed: summary.inactiveReconfirmed.map(brief),
     kept: summary.kept.map((d) => ({ ...brief(d), wouldHide: d.keptBy.reason })),
     heritageMatches: result.heritageMatches.map((h) => ({ ...brief(h.place), kind: h.match.item.kind, heritageName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM, rule: h.rule })),
     otherCategoryHeritage: result.otherCategoryHeritage.map((h) => ({ ...brief(h.place), kind: h.match.item.kind, heritageName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM, rule: h.rule })),
@@ -306,7 +308,7 @@ function main() {
     console.log(`데모 시드 확인(${demo.files.length}개 파일, 이름으로 쓰는 장소 ${demo.used.length}곳): 숨는 곳 없음`);
   }
   if (demo.missingFiles.length) console.log(`  확인하지 못한 데모 시드: ${demo.missingFiles.join(', ')}`);
-  console.log(`갱신 SQL(UPDATE ${statements}문): ${args.sqlOut}`);
+  console.log(`갱신 SQL(UPDATE ${statements}문, 그중 원래 비활성 재확인 ${summary.inactiveReconfirmed.length}곳): ${args.sqlOut}`);
   if (args.deploySqlOut) console.log(`실서버용 갱신 SQL: ${args.deploySqlOut}`);
   if (result.notOpen.length) console.log(`아직 열지 않은 곳(점수·추천 제외) ${result.notOpen.length}곳: ${result.notOpen.map((n) => n.place.name).join(', ')}`);
   console.log(`리포트: ${args.report}`);

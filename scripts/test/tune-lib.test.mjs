@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { REGIONS } from '../lib/collect-lib.mjs';
 import {
-  CURATED, MATCH_METERS, PARK_LOOSE_WORDS, POINTS, TUNE_CAPS, bestMatch, capKeepIds, demoSeedCheck, farExactMatches, finalState,
+  CURATED, MATCH_METERS, PARK_LOOSE_WORDS, POINTS, RECONFIRM_TITLE, TUNE_CAPS, bestMatch, capKeepIds, demoSeedCheck, farExactMatches, finalState,
   findMatches, heritageRule, isNotOpenName, isSmallLibraryName, keepNamesOf, nameRelation, normalizeName, oneSeedPerItem, seedPlacesFromSql,
   sqlStringLiterals, summarize, toReportMarkdown, toUpdateSql, tunePlaces, updateStatement,
 } from '../lib/tune-lib.mjs';
@@ -209,7 +209,7 @@ test('tunePlaces: 작은도서관 숨김은 V900·V902에도 적용하고, 도�
   assert.equal(decisionOf(r, '작은도서관 옆 카페').hide, null);
 });
 
-test('tunePlaces: 카페 상한은 V903 안에서만 줄이고 V900·V902와 이미 비활성인 곳은 건드리지 않는다', () => {
+test('tunePlaces: 카페 상한은 V903 안에서만 줄이고 V900·V902는 건드리지 않으며, 이미 비활성인 곳은 판정 없이 비활성으로만 다시 적는다', () => {
   const top = place('순번 1', 'CAFE');
   const second = place('순번 2', 'CAFE', { lat: 37.516 });
   const third = place('순번 3', 'CAFE', { lat: 37.517 });
@@ -223,8 +223,12 @@ test('tunePlaces: 카페 상한은 V903 안에서만 줄이고 V900·V902와 이
   assert.equal(decisionOf(r, '순번 3').hide.reason, 'cafe-cap');
   assert.equal(decisionOf(r, '어니언 안국(한옥 카페)').hide, null);
   assert.equal(decisionOf(r, '블루포트 중앙대학교점').hide, null);
-  assert.equal(decisionOf(r, '스타벅스 중앙대점').hide, null);
-  assert.equal(updateStatement(decisionOf(r, '스타벅스 중앙대점')), null);
+  // 시드에서 이미 비활성인 곳: 숨김 판정도 점수도 없지만 갱신 SQL에는 active = FALSE로 다시 적는다(원래 비활성 재확인)
+  const reconfirm = decisionOf(r, '스타벅스 중앙대점');
+  assert.equal(reconfirm.hide, null);
+  assert.equal(reconfirm.score, null);
+  assert.equal(updateStatement(reconfirm), `UPDATE places SET active = FALSE WHERE kakao_place_id = '${inactive.kakaoPlaceId}'; -- 스타벅스 중앙대점`);
+  assert.deepEqual(finalState(reconfirm), { active: false, rewardPoint: null, hotType: null });
   // V900의 기존 점수와 뽈뽈 추천은 그대로다
   assert.deepEqual(finalState(decisionOf(r, '어니언 안국(한옥 카페)')), { active: true, rewardPoint: 150, hotType: CURATED });
   assert.equal(r.missingRank.length, 0);
@@ -428,8 +432,11 @@ test('updateStatement, toUpdateSql: kakao_place_id 기준 UPDATE만 만들고 �
   const park = place('남산공원', 'PARK', { id: 60, lat: 37.64 });
   const study = place('사계스터디카페 중앙대점', 'STUDY_CAFE', { file: 'V902', id: 70 });
   const sample = place('청와대', 'HERITAGE', { file: 'V900', id: 'SAMPLE-009', lat: 37.66 });
+  // 시드에서 이미 비활성인 프랜차이즈 카페: 스터디카페 이름이어도 점수 없이 비활성으로만 다시 적는다
+  const franchise = place('스타벅스 중앙대점', 'CAFE', { file: 'V902', id: 5, active: false });
+  const franchiseSample = place('스타벅스 종로 일대 매장(샘플)', 'CAFE', { file: 'V900', id: 'SAMPLE-032', active: false });
   const input = {
-    places: [lib, cafeTop, cafeDrop, palace, sido, park, study, sample],
+    places: [lib, cafeTop, cafeDrop, palace, sido, park, study, sample, franchise, franchiseSample],
     candidates: [cand(cafeTop, 1), cand(cafeDrop, 2)],
     heritage: [
       { id: 'h1', kind: '사적', name: '경복궁', lat: 37.60, lng: 127.005, cancelled: false },
@@ -445,19 +452,22 @@ test('updateStatement, toUpdateSql: kakao_place_id 기준 UPDATE만 만들고 �
   assert.equal(updateStatement(decisionOf(r, '사계스터디카페 중앙대점')), "UPDATE places SET reward_point = 100 WHERE kakao_place_id = '70'; -- 사계스터디카페 중앙대점");
   assert.equal(updateStatement(decisionOf(r, '순번 1')), null);
   assert.equal(updateStatement(decisionOf(r, '청와대')), null);
+  assert.equal(updateStatement(decisionOf(r, '스타벅스 중앙대점')), "UPDATE places SET active = FALSE WHERE kakao_place_id = '5'; -- 스타벅스 중앙대점");
 
   const { sql, statements } = toUpdateSql(r.decisions, { header: ['생성: 테스트', '둘째 줄'] });
-  assert.equal(statements, 6);
+  assert.equal(statements, 8);
   const lines = sql.trimEnd().split('\n');
   assert.deepEqual(lines.slice(0, 2), ['-- 생성: 테스트', '-- 둘째 줄']);
   const body = lines.filter((line) => line && !line.startsWith('--'));
-  assert.equal(body.length, 6);
+  assert.equal(body.length, 8);
   for (const line of body) {
     assert.match(line, /^UPDATE places SET (active = FALSE|reward_point = \d+(, hot_type = 'CURATED')?) WHERE kakao_place_id = '[^']+'; -- .+$/);
   }
   assert.ok(!/\b(DELETE|INSERT|DROP|ALTER)\b/i.test(sql));
-  // 묶음 순서: 숨김(작은도서관, 카페) 다음에 점수(500, 400, 200, 100)
-  assert.deepEqual(body.map((line) => /kakao_place_id = '([^']+)'/.exec(line)[1]), ['30', '10', '40', '50', '60', '70']);
+  // 묶음 순서: 원래 비활성 재확인(숫자 id 먼저, SAMPLE id는 뒤) -> 숨김(작은도서관, 카페) -> 점수(500, 400, 200, 100)
+  assert.deepEqual(body.map((line) => /kakao_place_id = '([^']+)'/.exec(line)[1]), ['5', 'SAMPLE-032', '30', '10', '40', '50', '60', '70']);
+  assert.ok(sql.includes(`-- ${RECONFIRM_TITLE}: 2곳`));
+  assert.equal(body.filter((line) => line.includes('active = FALSE')).length, 4);
   assert.ok(sql.includes('-- 카페 숨김(V903, 1km 칸마다 1곳만 남김): 1곳'));
   // 입력 순서가 달라도 같은 SQL이 나온다
   const again = toUpdateSql(tune({ ...input, places: [...input.places].reverse() }).decisions, { header: ['생성: 테스트', '둘째 줄'] });
@@ -543,6 +553,7 @@ test('summarize, toReportMarkdown: 카테고리별 남김·숨김, 점수별 수
   assert.deepEqual(s.byCategory.CAFE, { total: 4, inactiveBefore: 1, hidden: 1, remaining: 2 });
   assert.deepEqual(s.byCategory.LIBRARY, { total: 2, inactiveBefore: 0, hidden: 1, remaining: 1 });
   assert.deepEqual(s.totals, { total: 9, inactiveBefore: 1, hidden: 2, remaining: 6 });
+  assert.deepEqual(s.inactiveReconfirmed.map((d) => d.name), ['스타벅스 중앙대점']);
   assert.deepEqual(s.hideReasons, { 'small-library-name': 1, 'small-library-pubdata': 0, 'cafe-cap': 1, 'study-cafe-cap': 0 });
   assert.deepEqual(s.points, { 500: 1, 200: 1, 150: 1, 100: 1, default: 2 });
   assert.equal(s.curatedTotal, 3);
@@ -558,6 +569,7 @@ test('summarize, toReportMarkdown: 카테고리별 남김·숨김, 점수별 수
   const md = toReportMarkdown({ generatedAt: '2026-12-09 02:00', command: 'node scripts/tune-places.mjs', inputs: ['시드'], sqlPath: 'scripts/out/tune-places.sql', statements: 6, keepNames: [] }, r, s);
   assert.ok(md.includes('| 카페(CAFE) | 4 | 1 | 1 | 2 |'));
   assert.ok(md.includes('| 합계 | 9 | 1 | 2 | 6 |'));
+  assert.ok(md.includes('- 원래 비활성 재확인 1곳: 스타벅스 중앙대점(V902)'));
   assert.ok(md.includes('| 500 | 1 | 국보·사적·사적및명승(뽈뽈 추천) |'));
   assert.ok(md.includes('| 150 | 1 | 시드의 기존 값 그대로 |'));
   assert.ok(md.includes('## 3. 뽈뽈 추천(CURATED) 목록: 3곳'));

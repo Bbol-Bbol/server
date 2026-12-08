@@ -10,8 +10,17 @@
 -- 주요 공원 이름을 견줄 때는 "근린"·"도시자연"도 뺀다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")
 -- 이름의 괄호 안에 "예정"이 있는 곳(아직 열지 않은 곳)에는 점수와 CURATED를 주지 않는다
 -- 이름 맞추기: 괄호·"서울"·공백·가운뎃점을 빼고, 같거나 서로 포함하면 같은 곳. 후보가 여럿이면 정확히 같은 이름 먼저
+-- 시드에서 이미 비활성인 곳 6곳(대형 프랜차이즈 카페)도 active = FALSE로 다시 적는다(원래 비활성 재확인). local 시드에서는 바뀌는 것이 없고, 시드를 그 전 상태로 넣은 DB에서는 그 장소가 숨는다
 -- kakao_place_id 기준 UPDATE만 쓴다(장소 ID를 바꾸지 않는다). 두 번 돌려도 결과가 같다. 시드에만 있는 SAMPLE 행은 실서버에서 0행이 바뀐다
 -- 이 파일은 생성 결과다. 손으로 고치지 말고 규칙이나 숨김 예외 목록을 바꿔 다시 만든다.
+
+-- 원래 비활성 재확인(시드에서 이미 active=FALSE인 대형 프랜차이즈 카페. 시드를 그 전 상태로 넣은 DB에서도 숨긴다): 6곳
+UPDATE places SET active = FALSE WHERE kakao_place_id = '17148192'; -- 할리스 노량진역점
+UPDATE places SET active = FALSE WHERE kakao_place_id = '21855480'; -- 이디야커피 상도역점
+UPDATE places SET active = FALSE WHERE kakao_place_id = '432578365'; -- 스타벅스 상도역점
+UPDATE places SET active = FALSE WHERE kakao_place_id = '1634362346'; -- 메가MGC커피 숭실대입구역점
+UPDATE places SET active = FALSE WHERE kakao_place_id = '1746397370'; -- 스타벅스 중앙대점
+UPDATE places SET active = FALSE WHERE kakao_place_id = 'SAMPLE-032'; -- 스타벅스 종로 일대 매장(샘플)
 
 -- 작은도서관 숨김(이름에 "작은도서관"): 305곳
 UPDATE places SET active = FALSE WHERE kakao_place_id = '3360152'; -- 책마당SH작은도서관
