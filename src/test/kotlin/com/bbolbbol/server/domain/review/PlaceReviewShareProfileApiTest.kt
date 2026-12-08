@@ -6,6 +6,7 @@ import com.bbolbbol.server.domain.user.service.UserService
 import com.bbolbbol.server.global.security.jwt.JwtProvider
 import com.bbolbbol.server.support.DbFixture
 import com.bbolbbol.server.support.MutableClockConfig
+import com.bbolbbol.server.support.arr
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -128,5 +129,64 @@ class PlaceReviewShareProfileApiTest {
 		assertThat(bad.status).isEqualTo(400)
 		assertThat(bad.body.get("code").asString()).isEqualTo("COMMON400")
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM place_reviews WHERE user_id = ?", Int::class.java, me)).isZero()
+	}
+
+	@Test
+	@DisplayName("목록 응답 모양: 한 줄에 shareProfile, writer(공개 안 했으면 null), matchedInterests가 있고 첫 쪽에 similarItems가 채워진다. 보는 사람 정보는 없다")
+	fun listShape() {
+		fx.onboarding(me, "TWENTIES", "MALE", listOf("CAFE", "HERITAGE"))
+		val writer = fx.user("글쓴이")
+		fx.onboarding(writer, "THIRTIES", "UNDISCLOSED", listOf("PARK", "CAFE"))
+		val shared = write(writer, """{"content":"공개","shareProfile":true}""").data.get("reviewId").asLong()
+		val notShared = write(writer, """{"content":"공개 안 함"}""").data.get("reviewId").asLong()
+
+		val page = call(HttpMethod.GET, "/places/$placeId/reviews", me)
+
+		assertThat(page.status).isEqualTo(200)
+		assertThat(keys(page.data)).containsExactlyInAnyOrder(
+			"canWrite", "writableVisits", "totalCount", "tagCounts", "items", "similarItems", "nextCursor", "hasNext",
+		)
+		val items = page.data.get("items").arr().associateBy { it.get("reviewId").asLong() }
+		val sharedItem = items.getValue(shared)
+		assertThat(keys(sharedItem)).containsExactlyInAnyOrder(
+			"reviewId", "nickname", "profileColor", "profileImageUrl", "content", "tags", "photoUrl", "visitedAt", "createdAt", "updatedAt",
+			"isMine", "hidden", "shareProfile", "writer", "matchedInterests",
+		)
+		assertThat(sharedItem.get("shareProfile").asBoolean()).isTrue()
+		assertThat(keys(sharedItem.get("writer"))).containsExactlyInAnyOrder("ageGroup", "gender", "interests")
+		assertThat(sharedItem.get("writer").get("ageGroup").asString()).isEqualTo("THIRTIES")
+		assertThat(sharedItem.get("writer").get("gender").isNull).isTrue()
+		assertThat(sharedItem.get("writer").get("interests").arr().map { it.asString() }).containsExactly("PARK", "CAFE")
+		assertThat(sharedItem.get("matchedInterests").arr().map { it.asString() }).containsExactly("CAFE")
+
+		val notSharedItem = items.getValue(notShared)
+		assertThat(notSharedItem.get("shareProfile").asBoolean()).isFalse()
+		assertThat(notSharedItem.has("writer")).isTrue()
+		assertThat(notSharedItem.get("writer").isNull).isTrue()
+		assertThat(notSharedItem.get("matchedInterests").isArray).isTrue()
+		assertThat(notSharedItem.get("matchedInterests").arr()).isEmpty()
+
+		val similar = page.data.get("similarItems").arr()
+		assertThat(similar.map { it.get("reviewId").asLong() }).containsExactly(shared)
+		assertThat(similar.single()).isEqualTo(sharedItem)
+	}
+
+	@Test
+	@DisplayName("목록: cursor를 보내면(다음 쪽) similarItems는 빈 배열이다(키는 있다)")
+	fun listNextPageHasNoSimilar() {
+		fx.onboarding(me, "TWENTIES", "MALE", listOf("CAFE", "HERITAGE"))
+		val writer = fx.user("글쓴이")
+		fx.onboarding(writer, "THIRTIES", "FEMALE", listOf("CAFE"))
+		write(writer, """{"content":"첫째","shareProfile":true}""")
+		write(writer, """{"content":"둘째","shareProfile":true}""")
+
+		val first = call(HttpMethod.GET, "/places/$placeId/reviews?size=1", me)
+		val next = call(HttpMethod.GET, "/places/$placeId/reviews?size=1&cursor=${first.data.get("nextCursor").asLong()}", me)
+
+		assertThat(first.data.get("similarItems").arr()).hasSize(1)
+		assertThat(next.status).isEqualTo(200)
+		assertThat(next.data.get("similarItems").isArray).isTrue()
+		assertThat(next.data.get("similarItems").arr()).isEmpty()
+		assertThat(next.data.get("items").arr()).hasSize(1)
 	}
 }

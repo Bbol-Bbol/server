@@ -34,6 +34,7 @@ import org.springframework.web.multipart.MultipartFile
  * 장소 한줄평(키워드, 한 줄 후기, 사진). 모든 엔드포인트는 인증이 필요하다(SecurityConfig의 anyRequest().authenticated()).
  * Notion 명세에 없는 기능이다. 한줄평은 방문(도착 인증 기록) 하나에 하나라 쓰기는 방문 id(`/completions/{completionId}/review`)로,
  * 고치기, 지우기, 사진, 신고는 한줄평 id(`/reviews/{reviewId}`)로 가리킨다.
+ * 쓴 사람 정보(연령대, 성별, 관심 카테고리)는 한줄평마다 공개를 고른 것(shareProfile)에만 목록에서 붙는다(writer, similarItems).
  */
 @Tag(name = ApiTags.REVIEW)
 @RestController
@@ -65,8 +66,20 @@ class PlaceReviewController(
 			"- `items[]`: 쓴 사람의 `nickname`, `profileColor`(고르지 않았으면 null), `profileImageUrl`(사진이 없으면 null)과 `content`(키워드만 고르면 null), " +
 			"`tags`, `photoUrl`(사진이 없으면 null), `visitedAt`(이 한줄평의 방문 시각), `createdAt`, `updatedAt`, `isMine`(내 한줄평이면 true), `hidden`. 내 한줄평도 목록에 들어 있습니다.\n" +
 			"- 신고 3명으로 숨긴 한줄평은 다른 사람에게는 안 나오고, 쓴 사람의 목록에만 `hidden: true`로 나옵니다.\n" +
+			"- `items[].shareProfile`: 쓴 사람이 그 한줄평에 자기 정보를 함께 보이기로 했으면 true입니다(한줄평마다 고르고 기본은 false).\n" +
+			"- `items[].writer`: 쓴 사람 정보 `{ageGroup, gender, interests}`. `shareProfile`이 true이고 쓴 사람이 탈퇴하지 않았을 때만 있고 아니면 null입니다. " +
+			"값은 회원 코드 그대로입니다(`TWENTIES`, `MALE`, 장소 카테고리 코드. 문구는 앱이 만듭니다). 쓴 사람이 연령대나 성별을 비공개로 했거나 입력하지 않았으면 그 칸만 null이고, " +
+			"셋 다 비면 `writer`가 null입니다. 내 한줄평도 같은 규칙입니다(남에게 보이는 대로). " +
+			"쓸 때의 값이 아니라 **읽을 때의 회원 정보**라서, 쓴 사람이 온보딩을 고치면 공개한 한줄평에도 바뀐 값이 보입니다.\n" +
+			"- `items[].matchedInterests`: `writer.interests` 중 내 관심 카테고리와 겹치는 코드(쓴 사람의 온보딩 순서). `writer`가 null이거나 내 한줄평이면 빈 배열입니다.\n" +
+			"- `similarItems[]`: \"나와 취향이 비슷한 사람\"의 한줄평(모양은 `items[]`와 같음, 최대 3개). **첫 쪽(`cursor` 없음)에서만** 채우고 그 밖에는 빈 배열입니다. " +
+			"이 장소의 숨기지 않은 한줄평 중 쓴 사람 정보를 공개한(`shareProfile`) 남의 한줄평에서, 관심 카테고리가 나와 하나 이상 겹치는 것을 쓴 사람마다 가장 최신 하나씩 고릅니다. " +
+			"순위는 `겹친 관심사 수 × 2 + (연령대가 같고 둘 다 공개면 1)`이 큰 순, 같으면 최신순입니다(성별은 쓰지 않습니다). " +
+			"내 온보딩 관심 카테고리가 없으면 빈 배열입니다. 공개 한줄평 중 최신 100개 안에서 고릅니다. `items`와 겹칠 수 있고(같은 `reviewId`가 양쪽에 나옵니다) " +
+			"`totalCount`, `tagCounts`, `nextCursor`, `hasNext`에는 영향을 주지 않습니다. 보는 사람(나)의 정보는 계산에만 쓰고 응답에 넣지 않습니다.\n" +
 			"- 없거나 비활성인 장소는 `PLACE404`입니다. 기간이 끝난 행사 장소는 상세(`GET /places/{placeId}`)가 `PLACE404`여도 한줄평 목록은 그대로 나옵니다(내 기록에서 다시 볼 수 있게).\n\n" +
-			"**Notion과 다른 점**: Notion에 없는 API입니다.",
+			"**Notion과 다른 점**: Notion에 없는 API입니다. 쓴 사람 정보 공개(`shareProfile`, `writer`, `matchedInterests`)와 `similarItems`도 Notion에 없는 기능이고, " +
+			"비슷한 사람의 기준과 순위는 서버가 정한 값입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}/reviews")

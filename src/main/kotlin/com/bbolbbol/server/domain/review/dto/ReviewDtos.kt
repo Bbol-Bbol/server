@@ -49,6 +49,19 @@ data class MyPlaceReview(
 	}
 }
 
+/**
+ * 한줄평에 함께 보이는 쓴 사람 정보. 값은 회원 도메인 코드 그대로다(ageGroup `TWENTIES`, gender `MALE`, interests는 장소 카테고리 코드, 온보딩에서 고른 순서).
+ * 화면 문구("20대 · 남성 · 카페")는 앱이 만든다. 쓸 때의 값이 아니라 **읽을 때의 회원 정보**다(온보딩을 고치면 바뀐 값이 보인다).
+ * ageGroup, gender는 쓴 사람이 비공개를 골랐거나 아직 입력하지 않았으면 그 칸만 null이다.
+ */
+data class ReviewWriter(val ageGroup: String?, val gender: String?, val interests: List<String>) {
+	companion object {
+		/** 보일 것이 하나도 없으면(연령대, 성별이 없고 관심 카테고리도 없음) null이다. */
+		fun ofOrNull(ageGroup: String?, gender: String?, interests: List<String>): ReviewWriter? =
+			if (ageGroup == null && gender == null && interests.isEmpty()) null else ReviewWriter(ageGroup, gender, interests)
+	}
+}
+
 /** 장소별 한줄평 목록의 한 줄. 쓴 사람의 공개 프로필(닉네임, 색, 사진)을 함께 준다. 색과 사진은 고르지 않았으면 null이다. */
 data class PlaceReviewItem(
 	val reviewId: Long,
@@ -67,6 +80,15 @@ data class PlaceReviewItem(
 	val isMine: Boolean,
 	/** 신고가 쌓여 다른 사람에게 숨겨졌으면 true. 숨긴 한줄평은 쓴 사람의 목록에만 나오므로 true는 isMine일 때만 온다. */
 	val hidden: Boolean,
+	/** 쓴 사람이 이 한줄평에 자기 정보를 함께 보이기로 했으면 true(한줄평마다 고른다, 기본 false). */
+	val shareProfile: Boolean,
+	/**
+	 * 쓴 사람 정보. shareProfile이 true이고 쓴 사람이 탈퇴하지 않았을 때만 있고, 보일 것이 하나도 없으면 null이다.
+	 * 내 한줄평도 같은 규칙이다(남에게 보이는 대로 보여 준다).
+	 */
+	val writer: ReviewWriter?,
+	/** writer.interests 중 보는 사람의 관심 카테고리와 겹치는 코드(쓴 사람의 온보딩 순서). writer가 null이거나 내 한줄평이면 빈 배열이다. */
+	val matchedInterests: List<String>,
 )
 
 /** 한줄평을 아직 안 쓴 내 방문 하나. 앱은 completionId로 POST /completions/{completionId}/review를 부른다. */
@@ -79,6 +101,9 @@ data class ReviewTagCountItem(val code: String, val name: String, val group: Str
  * 장소별 한줄평 목록(최신순 커서). totalCount와 tagCounts는 쪽과 상관없이 그 장소 전체 기준이고 숨긴 한줄평은 세지 않는다.
  * 숨긴 한줄평은 쓴 사람의 items에만 hidden = true로 나온다. 내 한줄평도 items에 있다(isMine).
  * writableVisits는 한줄평을 안 쓴 내 방문(최신순)이고, canWrite는 그것이 하나라도 있으면 true다(방문 하나에 한줄평 하나).
+ * similarItems는 "나와 취향이 비슷한 사람"의 한줄평이다(최대 3개, 첫 쪽에서만 채우고 그 밖에는 빈 배열).
+ * 쓴 사람 정보를 공개한 남의 한줄평 중 관심 카테고리가 나와 하나 이상 겹치는 것을 쓴 사람마다 최신 하나씩 골라 비슷한 순으로 준다.
+ * items와 겹칠 수 있고(같은 reviewId가 양쪽에 나온다), totalCount, tagCounts, 커서에는 영향을 주지 않는다.
  */
 data class PlaceReviewPage(
 	val canWrite: Boolean,
@@ -86,6 +111,7 @@ data class PlaceReviewPage(
 	val totalCount: Long,
 	val tagCounts: List<ReviewTagCountItem>,
 	val items: List<PlaceReviewItem>,
+	val similarItems: List<PlaceReviewItem>,
 	val nextCursor: Long?,
 	val hasNext: Boolean,
 )

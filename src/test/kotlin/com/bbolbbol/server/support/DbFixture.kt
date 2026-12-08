@@ -35,6 +35,18 @@ class DbFixture(
 	}
 
 	/**
+	 * 사용자의 온보딩 정보(연령대, 성별, 관심 카테고리 코드들)를 DB에 직접 넣는다. null은 "아직 입력 안 함"이고,
+	 * 예전에 저장된 비공개 값은 "UNDISCLOSED"로 넣는다(API는 이 값을 새로 받지 않는다). 관심 카테고리는 준 순서가 온보딩 순서다.
+	 */
+	fun onboarding(userId: Long, ageGroup: String?, gender: String?, interests: List<String> = emptyList()) {
+		jdbc.update("UPDATE users SET age_group = ?, gender = ? WHERE id = ?", ageGroup, gender, userId)
+		jdbc.update("DELETE FROM user_interests WHERE user_id = ?", userId)
+		interests.forEachIndexed { i, code ->
+			jdbc.update("INSERT INTO user_interests (user_id, category_code, sort_order) VALUES (?, ?, ?)", userId, code, i)
+		}
+	}
+
+	/**
 	 * 장소 하나. availableFrom, availableUntil을 주면 기간 한정 장소(행사)다(양 끝 포함, 한쪽만 줄 수도 있다).
 	 * hot은 뽈뽈 추천 여부, imageUrl은 상세의 대표 이미지 주소다.
 	 */

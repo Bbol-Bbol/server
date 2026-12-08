@@ -192,6 +192,28 @@ class PlaceReviewRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("비슷한 사람 후보: 이 장소의 숨기지 않은, 쓴 사람 정보를 공개한, 남의 한줄평만 최신순으로 정한 개수까지 읽는다")
+	fun sharedByOthers() {
+		val otherPlace = fx.place("CAFE", "카페")
+		val third = fx.user()
+		val fourth = fx.user()
+		val oldest = save(user = other, shareProfile = true)
+		save(user = me, shareProfile = true) // 보는 사람(me)의 것
+		save(user = third, shareProfile = false) // 공개 안 함
+		val hidden = save(user = third, shareProfile = true)
+		jdbc.update("UPDATE place_reviews SET hidden = TRUE, report_count = 3 WHERE id = ?", hidden.id)
+		save(user = fourth, place = otherPlace, shareProfile = true) // 다른 장소
+		val middle = save(user = fourth, shareProfile = true)
+		val newest = save(user = other, shareProfile = true) // 같은 사람이 다시 쓴 것도 후보다(한 사람당 하나로 줄이는 일은 서비스가 한다)
+
+		assertThat(reviews.findSharedByOthers(placeId, me, Pageable.ofSize(10)).map { it.id }).containsExactly(newest.id, middle.id, oldest.id)
+		assertThat(reviews.findSharedByOthers(placeId, me, Pageable.ofSize(2)).map { it.id }).containsExactly(newest.id, middle.id)
+		// 보는 사람이 달라지면 그 사람의 것이 빠지고 me의 것이 들어온다
+		assertThat(reviews.findSharedByOthers(placeId, other, Pageable.ofSize(10)).map { it.userId }).containsExactly(fourth, me)
+		assertThat(reviews.findSharedByOthers(otherPlace, me, Pageable.ofSize(10)).map { it.userId }).containsExactly(fourth)
+	}
+
+	@Test
 	@DisplayName("사진은 선택이다: 없으면 null, 붙이면 key가 저장되고 다시 떼면 null이다")
 	fun optionalPhoto() {
 		val saved = save()
