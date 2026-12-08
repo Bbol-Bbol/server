@@ -188,11 +188,11 @@ class LocalSeedTest {
 	fun tunedPlaces() {
 		fun activeOf(code: String) = count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id WHERE p.active = TRUE AND c.code = '$code'")
 		val active = count("SELECT COUNT(*) FROM places WHERE active = TRUE")
-		// 행사(V905) 42곳을 뺀 3,739곳 중 원래 비활성 6곳(프랜차이즈 카페)과 V904가 숨긴 1,614곳을 뺀 2,119곳이 남는다. 행사까지 치면 2,161곳이다
+		// 행사(V905) 38곳을 뺀 3,739곳 중 원래 비활성 6곳(프랜차이즈 카페)과 V904가 숨긴 1,614곳을 뺀 2,119곳이 남는다. 행사까지 치면 2,157곳이다
 		val notEvent = "NOT (${SeedPlaces.EVENT})"
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $notEvent")).isEqualTo(3739)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE active = TRUE AND $notEvent")).isEqualTo(2119)
-		assertThat(active).isEqualTo(2161)
+		assertThat(active).isEqualTo(2157)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE active = FALSE")).isEqualTo(1620)
 		// 작은도서관: 이름에 "작은도서관"(공백 무시)이 있는 활성 도서관은 없다. 도서관 688곳 중 작은도서관 367곳과 아직 열지 않은 1곳을 숨겨 320곳이 남는다
 		assertThat(
@@ -228,7 +228,7 @@ class LocalSeedTest {
 		assertThat(codesOf(400)).containsExactly("HERITAGE")
 		assertThat(codesOf(200)).containsExactly("PARK")
 		assertThat(codesOf(100)).containsExactly("STUDY_CAFE")
-		// 뽈뽈 추천: V900 12 + V902 6에 사적 8곳과 주요 공원 83곳을 더해 109곳(행사 42곳은 따로 센다). 500점과 200점 장소는 모두 추천이고 400점·100점은 추천을 새로 받지 않았다
+		// 뽈뽈 추천: V900 12 + V902 6에 사적 8곳과 주요 공원 83곳을 더해 109곳(행사 38곳은 따로 센다). 500점과 200점 장소는 모두 추천이고 400점·100점은 추천을 새로 받지 않았다
 		assertThat(count("SELECT COUNT(*) FROM places WHERE hot_type = 'CURATED' AND $notEvent")).isEqualTo(109)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE reward_point IN (500, 200) AND (hot_type IS NULL OR hot_type <> 'CURATED')")).isZero()
 		assertThat(count("SELECT COUNT(*) FROM places WHERE hot_type = 'CURATED' AND active = FALSE")).isZero()
@@ -266,14 +266,14 @@ class LocalSeedTest {
 	}
 
 	@Test
-	@DisplayName("행사 장소(V905): 서울시 문화행사 42곳이 EVENT 카테고리, 기간, 포스터, 뽈뽈 추천으로 들어가고 기존 장소와 이름·id가 겹치지 않는다")
+	@DisplayName("행사 장소(V905): 서울시 문화행사 38곳이 EVENT 카테고리, 기간, 포스터, 뽈뽈 추천으로 들어가고 기존 장소와 이름·id가 겹치지 않으며 같은 좌표의 행사는 하나뿐이다")
 	fun eventPlaces() {
 		val event = SeedPlaces.EVENT
-		// 2026-12-09 생성 42곳(축제 10 + 무료 전시 32). scripts/collect-events.mjs의 리포트와 같다
-		assertThat(count("SELECT COUNT(*) FROM places WHERE $event")).isEqualTo(42)
+		// 2026-12-09 생성 38곳(축제 10 + 무료 전시 28). scripts/collect-events.mjs의 리포트와 같다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $event")).isEqualTo(38)
 		assertThat(
 			count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id WHERE c.code = 'EVENT'"),
-		).isEqualTo(42)
+		).isEqualTo(38)
 		assertThat(
 			count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id WHERE c.code = 'EVENT' AND NOT (p.$event)"),
 		).isZero()
@@ -291,9 +291,9 @@ class LocalSeedTest {
 		assertThat(
 			count("SELECT COUNT(*) FROM places WHERE NOT ($event) AND (available_from IS NOT NULL OR available_until IS NOT NULL OR image_url IS NOT NULL)"),
 		).isZero()
-		// 축제 10곳은 인증 반경 300m·알림 500m, 전시 32곳은 100m·200m
+		// 축제 10곳은 인증 반경 300m·알림 500m, 전시 28곳은 100m·200m
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $event AND radius_m = 300 AND notify_radius_m = 500")).isEqualTo(10)
-		assertThat(count("SELECT COUNT(*) FROM places WHERE $event AND radius_m = 100 AND notify_radius_m = 200")).isEqualTo(32)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $event AND radius_m = 100 AND notify_radius_m = 200")).isEqualTo(28)
 		// 링크는 카카오가 아니라 서울문화포털 행사 상세이고(255자 이하), 포스터도 같은 사이트 주소다(500자 이하)
 		assertThat(
 			count(
@@ -307,6 +307,18 @@ class LocalSeedTest {
 		// 이름은 다른 장소와도, 행사끼리도 겹치지 않는다(데모 시드 V920~V940이 장소를 이름으로 찾는다)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $event AND name IN (SELECT name FROM places WHERE NOT ($event))")).isZero()
 		assertThat(count("SELECT COUNT(*) - COUNT(DISTINCT name) FROM places WHERE $event")).isZero()
+		// 같은 자리(좌표 10m 안)의 행사는 종료일이 늦은 것 하나만 넣었다(scripts/lib/events-lib.mjs의 SAME_SPOT_METERS). 원본에서 겹친 것은 좌표가 똑같은 4쌍이다:
+		// 한강플플(160378 남김, 160394 뺌), 구립증산도서관(160391, 160430), 마포 갤러리(160468, 160428), DDP(160365, 160366)
+		assertThat(
+			count("SELECT COUNT(*) FROM places a JOIN places b ON a.id < b.id AND a.lat = b.lat AND a.lng = b.lng WHERE a.$event AND b.$event"),
+		).isZero()
+		assertThat(
+			jdbc.queryForList(
+				"SELECT kakao_place_id FROM places WHERE kakao_place_id IN ('SEOUL-EVENT-160378', 'SEOUL-EVENT-160394', 'SEOUL-EVENT-160391'," +
+					" 'SEOUL-EVENT-160430', 'SEOUL-EVENT-160468', 'SEOUL-EVENT-160428', 'SEOUL-EVENT-160365', 'SEOUL-EVENT-160366')",
+				String::class.java,
+			),
+		).containsExactlyInAnyOrder("SEOUL-EVENT-160378", "SEOUL-EVENT-160391", "SEOUL-EVENT-160468", "SEOUL-EVENT-160365")
 		assertThat(
 			jdbc.queryForList("SELECT name FROM places WHERE $event AND radius_m = 300 ORDER BY available_from, available_until, id", String::class.java),
 		).containsExactly(

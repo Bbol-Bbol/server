@@ -6,11 +6,11 @@ import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   EVENT_BOUNDS, EVENT_ID_PREFIX, EVENT_RADIUS, EVENT_SOURCE, EXCLUDE_REASONS, EXHIBITION_CODENAME, FESTIVAL_PREFIX, KIND_LABELS,
-  MAX_EXHIBITION_DAYS, dateOf, selectEvents, summarizeEvents, toDeploySql, toReportMarkdown, toSeedSql,
+  MAX_EXHIBITION_DAYS, NEAR_PLACE_METERS, SAME_SPOT_METERS, dateOf, selectEvents, summarizeEvents, toDeploySql, toReportMarkdown, toSeedSql,
 } from './lib/events-lib.mjs';
 import { fetchOpenApiService } from './lib/pubdata-fetch.mjs';
 import { PAGE_ROWS, extractRows, maskKey, maskedOpenApiUrl, parseLooseJson } from './lib/pubdata-lib.mjs';
-import { seedPlacesFromSql } from './lib/tune-lib.mjs';
+import { hiddenIdsOfUpdateSql, seedPlacesFromSql } from './lib/tune-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SERVER_ROOT = resolve(here, '..');
@@ -18,12 +18,14 @@ const OUT_DIR = resolve(here, 'out');
 const KEY_ENV = 'SEOUL_OPEN_API_KEY';
 const DEFAULT_INPUT = resolve(OUT_DIR, 'pubdata', 'events', 'events.json');
 const DEFAULT_SEED_DIR = resolve(SERVER_ROOT, 'src', 'main', 'resources', 'db', 'seed-local');
-/** 이름이 겹치는지 볼 기존 장소 시드(표시 이름, 파일 이름). */
+/** 이름이 겹치는지, 좌표가 가까운지 볼 기존 장소 시드(표시 이름, 파일 이름). */
 const SEED_FILES = [
   ['V900', 'V900__seed_places.sql'],
   ['V902', 'V902__seed_places_dongjak.sql'],
   ['V903', 'V903__seed_places_seoul.sql'],
 ];
+/** 장소 거르기 갱신 SQL(tune-places.mjs가 만든다). 시드 폴더에 있으면 숨긴 장소를 읽어 리포트의 가까운 장소 목록에 "숨긴 곳"으로 적는다. */
+const TUNE_SQL_FILE = 'V904__tune_places.sql';
 
 function usage() {
   return [
@@ -34,7 +36,8 @@ function usage() {
     '                         없으면 scripts/out/pubdata/events/events.json을 읽는다',
     '  --today <날짜>         실행일(기본: 오늘, 한국 시간). 이날 끝나는 행사는 넣고 전날 끝난 행사는 뺀다',
     '  --until <날짜>         이날까지 시작하는 행사를 본다(기본: 실행일이 든 해의 12-31)',
-    '  --seed-dir <폴더>      기존 장소 시드(V900, V902, V903)가 있는 폴더(기본 src/main/resources/db/seed-local). 이름이 같은 행사를 뺀다',
+    '  --seed-dir <폴더>      기존 장소 시드(V900, V902, V903)가 있는 폴더(기본 src/main/resources/db/seed-local). 이름이 같은 행사를 빼고,',
+    `                         행사와 ${NEAR_PLACE_METERS}m 안에 있는 장소를 리포트에 적는다(빼지 않음). 같은 폴더에 ${TUNE_SQL_FILE}이 있으면 숨긴 장소를 표시한다`,
     '  --sql-out <sql>        장소 INSERT(기본 scripts/out/events.sql). local 시드는 src/main/resources/db/seed-local/V905__seed_places_events.sql로 준다',
     '  --deploy-sql-out <sql> 실서버용 INSERT도 쓴다(같은 kakao_place_id가 있으면 넣지 않는다. 배포 브랜치의 deploy/seed-demo/05-events.sql)',
     '  --report <md>          사람이 읽는 리포트(기본 scripts/out/events-report.md)',
@@ -162,13 +165,15 @@ async function main() {
     return;
   }
 
-  const existingNames = [];
-  for (const [file, fileName] of SEED_FILES) {
-    existingNames.push(...seedPlacesFromSql(file, readText(resolve(args.seedDir, fileName))).map((p) => p.name));
-  }
+  const seedPlaces = [];
+  for (const [file, fileName] of SEED_FILES) seedPlaces.push(...seedPlacesFromSql(file, readText(resolve(args.seedDir, fileName))));
+  const tuneSqlPath = resolve(args.seedDir, TUNE_SQL_FILE);
+  const hiddenIds = new Set(existsSync(tuneSqlPath) ? hiddenIdsOfUpdateSql(readText(tuneSqlPath)) : []);
+  // 지금 지도에 나오지 않는 곳: 시드에서 비활성이거나 장소 거르기(V904)로 숨긴 곳
+  const existingPlaces = seedPlaces.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng, hidden: !p.active || hiddenIds.has(p.kakaoPlaceId) }));
   const rawRows = await readRows(plan, key);
-  const result = selectEvents(rawRows, { today: args.today, windowEnd: args.until, existingNames });
-  const summary = summarizeEvents(result);
+  const result = selectEvents(rawRows, { today: args.today, windowEnd: args.until, existingNames: seedPlaces.map((p) => p.name) });
+  const summary = summarizeEvents(result, { existingPlaces });
   if (!result.selected.length) throw new Error('고른 행사가 없습니다. 입력 파일과 날짜(--today, --until)를 확인하세요.');
 
   const command = `node scripts/collect-events.mjs${args.given.length ? ` ${args.given.join(' ')}` : ''}`;
@@ -178,6 +183,7 @@ async function main() {
     `창: ${args.today}(실행일) ~ ${args.until}에 하루라도 열리는 행사 ${result.counts.inWindow}건 가운데 ${result.counts.selected}건(${Object.entries(summary.byKind).map(([k, v]) => `${KIND_LABELS[k]} ${v}`).join(', ')})`,
     `고르는 기준: 분류가 "${FESTIVAL_PREFIX}"로 시작하면 모두, "${EXHIBITION_CODENAME}"은 무료이고 ${MAX_EXHIBITION_DAYS}일 이하(시작일·종료일 포함)만. 공연과 교육/체험은 넣지 않는다`,
     `좌표가 서울 범위(위도 ${b.minLat}~${b.maxLat}, 경도 ${b.minLng}~${b.maxLng}) 안이고, 이름이 기존 장소(V900, V902, V903)나 다른 행사와 같지 않은 것만`,
+    `같은 자리(좌표 ${SAME_SPOT_METERS}m 안)에 행사가 여럿이면 종료일이 늦은 것 하나만 남긴다(같으면 행사 번호가 작은 것). 이번에 뺀 것 ${result.counts.sameSpot}건`,
     `카테고리 EVENT(V705), kakao_place_id = '${EVENT_ID_PREFIX}<문화포털 행사 번호>', kakao_place_url = 문화포털 행사 상세 주소(카카오 주소가 아니다)`,
     `축제는 인증 반경 ${EVENT_RADIUS.festival.radiusM}m·알림 ${EVENT_RADIUS.festival.notifyRadiusM}m, 전시는 ${EVENT_RADIUS.exhibition.radiusM}m·${EVENT_RADIUS.exhibition.notifyRadiusM}m. 점수는 NULL(카테고리 기본 점수), 뽈뽈 추천(CURATED)`,
     'available_from~available_until 밖의 날에는 목록, 추천, 상세, 수락, 도착 인증에 나오지 않는다',
@@ -230,7 +236,9 @@ async function main() {
     selected: result.selected.map((s) => ({ kind: s.kind, codename: s.event.codename, title: s.event.title, ...s.place })),
     excluded: result.excluded.map((x) => ({
       reason: x.reason, codename: x.event.codename, title: x.event.title, from: x.event.from, until: x.event.until, cultcode: x.event.cultcode,
+      ...(x.keptName ? { keptName: x.keptName } : {}),
     })),
+    nearPlaces: summary.nearPlaces.map(({ item, near }) => ({ kakaoPlaceId: item.place.kakaoPlaceId, name: item.place.name, near })),
   };
   mkdirSync(dirname(args.reportJson), { recursive: true });
   writeFileSync(args.reportJson, JSON.stringify(reportJson, null, 1) + '\n', 'utf8');
@@ -242,7 +250,13 @@ async function main() {
   console.log(`  종류별: ${Object.entries(summary.byKind).map(([k, v]) => `${KIND_LABELS[k]} ${v}`).join(', ')}`);
   console.log(`  분류별: ${Object.entries(summary.byCodename).map(([k, v]) => `${k} ${v}`).join(', ')}`);
   for (const [reason, n] of Object.entries(summary.excludedByReason)) console.log(`  뺌: ${EXCLUDE_REASONS[reason]} ${n}건`);
-  for (const x of summary.listed) console.log(`    - ${EXCLUDE_REASONS[x.reason]}: ${x.name || x.event.title} (${x.event.from} ~ ${x.event.until})`);
+  for (const x of summary.listed) {
+    console.log(`    - ${EXCLUDE_REASONS[x.reason]}: ${x.name || x.event.title} (${x.event.from} ~ ${x.event.until})${x.keptName ? ` <- 남긴 행사: ${x.keptName}` : ''}`);
+  }
+  console.log(`  기존 장소와 ${NEAR_PLACE_METERS}m 안(빼지 않음): ${summary.nearPlaces.length}건`);
+  for (const { item, near } of summary.nearPlaces) {
+    console.log(`    - ${item.place.name}: ${near.map((n) => `${n.name}(${n.meters}m${n.hidden ? ', 숨긴 곳' : ''})`).join(', ')}`);
+  }
   console.log(`장소 INSERT(${seed.statements}문): ${args.sqlOut}`);
   if (args.deploySqlOut) console.log(`실서버용 INSERT: ${args.deploySqlOut}`);
   console.log(`리포트: ${args.report}`);

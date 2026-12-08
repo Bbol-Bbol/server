@@ -1,6 +1,6 @@
 // 기간 한정 행사 장소 고르기(17단계 B-1)용 순수 함수 모음(네트워크 없음). collect-events.mjs와 테스트가 함께 쓴다.
 // 입력은 서울시 문화행사 정보(서울 열린데이터광장 OA-15486)의 줄이다. 화면용 주소로 받은 파일과 정식 API(culturalEventInfo)의 줄 모양이 같다.
-import { MAX_ADDRESS_LENGTH, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, sqlLiteral, toHttps } from './collect-lib.mjs';
+import { MAX_ADDRESS_LENGTH, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, haversineMeters, sqlLiteral, toHttps } from './collect-lib.mjs';
 import { cleanText, dedupeBy, toLatLng } from './pubdata-lib.mjs';
 
 /** 출처. service는 정식 API 서비스 이름이다(인증키로 전체를 받는 것은 미검증). */
@@ -40,6 +40,15 @@ export const MAX_IMAGE_URL_LENGTH = 500;
 /** places.kakao_place_id VARCHAR(30). */
 export const MAX_PLACE_ID_LENGTH = 30;
 
+/**
+ * 같은 자리로 보는 거리(m). 좌표가 이 안에 있는 행사끼리는 하나만 남긴다
+ * (같은 건물에서 이어 열리는 행사는 좌표가 똑같아 지도에서 핀이 겹치고, 한 자리에서 500점짜리 인증을 여러 번 하게 된다).
+ */
+export const SAME_SPOT_METERS = 10;
+
+/** 기존 장소와 가깝다고 보는 거리(m). 행사를 빼지는 않고 리포트에 적어 사람이 본다(제야의 종 타종행사와 보신각처럼 원래 겹치는 곳이 있다). */
+export const NEAR_PLACE_METERS = 50;
+
 /** 종류별 인증 반경과 알림 반경(m). 축제는 넓은 야외라 크게 잡고, 전시는 장소 기본값이다. */
 export const EVENT_RADIUS = Object.freeze({
   festival: Object.freeze({ radiusM: 300, notifyRadiusM: 500 }),
@@ -63,6 +72,7 @@ export const EXCLUDE_REASONS = Object.freeze({
   longPlaceId: `행사 번호가 길어 장소 id가 ${MAX_PLACE_ID_LENGTH}자를 넘음`,
   sameNameAsPlace: '이름이 기존 장소와 같음',
   sameNameAsEvent: '이름이 먼저 고른 행사와 같음',
+  sameSpotAsEvent: `같은 자리(${SAME_SPOT_METERS}m 안)의 다른 행사를 남김`,
 });
 
 /** 종류로 거른 사유(리포트에 이름을 적지 않고 수만 적는다). */
@@ -212,15 +222,59 @@ function placeOf(event, kind, name) {
 }
 
 /**
+ * 같은 자리(meters 안)에 있는 행사끼리는 하나만 남긴다. 종료일이 늦은 것이 남고, 종료일이 같으면 행사 번호가 작은 것이 남는다.
+ * 남는 순서대로 하나씩 정하고, 이미 남긴 행사와 meters 안이면 뺀다. 남긴 것의 순서는 받은 순서 그대로다.
+ * @param items [{ event, place }] selectEvents가 고른 것
+ * @returns {{ kept: [item], dropped: [{ item, keptBy }] }} keptBy는 그 자리에 남긴 행사
+ */
+export function dropSameSpot(items, meters = SAME_SPOT_METERS) {
+  const byPriority = [...items].sort(
+    (x, y) => y.event.until.localeCompare(x.event.until) || Number(x.event.cultcode) - Number(y.event.cultcode),
+  );
+  const winners = [];
+  const keptBy = new Map();
+  for (const item of byPriority) {
+    const winner = winners.find((w) => haversineMeters(w.place.lat, w.place.lng, item.place.lat, item.place.lng) <= meters);
+    if (winner) keptBy.set(item, winner);
+    else winners.push(item);
+  }
+  return {
+    kept: items.filter((item) => !keptBy.has(item)),
+    dropped: items.filter((item) => keptBy.has(item)).map((item) => ({ item, keptBy: keptBy.get(item) })),
+  };
+}
+
+/**
+ * 고른 행사마다 meters 안에 있는 기존 장소를 찾는다(가까운 순). 행사를 빼지 않는다: 리포트에 적어 사람이 본다.
+ * @param selected selectEvents가 고른 것
+ * @param places [{ name, lat, lng, hidden? }] 기존 장소. hidden은 지금 지도에 나오지 않는 곳(비활성이거나 장소 거르기로 숨긴 곳)
+ * @returns [{ item, near: [{ name, meters, hidden }] }] 가까운 장소가 있는 행사만. meters는 반올림한 거리
+ */
+export function nearExistingPlaces(selected, places, meters = NEAR_PLACE_METERS) {
+  const out = [];
+  for (const item of selected) {
+    const near = places
+      .map((p) => ({ name: p.name, distance: haversineMeters(item.place.lat, item.place.lng, p.lat, p.lng), hidden: p.hidden === true }))
+      .filter((p) => p.distance <= meters)
+      .sort((x, y) => x.distance - y.distance || x.name.localeCompare(y.name))
+      .map((p) => ({ name: p.name, meters: Math.round(p.distance), hidden: p.hidden }));
+    if (near.length) out.push({ item, near });
+  }
+  return out;
+}
+
+/**
  * 원본 줄에서 행사 장소를 고른다.
  * 순서: 행사 번호(cultcode)가 없는 줄을 빼고 번호로 중복을 뺀다 -> 날짜가 없거나 뒤집힌 줄을 뺀다 -> 창(today~windowEnd)과 겹치는 행사만 남긴다
- *       -> 종류(kindOf) -> 좌표 -> 주소 길이 -> 이름(기존 장소, 먼저 고른 행사와 같으면 뺀다).
+ *       -> 종류(kindOf) -> 좌표 -> 주소 길이 -> 이름(기존 장소, 먼저 고른 행사와 같으면 뺀다)
+ *       -> 같은 자리(SAME_SPOT_METERS 안)의 행사는 하나만(dropSameSpot: 종료일이 늦은 것, 같으면 행사 번호가 작은 것).
  * 결과는 축제 먼저, 그 안에서 시작일 -> 행사 번호 순이다(같은 입력이면 같은 결과).
  * @param rawRows 원본 줄
  * @param today "YYYY-MM-DD" 실행일(이날 끝나는 행사는 넣고, 전날 끝난 행사는 뺀다)
  * @param windowEnd "YYYY-MM-DD" 이날까지 시작하는 행사를 본다
  * @param existingNames 기존 장소 이름(시드 V900, V902, V903). 데모 시드가 장소를 이름으로 찾으므로 같은 이름은 넣지 않는다
- * @returns {{ selected: [{ kind, event, place, nameChanged }], excluded: [{ event, reason, name? }], counts }}
+ * @returns {{ selected: [{ kind, event, place, nameChanged }], excluded: [{ event, reason, name?, keptName? }], counts }}
+ *          keptName은 같은 자리라 뺀 행사(sameSpotAsEvent)에만 있고, 그 자리에 남긴 행사의 이름이다
  */
 export function selectEvents(rawRows, { today, windowEnd, existingNames = [] }) {
   if (!dateOf(today) || !dateOf(windowEnd)) throw new Error(`날짜는 YYYY-MM-DD 모양이어야 합니다: ${today}, ${windowEnd}`);
@@ -248,7 +302,7 @@ export function selectEvents(rawRows, { today, windowEnd, existingNames = [] }) 
 
   const taken = new Set(existingNames);
   const eventNames = new Set();
-  const selected = [];
+  const passed = [];
   for (const { event, kind } of candidates) {
     const name = eventName(event.title);
     const reason = (() => {
@@ -270,8 +324,14 @@ export function selectEvents(rawRows, { today, windowEnd, existingNames = [] }) 
     eventNames.add(name);
     // https가 아닌 이미지 주소는 앱이 받지 못하므로 이미지 없이 넣는다
     const usable = { ...event, imageUrl: /^https:\/\//.test(event.imageUrl ?? '') ? event.imageUrl : null };
-    selected.push({ kind, event, place: placeOf(usable, kind, name), nameChanged: name !== String(event.title).trim() });
+    passed.push({ kind, event, place: placeOf(usable, kind, name), nameChanged: name !== String(event.title).trim() });
   }
+
+  const spot = dropSameSpot(passed);
+  for (const { item, keptBy } of spot.dropped) {
+    excluded.push({ event: item.event, reason: 'sameSpotAsEvent', kind: item.kind, name: item.place.name, keptName: keptBy.place.name });
+  }
+  const selected = spot.kept;
 
   return {
     selected,
@@ -284,6 +344,7 @@ export function selectEvents(rawRows, { today, windowEnd, existingNames = [] }) 
       badDates: unique.length - dated.length,
       inWindow: inWindow.length,
       candidates: candidates.length,
+      sameSpot: spot.dropped.length,
       selected: selected.length,
     },
   };
@@ -367,8 +428,11 @@ function countByKey(items, keyOf) {
   return out;
 }
 
-/** 리포트에 쓸 숫자: 종류별·분류별 고른 수, 사유별 뺀 수, 종류로 거른 것의 분류별 수. */
-export function summarizeEvents(result) {
+/**
+ * 리포트에 쓸 숫자: 종류별·분류별 고른 수, 사유별 뺀 수, 종류로 거른 것의 분류별 수, 기존 장소와 가까운 행사.
+ * @param existingPlaces [{ name, lat, lng, hidden? }] 기존 장소(주지 않으면 가까운 장소를 찾지 않는다)
+ */
+export function summarizeEvents(result, { existingPlaces = [] } = {}) {
   const byKind = Object.fromEntries(Object.keys(EVENT_RADIUS).map((kind) => [kind, result.selected.filter((s) => s.kind === kind).length]));
   return {
     byKind,
@@ -379,6 +443,7 @@ export function summarizeEvents(result) {
     coordFixed: result.selected.filter((s) => s.event.coordFixed),
     nameChanged: result.selected.filter((s) => s.nameChanged),
     noImage: result.selected.filter((s) => !s.place.imageUrl),
+    nearPlaces: nearExistingPlaces(result.selected, existingPlaces),
   };
 }
 
@@ -411,6 +476,7 @@ export function toReportMarkdown(meta, result, summary) {
     `- 원본 ${c.raw}줄 -> 행사 번호로 중복을 빼고 ${c.unique}건(중복 ${c.duplicates}줄, 행사 번호 없는 줄 ${c.noCode}줄)`,
     `- 날짜가 없거나 뒤집힌 것 ${c.badDates}건, 창과 겹치는 행사 ${c.inWindow}건`,
     `- 축제이거나 무료·${MAX_EXHIBITION_DAYS}일 이하 전시인 것 ${c.candidates}건 -> **고른 것 ${c.selected}건**(${Object.entries(summary.byKind).map(([k, v]) => `${KIND_LABELS[k]} ${v}`).join(', ')})`,
+    `- 같은 자리(${SAME_SPOT_METERS}m 안)에 행사가 여럿이라 하나만 남기고 뺀 것 ${c.sameSpot}건(종료일이 늦은 것을 남기고, 같으면 행사 번호가 작은 것). 기존 장소와 ${NEAR_PLACE_METERS}m 안에 있는 행사 ${summary.nearPlaces.length}건(빼지 않음, 4절)`,
     `- 분류별: ${countText(summary.byCodename)}`,
     '',
     '## 2. 고른 행사',
@@ -434,11 +500,29 @@ export function toReportMarkdown(meta, result, summary) {
       ? [
           '| 이유 | 분류 | 이름 | 기간 |',
           '|---|---|---|---|',
-          ...summary.listed.map((x) => `| ${EXCLUDE_REASONS[x.reason]} | ${cell(x.event.codename)} | ${cell(x.name || x.event.title)} | ${x.event.from} ~ ${x.event.until} |`),
+          ...summary.listed.map(
+            (x) =>
+              `| ${EXCLUDE_REASONS[x.reason]}${x.keptName ? `(남긴 행사: ${cell(x.keptName)})` : ''} | ${cell(x.event.codename)} | ${cell(x.name || x.event.title)} | ${x.event.from} ~ ${x.event.until} |`,
+          ),
         ]
       : ['(없음)']),
     '',
-    '## 4. 참고',
+    `## 4. 기존 장소와 ${NEAR_PLACE_METERS}m 안에 있는 행사(빼지 않는다)`,
+    '',
+    `행사 좌표에서 ${NEAR_PLACE_METERS}m 안에 기존 장소(V900, V902, V903)가 있는 것이다. 지도에서 핀이 붙어 보이고 한 자리에서 둘 다 인증할 수 있다. 행사는 그대로 넣는다.`,
+    '',
+    ...(summary.nearPlaces.length
+      ? [
+          '| 행사 | 기간 | 기존 장소(거리) |',
+          '|---|---|---|',
+          ...summary.nearPlaces.map(
+            ({ item, near }) =>
+              `| ${cell(item.place.name)} | ${item.place.availableFrom} ~ ${item.place.availableUntil} | ${near.map((n) => `${cell(n.name)}(${n.meters}m${n.hidden ? ', 숨긴 곳' : ''})`).join(', ')} |`,
+          ),
+        ]
+      : ['(없음)']),
+    '',
+    '## 5. 참고',
     '',
     `- 좌표 값 뒤에 군더더기가 있어 앞의 숫자만 읽은 것: ${summary.coordFixed.map((s) => s.place.name).join(', ') || '(없음)'}`,
     `- 이름을 줄이거나 공백을 고친 것: ${summary.nameChanged.map((s) => s.place.name).join(', ') || '(없음)'}`,

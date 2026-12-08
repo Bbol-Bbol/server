@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  EVENT_ID_PREFIX, EXCLUDE_REASONS, KIND_REASONS, MAX_IMAGE_URL_LENGTH, MAX_PAGE_URL_LENGTH, cultcodeOf, cutText, dateOf, daysBetween,
-  eventAddress, eventName, eventPhone, kindOf, normalizeEvent, selectEvents, summarizeEvents, toDeploySql, toReportMarkdown, toSeedSql,
+  EVENT_ID_PREFIX, EXCLUDE_REASONS, KIND_REASONS, MAX_IMAGE_URL_LENGTH, MAX_PAGE_URL_LENGTH, NEAR_PLACE_METERS, SAME_SPOT_METERS, cultcodeOf, cutText,
+  dateOf, daysBetween, dropSameSpot, eventAddress, eventName, eventPhone, kindOf, nearExistingPlaces, normalizeEvent, selectEvents, summarizeEvents,
+  toDeploySql, toReportMarkdown, toSeedSql,
 } from '../lib/events-lib.mjs';
 
 const PAGE = 'https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=';
@@ -29,6 +30,19 @@ function row(code, over = {}) {
 }
 
 const WINDOW = { today: '2026-12-09', windowEnd: '2026-12-31' };
+
+/**
+ * 줄마다 경도를 0.001도(약 88m)씩 옮긴다(첫 줄은 그대로). row()의 기본 좌표가 모두 같아서,
+ * 같은 자리 규칙(SAME_SPOT_METERS)을 보지 않는 테스트는 이것으로 자리를 떼어 놓는다.
+ */
+function spread(rows) {
+  return rows.map((r, i) => (i === 0 ? r : { ...r, LOT: (126.9872 + i * 0.001).toFixed(4) }));
+}
+
+/** 기본 좌표(37.5718, 126.9872)에서 북쪽으로 meters만큼 옮긴 위도 글자. 위도 1도는 약 111,195m다. */
+function northLat(meters) {
+  return (37.5718 + meters / 111195).toFixed(7);
+}
 
 function select(rows, options = {}) {
   return selectEvents(rows, { ...WINDOW, ...options });
@@ -155,7 +169,7 @@ test('selectEvents: 창과 겹치는 행사만 본다(실행일에 끝나는 행
     row('5', { STRTDATE: 'null' }), // 날짜 없음
     row('6', { STRTDATE: '2026-12-20 00:00:00', END_DATE: '2026-12-10 00:00:00' }), // 날짜가 뒤집힘
   ];
-  const result = select(rows);
+  const result = select(spread(rows));
   assert.deepEqual(result.selected.map((s) => s.event.cultcode), ['2', '3']);
   assert.equal(result.counts.badDates, 2);
   assert.equal(result.counts.inWindow, 2);
@@ -165,7 +179,7 @@ test('selectEvents: 창과 겹치는 행사만 본다(실행일에 끝나는 행
 
 test('selectEvents: 행사 번호가 없는 줄을 빼고, 같은 번호는 처음 것만 남긴다', () => {
   const rows = [row('10'), row('10', { TITLE: '두 번째' }), row('11'), { ...row('12'), HMPG_ADDR: 'https://example.com/none' }];
-  const result = select(rows);
+  const result = select(spread(rows));
   assert.deepEqual(result.selected.map((s) => s.place.name), ['전시 10', '전시 11']);
   assert.deepEqual(
     [result.counts.raw, result.counts.noCode, result.counts.duplicates, result.counts.unique],
@@ -184,7 +198,7 @@ test('selectEvents: 종류로 거른 것은 사유와 함께 남고, 고른 것�
     row('51', { IS_FREE: '유료' }),
     row('52', { STRTDATE: '2026-11-01 00:00:00', END_DATE: '2026-12-31 00:00:00' }),
   ];
-  const result = select(rows);
+  const result = select(spread(rows));
   assert.deepEqual(result.selected.map((s) => [s.kind, s.event.cultcode]), [
     ['festival', '41'], ['festival', '40'], ['exhibition', '25'], ['exhibition', '20'], ['exhibition', '30'],
   ]);
@@ -193,10 +207,10 @@ test('selectEvents: 종류로 거른 것은 사유와 함께 남고, 고른 것�
 });
 
 test('selectEvents: 축제는 반경 300m·알림 500m, 전시는 100m·200m이고 장소 값을 채운다', () => {
-  const result = select([
+  const result = select(spread([
     row('160464', { CODENAME: '축제-문화/예술', TITLE: '산타마을', PLACE: '서울광장', GUNAME: '중구', INQUIRY: '02-6324-1400' }),
     row('7', { MAIN_IMG: 'null' }),
-  ]);
+  ]));
   assert.deepEqual(result.selected[0].place, {
     kakaoPlaceId: `${EVENT_ID_PREFIX}160464`,
     name: '산타마을',
@@ -241,13 +255,79 @@ test('selectEvents: 이름이 기존 장소나 먼저 고른 행사와 같으면
   ]);
 });
 
+test('selectEvents: 같은 자리(10m 안)의 행사는 하나만 남긴다. 종료일이 늦은 것, 같으면 행사 번호가 작은 것', () => {
+  assert.equal(SAME_SPOT_METERS, 10);
+  const result = select([
+    // 같은 좌표: 축제가 먼저 끝나고 전시가 늦게 끝난다 -> 종류와 상관없이 늦게 끝나는 전시가 남는다
+    row('100', { CODENAME: '축제-기타', TITLE: '먼저 끝나는 축제', END_DATE: '2026-12-15 00:00:00' }),
+    row('101', { TITLE: '늦게 끝나는 전시', STRTDATE: '2026-12-16 00:00:00', END_DATE: '2026-12-25 00:00:00' }),
+    // 9m 떨어진 곳도 같은 자리다(101보다 먼저 끝난다)
+    row('102', { TITLE: '9m 옆 전시', LAT: northLat(9) }),
+    // 11m 떨어진 곳은 다른 자리다(100, 101과는 11m, 102와는 2m지만 102는 이미 빠졌다)
+    row('103', { TITLE: '11m 옆 전시', LAT: northLat(11) }),
+    // 멀리 있는 같은 좌표 둘: 종료일이 같으면 행사 번호가 작은 것
+    row('205', { TITLE: '도서관 전시 나', LOT: '127.0500' }),
+    row('201', { TITLE: '도서관 전시 가', LOT: '127.0500' }),
+  ]);
+  // 남긴 것의 순서는 그대로다(축제 먼저, 시작일, 행사 번호)
+  assert.deepEqual(result.selected.map((s) => s.event.cultcode), ['103', '201', '101']);
+  assert.deepEqual(
+    result.excluded.map((x) => [x.event.cultcode, x.reason, x.name, x.keptName]),
+    [
+      ['100', 'sameSpotAsEvent', '먼저 끝나는 축제', '늦게 끝나는 전시'],
+      ['102', 'sameSpotAsEvent', '9m 옆 전시', '늦게 끝나는 전시'],
+      ['205', 'sameSpotAsEvent', '도서관 전시 나', '도서관 전시 가'],
+    ],
+  );
+  assert.deepEqual([result.counts.candidates, result.counts.sameSpot, result.counts.selected], [6, 3, 3]);
+  assert.ok(EXCLUDE_REASONS.sameSpotAsEvent);
+});
+
+test('selectEvents: 다른 이유로 이미 빠진 행사는 같은 자리 판정에 끼지 않는다', () => {
+  const result = select(
+    [row('1', { TITLE: '경복궁', END_DATE: '2026-12-30 00:00:00' }), row('2', { TITLE: '겨울 전시' })],
+    { existingNames: ['경복궁'] },
+  );
+  assert.deepEqual(result.selected.map((s) => s.event.cultcode), ['2']);
+  assert.deepEqual(result.excluded.map((x) => [x.event.cultcode, x.reason]), [['1', 'sameNameAsPlace']]);
+  assert.equal(result.counts.sameSpot, 0);
+});
+
+test('dropSameSpot: 거리 기준을 바꿀 수 있고, 받은 순서를 지킨다', () => {
+  const items = select(spread([row('1'), row('2'), row('3')])).selected; // 약 88m 간격
+  assert.deepEqual(dropSameSpot(items).kept.map((s) => s.event.cultcode), ['1', '2', '3']);
+  const wide = dropSameSpot(items, 100);
+  // 종료일이 같아 번호가 작은 1이 먼저 남고, 1과 100m 안인 2가 빠진다. 3은 1에서 약 176m라 남는다
+  assert.deepEqual(wide.kept.map((s) => s.event.cultcode), ['1', '3']);
+  assert.deepEqual(wide.dropped.map((d) => [d.item.event.cultcode, d.keptBy.event.cultcode]), [['2', '1']]);
+  assert.deepEqual(dropSameSpot([]), { kept: [], dropped: [] });
+});
+
+test('nearExistingPlaces: 50m 안의 기존 장소를 가까운 순으로 적고 행사는 빼지 않는다', () => {
+  assert.equal(NEAR_PLACE_METERS, 50);
+  const selected = select(spread([row('1', { TITLE: '보신각 타종' }), row('2', { TITLE: '먼 전시' })])).selected;
+  const places = [
+    { name: '45m 공원', lat: Number(northLat(45)), lng: 126.9872 },
+    { name: '보신각', lat: Number(northLat(3)), lng: 126.9872 },
+    { name: '55m 카페', lat: Number(northLat(55)), lng: 126.9872 },
+    { name: '숨긴 카페', lat: Number(northLat(30)), lng: 126.9872, hidden: true },
+  ];
+  const near = nearExistingPlaces(selected, places);
+  assert.deepEqual(near.map(({ item, near: n }) => [item.event.cultcode, n]), [
+    ['1', [{ name: '보신각', meters: 3, hidden: false }, { name: '숨긴 카페', meters: 30, hidden: true }, { name: '45m 공원', meters: 45, hidden: false }]],
+  ]);
+  // 기준을 넓히면 55m 카페도 나온다. 기존 장소가 없으면 빈 목록이다
+  assert.deepEqual(nearExistingPlaces(selected, places, 60)[0].near.map((n) => n.name), ['보신각', '숨긴 카페', '45m 공원', '55m 카페']);
+  assert.deepEqual(nearExistingPlaces(selected, []), []);
+});
+
 test('selectEvents: 주소가 길면 그 행사를 빼고, https가 아닌 상세 주소도 뺀다. 이미지가 없으면 이미지 없이 넣는다', () => {
   const longPage = `${PAGE}9&x=${'a'.repeat(MAX_PAGE_URL_LENGTH)}`;
   const imageHead = 'https://culture.seoul.go.kr/img?x=';
   const longImage = `${imageHead}${'a'.repeat(MAX_IMAGE_URL_LENGTH)}`;
   const okImage = `${imageHead}${'a'.repeat(MAX_IMAGE_URL_LENGTH - imageHead.length)}`; // 딱 500자
   assert.equal(okImage.length, MAX_IMAGE_URL_LENGTH);
-  const result = select([
+  const result = select(spread([
     row('9', { HMPG_ADDR: longPage }),
     row('10', { MAIN_IMG: longImage }),
     row('11', { MAIN_IMG: okImage }),
@@ -255,7 +335,7 @@ test('selectEvents: 주소가 길면 그 행사를 빼고, https가 아닌 상�
     row('13', { MAIN_IMG: 'ftp://culture.seoul.go.kr/a.jpg' }),
     row('14', { HMPG_ADDR: 'http://culture.seoul.go.kr/view.do?cultcode=14' }),
     row('1234567890123456789', {}),
-  ]);
+  ]));
   assert.deepEqual(result.selected.map((s) => [s.event.cultcode, s.place.imageUrl]), [
     ['11', okImage], ['13', null], ['14', IMG],
   ]);
@@ -266,10 +346,10 @@ test('selectEvents: 주소가 길면 그 행사를 빼고, https가 아닌 상�
 });
 
 test('toSeedSql: 행마다 INSERT 한 줄이고 EVENT 카테고리, CURATED, 기간, 이미지 주소가 들어간다', () => {
-  const result = select([
+  const result = select(spread([
     row('160464', { CODENAME: '축제-문화/예술', TITLE: "산타's 마을", PLACE: '서울광장', GUNAME: '중구', INQUIRY: '02-6324-1400' }),
     row('7', { MAIN_IMG: 'null' }),
-  ]);
+  ]));
   const { sql, statements } = toSeedSql(result.selected, { header: ['머리말 하나', '머리말 둘'] });
   assert.equal(statements, 2);
   const lines = sql.split('\n');
@@ -282,7 +362,7 @@ test('toSeedSql: 행마다 INSERT 한 줄이고 EVENT 카테고리, CURATED, 기
       "'산타''s 마을', '서울 중구 서울광장', NULL, '02-6324-1400', 37.5718, 126.9872, 300, 500, NULL, 'SEOUL-EVENT-160464', " +
       `'${PAGE}160464&menuNo=200010', 'CURATED', TRUE, DATE '2026-12-10', DATE '2026-12-20', '${IMG}'); -- 축제-문화/예술 2026-12-10~2026-12-20`,
   );
-  assert.match(lines[3], /'전시 7', '서울 종로구 갤러리', NULL, NULL, 37\.5718, 126\.9872, 100, 200, NULL, 'SEOUL-EVENT-7', .*DATE '2026-12-20', NULL\); -- 전시\/미술/);
+  assert.match(lines[3], /'전시 7', '서울 종로구 갤러리', NULL, NULL, 37\.5718, 126\.9882, 100, 200, NULL, 'SEOUL-EVENT-7', .*DATE '2026-12-20', NULL\); -- 전시\/미술/);
 });
 
 test('toDeploySql: 같은 kakao_place_id가 있으면 넣지 않는 INSERT … SELECT이고 NULL에 형을 적는다', () => {
@@ -308,22 +388,36 @@ test('toDeploySql: 같은 kakao_place_id가 있으면 넣지 않는 INSERT … S
 test('summarizeEvents, toReportMarkdown: 종류별·분류별 수와 뺀 이유가 리포트에 나온다', () => {
   const result = select(
     [
-      row('1', { CODENAME: '축제-기타', TITLE: '겨울 축제' }),
-      row('2', { TITLE: '  그림  전시 ', LAT: '37.5718961547884~2', MAIN_IMG: 'null' }),
-      row('3', { CODENAME: '콘서트' }),
-      row('4', { CODENAME: '연극' }),
-      row('5', { CODENAME: '콘서트' }),
-      row('6', { IS_FREE: '유료' }),
-      row('7', { TITLE: '경복궁' }),
+      ...spread([
+        row('1', { CODENAME: '축제-기타', TITLE: '겨울 축제' }),
+        row('2', { TITLE: '  그림  전시 ', LAT: '37.5718961547884~2', MAIN_IMG: 'null' }),
+        row('3', { CODENAME: '콘서트' }),
+        row('4', { CODENAME: '연극' }),
+        row('5', { CODENAME: '콘서트' }),
+        row('6', { IS_FREE: '유료' }),
+        row('7', { TITLE: '경복궁' }),
+      ]),
+      row('8', { TITLE: '같은 자리 전시', END_DATE: '2026-12-15 00:00:00' }), // 겨울 축제(1)와 같은 좌표, 먼저 끝난다
     ],
     { existingNames: ['경복궁'] },
   );
-  const summary = summarizeEvents(result);
+  // 기존 장소: 겨울 축제에서 북쪽 20m(지금 나오는 곳), 5m(숨긴 곳), 60m(멀어서 적지 않는다)
+  const existingPlaces = [
+    { name: '멀리 있는 공원', lat: Number(northLat(60)), lng: 126.9872 },
+    { name: '옆 도서관', lat: Number(northLat(20)), lng: 126.9872 },
+    { name: '숨긴 카페', lat: Number(northLat(5)), lng: 126.9872, hidden: true },
+  ];
+  const summary = summarizeEvents(result, { existingPlaces });
   assert.deepEqual(summary.byKind, { festival: 1, exhibition: 1 });
   assert.deepEqual(summary.byCodename, { '축제-기타': 1, '전시/미술': 1 });
-  assert.deepEqual(summary.excludedByReason, { otherKind: 3, paidExhibition: 1, sameNameAsPlace: 1 });
+  assert.deepEqual(summary.excludedByReason, { otherKind: 3, paidExhibition: 1, sameNameAsPlace: 1, sameSpotAsEvent: 1 });
   assert.deepEqual(summary.otherKindByCodename, { 콘서트: 2, 연극: 1 });
-  assert.deepEqual(summary.listed.map((x) => x.event.cultcode), ['7']);
+  assert.deepEqual(summary.listed.map((x) => x.event.cultcode), ['7', '8']);
+  assert.deepEqual(summary.nearPlaces.map(({ item, near }) => [item.place.name, near]), [
+    ['겨울 축제', [{ name: '숨긴 카페', meters: 5, hidden: true }, { name: '옆 도서관', meters: 20, hidden: false }]],
+  ]);
+  // 기존 장소를 주지 않으면 가까운 장소를 찾지 않는다
+  assert.deepEqual(summarizeEvents(result).nearPlaces, []);
   assert.deepEqual(summary.coordFixed.map((s) => s.place.name), ['그림 전시']);
   assert.deepEqual(summary.nameChanged.map((s) => s.place.name), ['그림 전시']);
   assert.deepEqual(summary.noImage.map((s) => s.place.name), ['그림 전시']);
@@ -338,6 +432,13 @@ test('summarizeEvents, toReportMarkdown: 종류별·분류별 수와 뺀 이유�
   assert.match(md, /- 축제·전시가 아님\(공연, 교육\/체험 등\): 3건\(콘서트 2, 연극 1\)/);
   assert.match(md, /- 전시 기간이 31일을 넘음: 0건/);
   assert.match(md, /\| 이름이 기존 장소와 같음 \| 전시\/미술 \| 경복궁 \| 2026-12-10 ~ 2026-12-20 \|/);
+  assert.match(md, /- 같은 자리\(10m 안\)에 행사가 여럿이라 하나만 남기고 뺀 것 1건.*기존 장소와 50m 안에 있는 행사 1건\(빼지 않음, 4절\)/);
+  assert.match(md, /\| 같은 자리\(10m 안\)의 다른 행사를 남김\(남긴 행사: 겨울 축제\) \| 전시\/미술 \| 같은 자리 전시 \| 2026-12-10 ~ 2026-12-15 \|/);
+  assert.match(md, /## 4\. 기존 장소와 50m 안에 있는 행사\(빼지 않는다\)/);
+  assert.match(md, /\| 겨울 축제 \| 2026-12-10 ~ 2026-12-20 \| 숨긴 카페\(5m, 숨긴 곳\), 옆 도서관\(20m\) \|/);
+  assert.doesNotMatch(md, /멀리 있는 공원/);
+  // 가까운 장소가 없으면 4절은 "(없음)"이다
+  assert.match(toReportMarkdown({ generatedAt: '', command: '', input: '', today: '', windowEnd: '', sqlPath: '' }, result, summarizeEvents(result)), /빼지 않는다\)\n\n.*\n\n\(없음\)\n\n## 5\. 참고/);
   assert.match(md, /- local 시드: a\.sql, 실서버용: b\.sql/);
   assert.match(md, /- 참고 줄/);
   // 모든 사유에 표시 문구가 있고, 종류로 거른 사유는 그 안에 있다
