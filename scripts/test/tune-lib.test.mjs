@@ -273,6 +273,20 @@ test('tunePlaces: 스터디카페는 V903에서 3km 칸마다 1곳만 남기고,
   }
 });
 
+test('tunePlaces: 숨김 예외로 남긴 곳도 점수 규칙의 대상이다(상한에 걸렸지만 예외로 남은 스터디카페도 100점)', () => {
+  const top = place('남는 스터디카페', 'STUDY_CAFE', { lng: 127.005 });
+  const kept = place('데모 스터디카페', 'STUDY_CAFE', { lng: 127.015 });
+  const r = tune({ places: [top, kept], candidates: [cand(top, 1), cand(kept, 2)], keepNames: ['데모 스터디카페'] });
+  const d = decisionOf(r, '데모 스터디카페');
+  assert.equal(d.hide, null);
+  assert.equal(d.keptBy.reason, 'study-cafe-cap');
+  assert.deepEqual(finalState(d), { active: true, rewardPoint: 100, hotType: null });
+  // 예외가 아니면 숨고 점수도 없다
+  const without = decisionOf(tune({ places: [top, kept], candidates: [cand(top, 1), cand(kept, 2)] }), '데모 스터디카페');
+  assert.equal(without.hide.reason, 'study-cafe-cap');
+  assert.equal(without.score, null);
+});
+
 test('tunePlaces: 유적지는 국가유산 종목에 따라 500점+추천 또는 400점, 규칙 밖 종목과 지정 해제는 그대로', () => {
   const palace = place('경복궁', 'HERITAGE', { file: 'V900', lat: 37.50, hotType: CURATED });
   const sajeok = place('양천고성지', 'HERITAGE', { lat: 37.52 });
