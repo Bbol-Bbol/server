@@ -204,10 +204,11 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
 1. demo5(`북촌산책러`)로 로그인한다. 시드 인증 기록의 `completionId`와 `placeId`는 `GET /users/me/completions`에서 고른다.
 2. `GET /review-tags` -> 키워드 목록(분류 6개, 38개)과 `maxTags`(3), `maxContentLength`(100).
 3. `GET /places/{placeId}/reviews` -> `writableVisits`에 한줄평을 안 쓴 내 방문(`completionId`, `visitedAt`, 최신순)이 나오고, 하나라도 있으면 `canWrite`가 true다. 각 한줄평에는 방문 시각 `visitedAt`이 있다.
-4. `POST /completions/{completionId}/review` 본문 `{"content":"아침에 가면 한적해요","tags":["COZY","FAMILY"]}` -> 201(`reviewId`). 키워드만 보내도 되고(`content` 빼기) 글만 보내도 된다.
+4. `POST /completions/{completionId}/review` 본문 `{"content":"아침에 가면 한적해요","tags":["COZY","FAMILY"],"shareProfile":true}` -> 201(`reviewId`). 키워드만 보내도 되고(`content` 빼기) 글만 보내도 된다. `shareProfile`(쓴 사람 정보 공개)은 빼면 false다.
 5. `POST /reviews/{reviewId}/photo`(multipart 파트 `photo`) -> 201, `photoUrl`이 `/files/reviews/<난수>.jpg`다. 다시 올리면 바뀌고 옛 파일은 지워진다.
 6. 다른 계정으로 같은 장소의 목록을 보면 `items[]`에 닉네임, 프로필 색, 키워드, 사진이 나오고 `tagCounts`에 키워드 개수가 나온다.
-7. `PATCH /reviews/{reviewId}`(보낸 값으로 통째로 바꾼다), `DELETE /reviews/{reviewId}/photo`, `DELETE /reviews/{reviewId}`.
+   - `shareProfile: true`인 한줄평에는 `writer`(연령대·성별·관심 카테고리 코드, 비공개 칸은 null, 읽을 때의 회원 정보)가 붙고, 보는 사람과 겹치는 관심사가 `matchedInterests`에 나온다. 첫 쪽(cursor 없음)에는 관심사가 겹치는 공개 한줄평이 `similarItems`(쓴 사람마다 최신 1개, 최대 3개)에 나온다. 온보딩(`PATCH /users/me/onboarding`)으로 두 계정의 관심사를 겹치게 해서 본다.
+7. `PATCH /reviews/{reviewId}`(보낸 값으로 통째로 바꾼다. `shareProfile`을 빼면 공개가 꺼진다), `DELETE /reviews/{reviewId}/photo`, `DELETE /reviews/{reviewId}`.
 
 - 같은 방문에 또 쓰면 409 `REVIEW409`, 남의 방문이면 403 `COMPLETION403`, 남의 한줄평을 고치거나 지우면 403 `REVIEW403`, 금칙어는 400 `REVIEW4001`이다.
 - 다른 계정 3개로 `POST /reviews/{reviewId}/reports` 본문 `{"reason":"SPAM"}`을 보내면 숨겨진다(다른 사람의 목록과 개수에서 빠지고, 쓴 사람의 목록에는 `hidden: true`로 남는다).
