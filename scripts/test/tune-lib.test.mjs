@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { REGIONS } from '../lib/collect-lib.mjs';
 import {
   CURATED, MATCH_METERS, PARK_LOOSE_WORDS, POINTS, TUNE_CAPS, bestMatch, capKeepIds, demoSeedCheck, farExactMatches, finalState,
-  findMatches, heritageRule, isSmallLibraryName, keepNamesOf, nameRelation, normalizeName, oneSeedPerItem, seedPlacesFromSql,
+  findMatches, heritageRule, isNotOpenName, isSmallLibraryName, keepNamesOf, nameRelation, normalizeName, oneSeedPerItem, seedPlacesFromSql,
   sqlStringLiterals, summarize, toReportMarkdown, toUpdateSql, tunePlaces, updateStatement,
 } from '../lib/tune-lib.mjs';
 
@@ -50,7 +50,7 @@ test('normalizeName: 괄호, 서울특별시·서울, 공백, 가운뎃점을 �
   assert.equal(normalizeName(null), '');
 });
 
-test('normalizeName: 더 뺄 말을 주면 그 말도 뺀다(주요 공원 선택 규칙)', () => {
+test('normalizeName: 더 뺄 말을 주면 그 말도 뺀다(주요 공원을 견줄 때 쓴다)', () => {
   assert.equal(normalizeName('여의도근린공원', PARK_LOOSE_WORDS), '여의도공원');
   assert.equal(normalizeName('인왕산도시자연공원', PARK_LOOSE_WORDS), '인왕산공원');
   assert.equal(normalizeName('여의도근린공원'), '여의도근린공원');
@@ -346,15 +346,52 @@ test('tunePlaces: 주요 공원은 200점+추천이고, 주요 공원 하나는 
   assert.deepEqual(r.parkLosers.map((h) => [h.place.name, h.wonBy]), [['서서울호수공원 족구장', '서서울호수공원']]);
 });
 
-test('tunePlaces: 이름의 "근린"만 다른 주요 공원은 기본으로는 붙이지 않고 참고 목록에 남기며, parkIgnoreWords를 주면 붙인다', () => {
+test('tunePlaces: 이름의 "근린"·"도시자연"만 다른 주요 공원도 기본으로 붙이고, parkIgnoreWords를 비우면 붙이지 않고 참고 목록에 남긴다', () => {
   const p = place('여의도공원', 'PARK');
-  const parks = [{ id: '1', name: '여의도근린공원', lat: north(p.lat, 3), lng: p.lng }];
-  const strict = tune({ places: [p], parks });
-  assert.equal(decisionOf(strict, '여의도공원').score, null);
-  assert.deepEqual(strict.parkLooseExtra.map((h) => [h.place.name, h.match.item.name]), [['여의도공원', '여의도근린공원']]);
-  const loose = tune({ places: [p], parks, parkIgnoreWords: PARK_LOOSE_WORDS });
+  const q = place('인왕산공원', 'PARK', { lat: 37.58 });
+  const parks = [
+    { id: '1', name: '여의도근린공원', lat: north(p.lat, 3), lng: p.lng },
+    { id: '2', name: '인왕산도시자연공원', lat: north(q.lat, 305), lng: q.lng },
+  ];
+  const loose = tune({ places: [p, q], parks });
   assert.deepEqual(finalState(decisionOf(loose, '여의도공원')), { active: true, rewardPoint: 200, hotType: CURATED });
+  assert.deepEqual(finalState(decisionOf(loose, '인왕산공원')), { active: true, rewardPoint: 200, hotType: CURATED });
   assert.deepEqual(loose.parkLooseExtra, []);
+  const strict = tune({ places: [p, q], parks, parkIgnoreWords: [] });
+  assert.equal(decisionOf(strict, '여의도공원').score, null);
+  assert.equal(decisionOf(strict, '인왕산공원').score, null);
+  assert.deepEqual(strict.parkLooseExtra.map((h) => [h.place.name, h.match.item.name]), [['여의도공원', '여의도근린공원'], ['인왕산공원', '인왕산도시자연공원']]);
+});
+
+test('isNotOpenName: 괄호 안에 "예정"이 있으면 아직 열지 않은 곳', () => {
+  assert.equal(isNotOpenName('온수근린공원 (2026년 12월 예정)'), true);
+  assert.equal(isNotOpenName('신세계백화점 수서역점(2029년예정)'), true);
+  assert.equal(isNotOpenName('국립한국문학관 [2027년 4월 예정]'), true);
+  assert.equal(isNotOpenName('합격예정 스터디카페'), false);
+  assert.equal(isNotOpenName('마로니에공원(대학로)'), false);
+  assert.equal(isNotOpenName(null), false);
+});
+
+test('tunePlaces: 아직 열지 않은 곳("예정")에는 점수와 추천을 주지 않고, 주요 공원 자리도 차지하지 않는다', () => {
+  const notYet = place('온수근린공원 (2026년 12월 예정)', 'PARK', { lat: north(37.50, 10) });
+  const open = place('온수공원 산책로', 'PARK', { lat: north(37.50, 200) });
+  const heritageNotYet = place('새 유적전시관 (2027년 예정)', 'HERITAGE', { lat: 37.56 });
+  const studyNotYet = place('열공스터디카페 (12월 오픈 예정)', 'STUDY_CAFE', { file: 'V902', lat: 37.58 });
+  const parks = [{ id: '1', name: '온수도시자연공원', lat: 37.50, lng: 127.005 }];
+  const heritage = [{ id: 'h1', kind: '사적', name: '새 유적전시관', lat: 37.56, lng: 127.005, cancelled: false }];
+  const r = tune({ places: [notYet, open, heritageNotYet, studyNotYet], parks, heritage });
+  for (const name of [notYet.name, heritageNotYet.name, studyNotYet.name]) {
+    const d = decisionOf(r, name);
+    assert.equal(d.score, null, name);
+    assert.equal(d.hide, null, name); // 숨기지는 않는다
+    assert.equal(updateStatement(d), null, name);
+  }
+  // 열지 않은 곳이 빠지면 같은 주요 공원은 다음 후보에 붙는다
+  assert.deepEqual(finalState(decisionOf(r, '온수공원 산책로')), { active: true, rewardPoint: 200, hotType: CURATED });
+  assert.deepEqual(r.notOpen.map((n) => [n.place.name, n.wouldMatch]), [
+    [notYet.name, '온수도시자연공원'], [heritageNotYet.name, '새 유적전시관'], [studyNotYet.name, null],
+  ]);
+  assert.equal(r.heritageMatches.length, 0);
 });
 
 test('oneSeedPerItem: 정확히 같은 이름, 이름 길이 차이가 작은 곳, 가까운 곳 순으로 한 곳만 남긴다', () => {

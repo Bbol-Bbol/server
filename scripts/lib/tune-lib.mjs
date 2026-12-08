@@ -44,11 +44,17 @@ export const HERITAGE_CATEGORIES = Object.freeze(['HERITAGE']);
 export const PARK_CATEGORIES = Object.freeze(['PARK']);
 
 /**
- * 주요 공원 이름에서 더 뺄 수 있는 말(선택 규칙, 기본은 쓰지 않는다).
+ * 주요 공원 이름을 견줄 때 더 빼는 말(2026-12-09 사용자 결정으로 기본 규칙).
  * 공공데이터는 "여의도근린공원"·"인왕산도시자연공원", 카카오는 "여의도공원"·"인왕산공원"으로 적어 계획의 정규화만으로는 붙지 않는다.
- * 쓰지 않을 때는 이 말을 빼면 붙는 곳을 리포트에 참고로 남긴다(tune-places.mjs --park-ignore-words로 켠다).
+ * 끄면(tune-places.mjs --park-ignore-words none) 이 말을 빼야 붙는 곳을 리포트에 참고로 남긴다.
  */
 export const PARK_LOOSE_WORDS = Object.freeze(['근린', '도시자연']);
+
+/**
+ * 아직 문을 열지 않은 곳의 이름에 붙는 말. 카카오는 "온수근린공원 (2026년 12월 예정)"처럼 괄호 안에 적는다.
+ * 이런 장소에는 점수와 뽈뽈 추천을 주지 않는다(2026-12-09 사용자 결정). 숨기지는 않는다.
+ */
+export const NOT_OPEN_WORD = '예정';
 
 /** 국가유산 이름이 정확히 같아도 점수 후보로 보지 않는 분류(가게 이름이 유적 이름과 같을 수 있다). */
 export const HERITAGE_NEVER_CATEGORIES = Object.freeze(['CAFE', 'STUDY_CAFE']);
@@ -141,6 +147,13 @@ function compareMatch(a, b) {
 export function bestMatch(place, items, meters, options = {}) {
   const all = findMatches(place, items, meters, options);
   return all.length ? { ...all[0], candidates: all.length } : null;
+}
+
+/** 아직 열지 않은 곳의 이름인가: 괄호 안에 "예정"이 있다("온수근린공원 (2026년 12월 예정)", "신세계백화점 수서역점(2029년예정)"). */
+export function isNotOpenName(name) {
+  // 괄호 안에 있을 때만 본다("합격예정 스터디카페" 같은 가게 이름은 걸리지 않게)
+  const inParens = String(name ?? '').match(/[(（[][^)）\]]*[)）\]]/g) ?? [];
+  return inParens.some((part) => part.includes(NOT_OPEN_WORD));
 }
 
 /** 이름에 "작은도서관"이 들어 있는가(공백은 무시한다: "사랑나눔 작은 도서관"도 걸린다). */
@@ -267,8 +280,9 @@ function compareForItem(a, b) {
  *  - 유적(HERITAGE)이 국가유산과 맞으면 종목에 따라 500점+CURATED(국보·사적·사적및명승) 또는 400점(보물·시도 지정)
  *  - heritageExactCategories의 분류는 국가유산과 이름이 정확히 같을 때만 같은 점수를 준다(기본은 없음)
  *  - 공원(PARK)이 주요 공원 목록과 맞으면 200점+CURATED. 주요 공원 하나는 시드 한 곳에만 붙인다(oneSeedPerItem)
- *  - parkIgnoreWords를 주면 주요 공원 이름을 견줄 때 그 말을 더 뺀다(기본은 없음). 공공데이터는 "여의도근린공원", 카카오는 "여의도공원"처럼 적는다
+ *  - 주요 공원 이름을 견줄 때는 parkIgnoreWords(기본 PARK_LOOSE_WORDS)도 뺀다. 공공데이터는 "여의도근린공원", 카카오는 "여의도공원"처럼 적는다
  *  - 스터디카페는 100점
+ *  - 이름의 괄호 안에 "예정"이 있는 곳(아직 열지 않은 곳)에는 어느 점수 규칙도 적용하지 않는다(주요 공원 자리도 차지하지 않는다)
  *  - hot_type은 CURATED로 올리기만 하고 내리지 않는다(V900·V902의 기존 CURATED는 그대로다)
  *
  * @param input {
@@ -277,17 +291,18 @@ function compareForItem(a, b) {
  *   library, parks, heritage: fetch-pubdata.mjs가 정리한 줄,
  *   keepNames: 숨김 예외 이름, bounds: 서울 수집 사각형(REGIONS.seoul.bounds),
  *   heritageExactCategories: 유적이 아닌데 국가유산과 이름이 정확히 같으면 점수를 줄 분류(예: ['PARK']),
- *   parkIgnoreWords: 주요 공원 이름을 견줄 때 더 뺄 말(예: ['근린', '도시자연'])
+ *   parkIgnoreWords: 주요 공원 이름을 견줄 때 더 뺄 말(기본 PARK_LOOSE_WORDS. 끄려면 [])
  * }
  * @returns {
  *   decisions, libraryMatches, parkMatches, parkLosers, heritageMatches,
  *   parkLooseExtra: parkIgnoreWords가 비었을 때, PARK_LOOSE_WORDS를 빼면 붙는 주요 공원(점수를 주지 않은 것. 리포트 참고용),
  *   otherCategoryHeritage: 유적이 아닌 분류의 국가유산 일치(점수를 주지 않은 것. relation으로 정확·포함을 나눈다),
+ *   notOpen: 아직 열지 않아 점수를 주지 않은 곳 [{ place, wouldMatch }](wouldMatch는 붙었을 국가유산·주요 공원 이름, 없으면 null),
  *   missingRank, keepUnknown
  * }
  */
 export function tunePlaces({
-  places, candidates, library, parks, heritage, keepNames = [], bounds, heritageExactCategories = [], parkIgnoreWords = [],
+  places, candidates, library, parks, heritage, keepNames = [], bounds, heritageExactCategories = [], parkIgnoreWords = PARK_LOOSE_WORDS,
 }) {
   if (!bounds) throw new Error('tunePlaces: bounds가 필요합니다');
   const badExact = heritageExactCategories.filter((c) => HERITAGE_NEVER_CATEGORIES.includes(c) || HERITAGE_CATEGORIES.includes(c));
@@ -320,6 +335,8 @@ export function tunePlaces({
   }
 
   const remains = (p) => p.active && (!hideOf.has(p.kakaoPlaceId) || keep.has(p.name));
+  // 점수 규칙의 대상: 남는 곳 가운데 아직 열지 않은 곳("예정")을 뺀 것
+  const scorable = (p) => remains(p) && !isNotOpenName(p.name);
   const scoreOfPlace = new Map(); // kakaoPlaceId -> [{ rule, match? }]
   const addScore = (p, entry) => {
     if (!scoreOfPlace.has(p.kakaoPlaceId)) scoreOfPlace.set(p.kakaoPlaceId, []);
@@ -329,7 +346,7 @@ export function tunePlaces({
   const heritageMatches = [];
   const otherCategoryHeritage = [];
   for (const p of places) {
-    if (!remains(p)) continue;
+    if (!scorable(p)) continue;
     const match = bestMatch(p, liveHeritage, MATCH_METERS.heritage);
     if (!match) continue;
     const rule = heritageRule(match.item.kind);
@@ -346,7 +363,7 @@ export function tunePlaces({
   const parkHitsWith = (ignoreWords) => {
     const hits = [];
     for (const p of places) {
-      if (!remains(p) || !PARK_CATEGORIES.includes(p.category)) continue;
+      if (!scorable(p) || !PARK_CATEGORIES.includes(p.category)) continue;
       const match = bestMatch(p, parks, MATCH_METERS.park, { ignoreWords });
       if (match) hits.push({ place: p, match });
     }
@@ -362,8 +379,18 @@ export function tunePlaces({
     : oneSeedPerItem(parkHitsWith(PARK_LOOSE_WORDS)).winners.filter((hit) => !matchedParks.has(itemKey(hit)));
 
   for (const p of places) {
-    if (remains(p) && p.category === 'STUDY_CAFE') addScore(p, { rule: 'study-cafe' });
+    if (scorable(p) && p.category === 'STUDY_CAFE') addScore(p, { rule: 'study-cafe' });
   }
+
+  // 아직 열지 않아 점수를 주지 않은 곳과, 규칙대로였다면 붙었을 공공데이터 이름(리포트용)
+  const notOpen = places.filter((p) => remains(p) && isNotOpenName(p.name)).map((p) => {
+    const match = HERITAGE_CATEGORIES.includes(p.category)
+      ? bestMatch(p, liveHeritage, MATCH_METERS.heritage)
+      : PARK_CATEGORIES.includes(p.category)
+        ? bestMatch(p, parks, MATCH_METERS.park, { ignoreWords: parkIgnoreWords })
+        : null;
+    return { place: p, wouldMatch: match ? match.item.name : null };
+  });
 
   const decisions = places.map((p) => {
     const hidden = hideOf.get(p.kakaoPlaceId) ?? null;
@@ -380,7 +407,7 @@ export function tunePlaces({
     };
   });
 
-  return { decisions, libraryMatches, parkMatches, parkLosers, parkLooseExtra, heritageMatches, otherCategoryHeritage, missingRank, keepUnknown };
+  return { decisions, libraryMatches, parkMatches, parkLosers, parkLooseExtra, heritageMatches, otherCategoryHeritage, notOpen, missingRank, keepUnknown };
 }
 
 /** 판정 뒤의 값(활성, 점수, 뽈뽈 추천). 리포트의 집계와 테스트가 쓴다. */
@@ -736,6 +763,10 @@ export function toReportMarkdown(meta, result, summary) {
       ['기본(NULL)', num(s.points.default ?? 0), '카테고리 기본값(카페·공원·쇼핑 100, 그 밖 300)'],
     ],
   ));
+  const notOpen = result.notOpen ?? [];
+  if (notOpen.length) {
+    L.push('', `- 이름의 괄호 안에 "${NOT_OPEN_WORD}"이 있는 곳(아직 열지 않은 곳) ${num(notOpen.length)}곳에는 점수와 뽈뽈 추천을 주지 않았다(숨기지는 않음): ${nameList(notOpen.map((n) => `${n.place.name}(${n.place.category}${n.wouldMatch ? `, 규칙대로면 ${n.wouldMatch}에 붙음` : ''})`))}`);
+  }
   L.push('');
 
   // 3. CURATED
@@ -781,7 +812,9 @@ export function toReportMarkdown(meta, result, summary) {
   L.push('', `- 이름이 포함 관계로 붙은 곳 ${num(containsParks.length)}곳(확인 필요): ${nameList(containsParks)}`);
   L.push(`- 같은 주요 공원에 붙었지만 밀려서 점수를 주지 않은 곳 ${num(result.parkLosers.length)}곳: ${nameList(result.parkLosers.map((h) => `${h.place.name}(${h.match.item.name}은 ${h.wonBy}에)`))}`);
   if (meta.parkIgnoreWords?.length) {
-    L.push(`- 이름을 견줄 때 ${meta.parkIgnoreWords.map((w) => `"${w}"`).join(', ')}도 뺐다(--park-ignore-words).`);
+    L.push(`- 이름을 견줄 때 ${meta.parkIgnoreWords.map((w) => `"${w}"`).join(', ')}도 뺐다(공공데이터는 "여의도근린공원", 카카오는 "여의도공원"으로 적는다. 끄려면 \`--park-ignore-words none\`).`);
+    const looseOnly = parkRows.filter((h) => nameRelation(h.place.name, h.match.item.name) === null);
+    L.push(`- 그 말을 빼서 붙은 곳 ${num(looseOnly.length)}곳: ${nameList(looseOnly.map((h) => `${h.place.name}${seedTag(h.place)} = ${h.match.item.name} ${num(h.match.distanceM)}m${h.match.relation === 'exact' ? '' : '(포함)'}`))}`);
   } else {
     const extra = [...(result.parkLooseExtra ?? [])].sort((a, b) => byName(a.place, b.place));
     L.push(`- 참고(점수 주지 않음): 이름에서 ${PARK_LOOSE_WORDS.map((w) => `"${w}"`).join('·')}을 빼면 붙는 주요 공원 ${num(extra.length)}곳(공공데이터는 "여의도근린공원", 카카오는 "여의도공원"으로 적는다). 넣으려면 \`--park-ignore-words ${PARK_LOOSE_WORDS.join(',')}\`: ${nameList(extra.map((h) => `${h.place.name}${seedTag(h.place)} = ${h.match.item.name} ${num(h.match.distanceM)}m${h.match.relation === 'exact' ? '' : '(포함)'}`))}`);

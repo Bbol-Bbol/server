@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { REGIONS } from './lib/collect-lib.mjs';
 import { DATASETS } from './lib/pubdata-lib.mjs';
 import {
-  CAP_FILE, HERITAGE_CATEGORIES, HERITAGE_NEVER_CATEGORIES, HERITAGE_TOP_KINDS, HIDE_REASONS, MATCH_METERS, PARK_LOOSE_WORDS, POINTS,
+  CAP_FILE, HERITAGE_CATEGORIES, HERITAGE_NEVER_CATEGORIES, HERITAGE_TOP_KINDS, HIDE_REASONS, MATCH_METERS, NOT_OPEN_WORD, PARK_LOOSE_WORDS, POINTS,
   TUNE_CAPS, demoSeedCheck, finalState, keepNamesOf, seedPlacesFromSql, summarize, toReportMarkdown, toUpdateSql, tunePlaces,
 } from './lib/tune-lib.mjs';
 
@@ -30,16 +30,17 @@ function usage() {
   return [
     '사용법: node scripts/tune-places.mjs [--demo-seed <sql...>] [--heritage-exact <분류,...>] [--park-ignore-words <말,...>] [--keep <json>]',
     '            [--places <json>] [--library <json>] [--parks <json>] [--heritage <json>] [--seed-dir <폴더>]',
-    '            [--sql-out <sql>] [--report <md>] [--report-json <json>]',
+    '            [--sql-out <sql>] [--deploy-sql-out <sql>] [--report <md>] [--report-json <json>]',
     '  --demo-seed <sql...>   장소를 이름으로 쓰는 데모 시드를 더 확인한다(여러 개 가능). 기본: seed-local의 V920~V949와,',
     '                         있으면 deploy/seed-demo/03-activity.sql. 배포 브랜치의 03-activity.sql은 이 옵션으로 준다',
     `  --heritage-exact <분류> 유적지가 아닌 분류도 국가유산과 이름이 정확히 같으면 점수를 준다(예: PARK,MUSEUM). 기본은 없음`,
-    `  --park-ignore-words <말> 주요 공원 이름을 견줄 때 더 뺄 말(예: ${PARK_LOOSE_WORDS.join(',')}). 기본은 없음`,
+    `  --park-ignore-words <말> 주요 공원 이름을 견줄 때 더 뺄 말(기본 ${PARK_LOOSE_WORDS.join(',')}). none이면 빼지 않는다`,
     '  --keep <json>          숨김 예외 목록(기본 scripts/tune-keep.json)',
     '  --places <json>        카카오 수집 원본(기본 scripts/out/places-seoul.json). 순번(rank)만 읽는다',
     '  --library, --parks, --heritage <json>  fetch-pubdata.mjs 결과(기본 scripts/out/pubdata-<이름>.json)',
     '  --seed-dir <폴더>      V900, V902, V903이 있는 폴더(기본 src/main/resources/db/seed-local)',
-    '  --sql-out <sql>        갱신 SQL 초안(기본 scripts/out/tune-places.sql)',
+    '  --sql-out <sql>        갱신 SQL(기본 scripts/out/tune-places.sql). local 시드는 src/main/resources/db/seed-local/V904__tune_places.sql로 준다',
+    '  --deploy-sql-out <sql> 실서버용 갱신 SQL도 쓴다(같은 UPDATE, 머리말만 다름. 배포 브랜치의 deploy/seed-demo/04-tune-places.sql)',
     '  --report <md>          사람이 읽는 리포트(기본 scripts/out/tune-report.md)',
     '  --report-json <json>   숫자와 목록(기본 scripts/out/tune-report.json)',
   ].join('\n');
@@ -62,15 +63,16 @@ function parseArgs(argv) {
     keep: resolve(here, 'tune-keep.json'),
     demoSeeds: [],
     heritageExact: [],
-    parkIgnoreWords: [],
+    parkIgnoreWords: [...PARK_LOOSE_WORDS],
     sqlOut: resolve(OUT_DIR, 'tune-places.sql'),
+    deploySqlOut: null,
     report: resolve(OUT_DIR, 'tune-report.md'),
     reportJson: resolve(OUT_DIR, 'tune-report.json'),
     given: [], // 기본값과 다르게 준 옵션(생성 명령을 주석에 적을 때 쓴다)
   };
   const pathOptions = {
     '--seed-dir': 'seedDir', '--places': 'places', '--library': 'library', '--parks': 'parks', '--heritage': 'heritage',
-    '--keep': 'keep', '--sql-out': 'sqlOut', '--report': 'report', '--report-json': 'reportJson',
+    '--keep': 'keep', '--sql-out': 'sqlOut', '--deploy-sql-out': 'deploySqlOut', '--report': 'report', '--report-json': 'reportJson',
   };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
@@ -91,9 +93,10 @@ function parseArgs(argv) {
       a.given.push(`--heritage-exact ${a.heritageExact.join(',')}`);
     } else if (v === '--park-ignore-words') {
       if (i + 1 >= argv.length) usageError('--park-ignore-words 옵션에는 값이 필요합니다.');
-      a.parkIgnoreWords = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
-      if (!a.parkIgnoreWords.length) usageError('--park-ignore-words 옵션에는 말이 하나 이상 필요합니다.');
-      a.given.push(`--park-ignore-words ${a.parkIgnoreWords.join(',')}`);
+      const words = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
+      if (!words.length) usageError('--park-ignore-words 옵션에는 말이 하나 이상 필요합니다(빼지 않으려면 none).');
+      a.parkIgnoreWords = words.length === 1 && words[0] === 'none' ? [] : words;
+      a.given.push(`--park-ignore-words ${words.join(',')}`);
     } else if (v === '-h' || v === '--help') {
       console.log(usage());
       process.exit(0);
@@ -205,20 +208,31 @@ function main() {
     pubLine(pub.heritage),
     `숨김 예외 ${serverRelative(args.keep)}: ${keepNames.join(', ')}`,
   ];
-  const header = [
-    `생성: ${command} (${seoulDate()})`,
+  const rules = [
     ...inputs.map((line) => `입력: ${line}`),
     `숨김(active=FALSE): 도서관 중 이름에 "작은도서관"이 있거나 공공데이터 종류가 작은도서관인 곳(${MATCH_METERS.library}m), ${CAP_FILE} 안에서 ${capsText()}만 남김(selectPerCell 순서). 숨김 예외 목록의 장소는 숨기지 않는다`,
     `점수: 유적지가 국가유산과 맞으면(${MATCH_METERS.heritage}m) ${HERITAGE_TOP_KINDS.join('·')} ${POINTS.heritageTop}점+CURATED, 보물·시도 지정 ${POINTS.heritage}점. 주요 공원(${MATCH_METERS.park}m) ${POINTS.park}점+CURATED. 남은 스터디카페 ${POINTS.studyCafe}점`,
     ...(args.heritageExact.length ? [`국가유산과 이름이 정확히 같으면 점수를 주는 분류: ${args.heritageExact.join(', ')}`] : []),
-    ...(args.parkIgnoreWords.length ? [`주요 공원 이름을 견줄 때 더 뺀 말: ${args.parkIgnoreWords.join(', ')}`] : []),
+    ...(args.parkIgnoreWords.length ? [`주요 공원 이름을 견줄 때는 ${args.parkIgnoreWords.map((w) => `"${w}"`).join('·')}도 뺀다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")`] : []),
+    `이름의 괄호 안에 "${NOT_OPEN_WORD}"이 있는 곳(아직 열지 않은 곳)에는 점수와 CURATED를 주지 않는다`,
     '이름 맞추기: 괄호·"서울"·공백·가운뎃점을 빼고, 같거나 서로 포함하면 같은 곳. 후보가 여럿이면 정확히 같은 이름 먼저',
     'kakao_place_id 기준 UPDATE만 쓴다(장소 ID를 바꾸지 않는다). 두 번 돌려도 결과가 같다. 시드에만 있는 SAMPLE 행은 실서버에서 0행이 바뀐다',
     '이 파일은 생성 결과다. 손으로 고치지 말고 규칙이나 숨김 예외 목록을 바꿔 다시 만든다.',
   ];
+  const header = [`생성: ${command} (${seoulDate()})`, ...rules];
   const { sql, statements } = toUpdateSql(result.decisions, { header });
   mkdirSync(dirname(args.sqlOut), { recursive: true });
   writeFileSync(args.sqlOut, sql, 'utf8');
+  if (args.deploySqlOut) {
+    // 실서버용: UPDATE 문은 같고 머리말만 다르다
+    const deployHeader = [
+      '실서버 장소 거르기·보상 차등(17단계). local 시드 db/seed-local/V904__tune_places.sql과 UPDATE 문이 같다.',
+      '적용: psql -v ON_ERROR_STOP=1 -f 04-tune-places.sql (load-demo.sh는 01 다음에 돌린다). 장소 행을 지우거나 더하지 않아 장소 ID가 그대로다.',
+      ...header,
+    ];
+    mkdirSync(dirname(args.deploySqlOut), { recursive: true });
+    writeFileSync(args.deploySqlOut, toUpdateSql(result.decisions, { header: deployHeader }).sql, 'utf8');
+  }
 
   const meta = {
     generatedAt: `${seoulDateTime()}(한국 시간)`,
@@ -252,6 +266,7 @@ function main() {
     otherCategoryHeritage: result.otherCategoryHeritage.map((h) => ({ ...brief(h.place), kind: h.match.item.kind, heritageName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM, rule: h.rule })),
     parkMatches: result.parkMatches.map((h) => ({ ...brief(h.place), parkName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM })),
     parkLosers: result.parkLosers.map((h) => ({ ...brief(h.place), parkName: h.match.item.name, wonBy: h.wonBy })),
+    notOpen: result.notOpen.map((n) => ({ ...brief(n.place), wouldMatch: n.wouldMatch })),
     parkLooseExtra: result.parkLooseExtra.map((h) => ({ ...brief(h.place), parkName: h.match.item.name, relation: h.match.relation, distanceM: h.match.distanceM })),
     unmatched: summary.unmatched,
     demo: {
@@ -291,7 +306,9 @@ function main() {
     console.log(`데모 시드 확인(${demo.files.length}개 파일, 이름으로 쓰는 장소 ${demo.used.length}곳): 숨는 곳 없음`);
   }
   if (demo.missingFiles.length) console.log(`  확인하지 못한 데모 시드: ${demo.missingFiles.join(', ')}`);
-  console.log(`갱신 SQL 초안(UPDATE ${statements}문): ${args.sqlOut}`);
+  console.log(`갱신 SQL(UPDATE ${statements}문): ${args.sqlOut}`);
+  if (args.deploySqlOut) console.log(`실서버용 갱신 SQL: ${args.deploySqlOut}`);
+  if (result.notOpen.length) console.log(`아직 열지 않은 곳(점수·추천 제외) ${result.notOpen.length}곳: ${result.notOpen.map((n) => n.place.name).join(', ')}`);
   console.log(`리포트: ${args.report}`);
   console.log(`숫자와 목록(JSON): ${args.reportJson}`);
 }
