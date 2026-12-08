@@ -159,13 +159,15 @@ DEPLOY_HOST=ubuntu@203.0.113.10 DEPLOY_KEY=~/.ssh/LightsailDefaultKey-ap-northea
 | 파일 | 내용 | 언제 |
 | --- | --- | --- |
 | `01-places.sql` | 장소 3,735곳: 종로구 29(V900, SAMPLE 4곳 뺌), 동작구 24(V902), 서울 나머지 3,682(V903) | 처음 한 번, `places`가 비어 있을 때만 |
+| `04-tune-places.sql` | 장소 거르기·보상 차등(17단계): 숨김 1,609곳(작은도서관, 카페·스터디카페 상한), 점수(사적 500, 시도 지정 400, 주요 공원 200, 스터디카페 100), 뽈뽈 추천 추가. `kakao_place_id` 기준 UPDATE 1,785문이라 두 번 돌려도 같다 | 처음 넣기(01 다음), 운영 중인 DB에는 4.1.2 |
+| `05-events.sql` | 기간 한정 행사 장소 42곳(축제 10, 무료 전시 32, 서울 열린데이터광장 2026-12-09 사본). 카테고리 `EVENT`와 기간 컬럼(V705)이 있어야 한다. 같은 `kakao_place_id`가 있으면 넣지 않아 두 번 돌려도 같다 | 처음 넣기(04 다음), 운영 중인 DB에는 4.1.2 |
 | `02-users.sql` | 데모 계정 22개: demo1, demo4, crowd01~12, demo5~12(모두 `@example.com`, 온보딩 완료), 관심 카테고리 | 처음 한 번 |
 | `03-activity.sql` | 도착 인증 109건, 포인트 내역 116줄, 파티 퀘스트 6개와 참여 10명 | 처음, 그리고 새로고침 때마다 |
 | `clear-activity.sql` | 데모 계정 활동 지우기 | 새로고침 때 03 바로 앞 |
 | `load-demo.sh` | 위 파일을 순서대로 한 트랜잭션에 넣는 스크립트 | |
 
 ### 4.1 처음 넣기
-app이 한 번 떠서 마이그레이션(V702 이상)이 끝난 뒤 VM에서 실행한다.
+app이 한 번 떠서 마이그레이션(V705 이상, 행사 장소가 V705의 컬럼을 쓴다)이 끝난 뒤 VM에서 실행한다. 순서는 01(장소) → 04(거르기·보상 차등) → 05(행사 장소) → 02(계정) → 03(활동)이다.
 ```bash
 cd /opt/bbolbbol
 ./seed-demo/load-demo.sh
@@ -175,9 +177,26 @@ cd /opt/bbolbbol
   - htpasswd는 `$2y$` 해시를 만든다. 서버의 `BCryptPasswordEncoder`(spring-security-crypto 7.1.2)는 `$2a$`, `$2b$`, `$2y$`를 모두 받는다(`BCRYPT_PATTERN`이 `\$2(a|y|b)?\$`이고 `BCrypt.checkpw`가 `y`를 버그 보정 없는 올바른 알고리즘으로 검사). 강도 10은 서버 기본값과 같다.
 - 데모 계정(`demo1@example.com`)이 이미 있으면 아무것도 하지 않고 멈춘다(두 번 넣지 않는다).
 - 장소, 계정, 활동이 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다. 장소 이름이나 계정이 빠져 줄이 조용히 사라지는 일이 없게 SQL이 개수를 확인하고 틀리면 멈춘다.
-- 끝나면 장소 수, 데모 계정 수, 활동 수를 보여 준다(처음이면 3735, 22, 109, 116, 6).
+- 끝나면 장소 수, 숨긴 장소 수, 행사 장소 수, 데모 계정 수, 활동 수를 보여 준다(처음이면 장소 3777(3,735 + 행사 42), 숨김 1609(04가 숨긴 곳), 행사 42, 계정 22, 인증 109, 포인트 내역 116, 파티 퀘스트 6).
+- 04가 03보다 먼저 들어가 데모 인증 점수도 새 장소 점수로 계산된다(예: 경복궁 첫 방문 500점).
 - 공개 가입보다 먼저 넣는다. 가입한 사용자가 데모 닉네임(예: 뽈뽈이)을 먼저 쓰면 `uk_users_nickname`에 걸려 전체가 롤백된다.
 - 넣다가 오류가 나면 psql 오류 문맥과 `docker compose logs postgres`에 비밀번호 해시가 찍힐 수 있다. 그 출력은 공유하지 않는다.
+
+### 4.1.2 이미 운영 중인 DB에 04·05 넣기(17단계)
+데모 계정이 이미 있는 DB에서는 `load-demo.sh`가 멈추므로 두 파일만 `psql`로 돌린다. **미검증**: 2026-12-09에는 Docker 엔진이 꺼져 있어 PostgreSQL에서 돌려 보지 못했다(H2로만 확인). 실서버에 넣기 전에 PostgreSQL 17 컨테이너에서 한 번, 두 번 돌려 본다.
+```bash
+cd /opt/bbolbbol
+./backup.sh
+# 04: 새 jar 없이도 돈다(기존 컬럼만 쓴다)
+docker compose -f compose.prod.yml exec -T postgres sh -c 'exec psql -X -q -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' < seed-demo/04-tune-places.sql
+# 05: 17단계 jar가 떠서 Flyway V705가 끝난 뒤에
+docker compose -f compose.prod.yml exec -T postgres sh -c 'exec psql -X -q -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' < seed-demo/05-events.sql
+```
+- 둘 다 한 트랜잭션(`-1`)이고 두 번 돌려도 결과가 같다. 04는 장소 행을 지우거나 더하지 않아 장소 ID가 그대로다.
+- 04 뒤에는 장소 점수가 바뀌지만 **이미 들어간 데모 인증의 점수는 그대로다**(예: 경복궁 인증 300점). 새 점수로 맞추려면 `--refresh-activity`를 돌린다(4.2).
+- 실제 사용자가 이미 인증한 장소가 숨겨져도 기록, 포인트, 랭킹은 남는다. 숨긴 장소는 지도, 추천, 상세, 수락, 인증에서만 빠진다.
+- 행사는 넣은 날의 사본이다. 기간이 지나면 저절로 안 보이고, 새 행사는 `scripts/collect-events.mjs`로 05를 다시 만들어 넣는다(이미 넣은 행사는 건너뛴다).
+- 확인: `GET /place-categories`에 `EVENT`, `GET /places?category=EVENT`(광화문 근처 좌표), 행사 상세의 `availableUntil`·`imageUrl`·배지, 경복궁 `rewardPoint` 500.
 
 ### 4.1.1 데모 비밀번호를 잊었을 때(`--reset-password`)
 비밀번호는 해시로만 저장돼서 되찾을 수 없다. 새로 정한다. 데이터(활동, 프로필)는 그대로다.

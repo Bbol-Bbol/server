@@ -2,8 +2,14 @@
 # 실서버 데모 데이터 넣기(PostgreSQL 17, Flyway 밖). VM의 /opt/bbolbbol에서 compose.prod.yml이 떠 있을 때 실행한다.
 #
 #   처음 한 번:          ./seed-demo/load-demo.sh
-#       장소(01, places가 비어 있을 때만) → 데모 계정(02) → 활동(03)을 한 트랜잭션으로 넣는다.
+#       장소(01, places가 비어 있을 때만) → 장소 거르기·보상 차등(04) → 기간 한정 행사 장소(05) → 데모 계정(02) → 활동(03)을
+#       한 트랜잭션으로 넣는다. 04와 05는 두 번 돌려도 결과가 같아 장소가 이미 있어도 돌린다.
+#       04가 03보다 먼저라 데모 인증 점수도 새 장소 점수(사적 500점 등)로 들어간다. 05는 마이그레이션 V705가 있어야 한다.
 #       데모 계정 비밀번호를 두 번 묻는다. 데모 계정(demo1@example.com)이 이미 있으면 아무것도 하지 않고 멈춘다.
+#   이미 운영 중인 DB(데모 계정이 이미 있음)에는 이 스크립트가 04·05를 넣지 않는다. 백업(./backup.sh)한 뒤 두 파일만 psql로 돌린다
+#   (05는 새 jar가 떠서 Flyway V705가 끝난 뒤에). /opt/bbolbbol에서:
+#       docker compose -f compose.prod.yml exec -T postgres sh -c 'exec psql -X -q -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' < seed-demo/04-tune-places.sql
+#       (05-events.sql도 같은 명령에 파일 이름만 바꾼다)
 #   비밀번호 다시 정하기: ./seed-demo/load-demo.sh --reset-password  (데모 계정 비밀번호를 잊었을 때, 데이터는 그대로)
 #   활동 날짜 새로고침:  ./seed-demo/load-demo.sh --refresh-activity
 #       계정은 그대로 두고, @example.com 계정의 활동만 지운 뒤(clear-activity.sql) 오늘 기준으로 다시 넣는다(03). 한 트랜잭션이다.
@@ -30,7 +36,7 @@ DEMO_EMAIL="demo1@example.com"
 usage() {
 	cat <<'EOF'
 사용법:
-  load-demo.sh                     처음 한 번: 장소, 데모 계정, 활동을 넣는다(비밀번호를 묻는다)
+  load-demo.sh                     처음 한 번: 장소(거르기·보상 차등, 행사 장소 포함), 데모 계정, 활동을 넣는다(비밀번호를 묻는다)
   load-demo.sh --refresh-activity  데모 계정의 활동만 오늘 기준으로 다시 넣는다
   load-demo.sh --reset-password    데모 계정(@example.com, 이메일 가입) 비밀번호만 새로 정한다(데이터는 그대로)
 EOF
@@ -57,7 +63,7 @@ die() {
 }
 
 [[ -f "$COMPOSE_FILE" ]] || die "$COMPOSE_FILE 이 없다. /opt/bbolbbol(compose.prod.yml이 있는 곳)의 seed-demo/에서 실행한다"
-for f in 01-places.sql 02-users.sql 03-activity.sql clear-activity.sql; do
+for f in 01-places.sql 02-users.sql 03-activity.sql 04-tune-places.sql 05-events.sql clear-activity.sql; do
 	[[ -f "$SCRIPT_DIR/$f" ]] || die "$SCRIPT_DIR/$f 이 없다"
 done
 
@@ -78,6 +84,8 @@ scalar() {
 summary() {
 	psql_in -c "
 SELECT '장소(places)' AS 항목, count(*) AS 개수 FROM places
+UNION ALL SELECT '숨긴 장소(active = false)', count(*) FROM places WHERE NOT active
+UNION ALL SELECT '행사 장소(SEOUL-EVENT)', count(*) FROM places WHERE kakao_place_id LIKE 'SEOUL-EVENT-%'
 UNION ALL SELECT '데모 계정(@example.com)', count(*) FROM users WHERE lower(email) LIKE '%@example.com'
 UNION ALL SELECT '데모 도착 인증', count(*) FROM completions c JOIN users u ON u.id = c.user_id WHERE lower(u.email) LIKE '%@example.com'
 UNION ALL SELECT '데모 포인트 내역', count(*) FROM point_histories h JOIN users u ON u.id = h.user_id WHERE lower(u.email) LIKE '%@example.com'
@@ -162,6 +170,9 @@ fi
 
 # 처음 넣기
 [[ "$demo_count" == "0" ]] || die "데모 계정($DEMO_EMAIL)이 이미 있어 멈춘다(두 번 넣지 않는다). 활동 날짜만 새로 고치려면 --refresh-activity, 비밀번호를 잊었으면 --reset-password"
+# 행사 장소(05-events.sql)는 V705(EVENT 카테고리, places의 기간·이미지 컬럼)를 쓴다. 비밀번호를 묻기 전에 확인한다
+[[ "$(scalar "SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE version = '705' AND success)")" == "t" ]] ||
+	die "마이그레이션 V705가 아직 없다. 행사 장소(05-events.sql)를 넣으려면 17단계 jar로 app을 띄워 Flyway가 끝난 뒤에 실행한다"
 make_hash
 
 
@@ -169,7 +180,7 @@ places_count="$(scalar "SELECT count(*) FROM places")"
 if [[ "$places_count" == "0" ]]; then
 	echo "장소, 데모 계정, 활동을 넣는다(장소가 3천여 곳이라 1분쯤 걸릴 수 있다)..."
 else
-	echo "places에 이미 ${places_count}곳이 있어 장소(01-places.sql)는 건너뛰고 데모 계정과 활동을 넣는다..."
+	echo "places에 이미 ${places_count}곳이 있어 장소(01-places.sql)는 건너뛰고 장소 거르기·보상 차등, 행사 장소, 데모 계정, 활동을 넣는다..."
 fi
 
 # 해시 글자는 [./A-Za-z0-9$]뿐이라 작은따옴표 안에 그대로 넣어도 안전하다(위에서 형식을 확인했다)
@@ -178,6 +189,8 @@ fi
 	if [[ "$places_count" == "0" ]]; then
 		cat "$SCRIPT_DIR/01-places.sql"
 	fi
+	# 04(숨김, 점수, 뽈뽈 추천)와 05(행사 장소)는 두 번 돌려도 결과가 같다. 03이 장소 점수로 인증 점수를 계산하므로 03보다 먼저 넣는다
+	cat "$SCRIPT_DIR/04-tune-places.sql" "$SCRIPT_DIR/05-events.sql"
 	cat "$SCRIPT_DIR/02-users.sql" "$SCRIPT_DIR/03-activity.sql"
 } | psql_in -1 -f -
 unset pw_hash
