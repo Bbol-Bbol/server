@@ -108,10 +108,23 @@ interface CompletionRepository : JpaRepository<Completion, Long> {
 		pageable: Pageable,
 	): List<Completion>
 
-	/** 사진을 한 번만 붙이는 조건부 갱신(photo_key IS NULL). 반환값 0이면 이미 누가 붙인 것이다(동시 업로드 방어). */
+	/**
+	 * 사진을 한 번만 붙이는 조건부 갱신(photo_key IS NULL). 반환값 0이면 이미 누가 붙인 것이다(동시 업로드 방어).
+	 * 사진과 함께 온 임무 코드와 판정 결과도 같은 갱신에서 적는다. 임무 없이 올리면 둘 다 null을 넘긴다.
+	 */
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
-	@Query("update Completion c set c.photoKey = :key, c.photoUploadedAt = :at where c.id = :id and c.photoKey is null")
-	fun attachPhoto(@Param("id") id: Long, @Param("key") key: String, @Param("at") at: LocalDateTime): Int
+	@Query(
+		"update Completion c set c.photoKey = :key, c.photoUploadedAt = :at, " +
+			"c.missionCode = :missionCode, c.missionPassed = :missionPassed " +
+			"where c.id = :id and c.photoKey is null",
+	)
+	fun attachPhoto(
+		@Param("id") id: Long,
+		@Param("key") key: String,
+		@Param("at") at: LocalDateTime,
+		@Param("missionCode") missionCode: String?,
+		@Param("missionPassed") missionPassed: Boolean?,
+	): Int
 
 	@Query(
 		"""

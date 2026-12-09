@@ -626,14 +626,19 @@ class ProfileImageApiTest : AuthFlowTest() {
 	// ---- Swagger 문서
 
 	@Test
-	@DisplayName("Swagger 문서: 프로필 사진 올리기는 인증 사진 올리기와 같은 multipart 모양(photo 파트 하나)으로 문서화된다")
+	@DisplayName("Swagger 문서: 프로필 사진 올리기는 photo 파트 하나인 multipart로 문서화되고, photo 파트는 인증 사진 올리기와 같은 모양(파일, 필수)이다")
 	fun swaggerMultipartShape() {
 		val docs = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk).andReturn().response.getContentAsString(Charsets.UTF_8)
-		val profile: Map<String, Any?> = JsonPath.read(docs, "$.paths['/users/me/profile-image'].post.requestBody")
-		val completion: Map<String, Any?> = JsonPath.read(docs, "$.paths['/completions/{completionId}/photo'].post.requestBody")
-		assertThat(profile).isEqualTo(completion)
+		val schemaPath = "requestBody.content['multipart/form-data'].schema"
+		// 인증 사진 올리기에는 photo 파트 말고도 장소 임무 폼 필드 두 개(선택)가 있다. photo 파트의 모양과 필수 여부는 같다.
+		val completion: Map<String, Any?> = JsonPath.read(docs, "$.paths['/completions/{completionId}/photo'].post.$schemaPath")
+		assertThat(completion["required"]).isEqualTo(listOf("photo"))
+		assertThat(JsonPath.read<Map<String, Any?>>(docs, "$.paths['/completions/{completionId}/photo'].post.$schemaPath.properties.photo"))
+			.containsEntry("type", "string")
+			.containsEntry("format", "binary")
 
-		val schema: Map<String, Any?> = JsonPath.read(docs, "$.paths['/users/me/profile-image'].post.requestBody.content['multipart/form-data'].schema")
+		val schema: Map<String, Any?> = JsonPath.read(docs, "$.paths['/users/me/profile-image'].post.$schemaPath")
+		assertThat((schema["properties"] as Map<*, *>).keys).containsExactly("photo")
 		assertThat(schema["required"]).isEqualTo(listOf("photo"))
 		assertThat(JsonPath.read<Map<String, Any?>>(docs, "$.paths['/users/me/profile-image'].post.requestBody.content['multipart/form-data'].schema.properties.photo"))
 			.containsEntry("type", "string")

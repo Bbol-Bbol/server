@@ -49,7 +49,7 @@ class PointService(
 		return histories.save(PointHistory(userId, null, null, PointType.USER_QUEST_BONUS, point, earnedAt, userQuestId))
 	}
 
-	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스). 내역이 없는 id는 결과에 없다. */
+	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스 + 임무 보너스). 내역이 없는 id는 결과에 없다. */
 	fun pointByCompletions(completionIds: Collection<Long>): Map<Long, Int> {
 		if (completionIds.isEmpty()) return emptyMap()
 		return histories.sumByCompletions(completionIds.toSet()).associate { it.completionId to it.total.toInt() }
@@ -83,7 +83,7 @@ class PointService(
 		val places = placeQueryService.briefs(pageRows.mapNotNull { it.placeId })
 		val quests = userQuestInfo.briefs(pageRows.mapNotNull { it.userQuestId })
 		val items = pageRows.map {
-			// 장소가 있는 줄(도착 인증, 사진 보너스)은 장소 이름을, 퀘스트 보너스 줄은 퀘스트 제목을 보여 준다
+			// 장소가 있는 줄(도착 인증, 사진 보너스, 임무 보너스)은 장소 이름을, 퀘스트 보너스 줄은 퀘스트 제목을 보여 준다
 			val place = it.placeId?.let(places::get)
 			val quest = it.userQuestId?.let(quests::get)
 			PointHistoryItem(

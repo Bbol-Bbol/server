@@ -32,7 +32,10 @@ data class CompletionRequest(
 	val isMockLocation: Boolean?,
 )
 
-/** 201 응답 data. 명세 필드명 그대로. */
+/**
+ * 201 응답 data. 명세 필드명 그대로이고, missionBonusPoint와 missionDeadline은 명세에 없는 추가 필드다(장소 임무).
+ * missionBonusPoint는 임무를 통과한 사진을 missionDeadline(인증 + 1시간)까지 올리면 더 받을 점수(30, 첫 방문과 재방문 모두 같음)다.
+ */
 data class CompletionResponse(
 	val completionId: Long,
 	val placeId: Long,
@@ -45,9 +48,11 @@ data class CompletionResponse(
 	val completedAt: LocalDateTime,
 	val photoBonusPoint: Int,
 	val photoDeadline: LocalDateTime?,
+	val missionBonusPoint: Int,
+	val missionDeadline: LocalDateTime,
 )
 
-/** 활동 일지 한 줄(방문 기준). earnedPoint는 이 방문으로 받은 점수 합계. */
+/** 활동 일지 한 줄(방문 기준). earnedPoint는 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스 + 임무 보너스). */
 data class CompletionLogItem(
 	val completionId: Long,
 	val placeId: Long,
@@ -76,7 +81,7 @@ data class CompletionCardPlace(
 
 /**
  * 인증 카드(공유용) 한 장. 몇 번째인지를 나타내는 숫자는 모두 이 인증 시점까지 센 값이라 나중에 다시 열어도 같다.
- * photoUrl은 사진이 없으면 null(앱이 기본 이미지를 그린다), earnedPoint는 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스)다.
+ * photoUrl은 사진이 없으면 null(앱이 기본 이미지를 그린다), earnedPoint는 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스 + 임무 보너스)다.
  * visitNumber는 이 장소를 내가 몇 번째로 인증했는지, myCompletionNumber는 나의 몇 번째 인증인지, myPlaceNumber는 서로 다른 장소 수,
  * categoryVisitNumber는 같은 카테고리에서 몇 번째 인증인지, streakDays는 인증한 날까지 이어진 연속 참여 일수,
  * placeVisitorNumber는 내 첫 방문까지 이 장소를 인증한 서로 다른 사람 수(나 포함)다.
@@ -99,13 +104,23 @@ data class CompletionCard(
 	val placeVisitorNumber: Int,
 )
 
-/** 201 응답 data(사진 업로드). bonusPoint는 이번에 받은 보너스(재방문이면 0). */
+/**
+ * 201 응답 data(사진 업로드). bonusPoint는 이번에 받은 사진 보너스(재방문이면 0)이고 임무 보너스는 들어 있지 않다.
+ * missionBonusPoint는 이번에 받은 임무 보너스(0 또는 30, 명세에 없는 추가 필드)다. totalPoint는 둘 다 더한 뒤의 내 전체 포인트다.
+ */
 data class PhotoUploadResponse(
 	val completionId: Long,
 	val photoUrl: String,
 	val bonusPoint: Int,
+	val missionBonusPoint: Int,
 	val totalPoint: Long,
 )
+
+/**
+ * 인증 사진과 함께 온 장소 임무 결과(폼 필드 missionCode, missionPassed를 확인한 값). 임무 목록과 판정은 앱에 있어서
+ * 서버는 코드가 실제 임무인지 확인하지 않고 passed(휴대폰 판정)를 믿는다.
+ */
+data class PhotoMission(val code: String, val passed: Boolean)
 
 /** 다른 도메인(한줄평)에 넘기는 방문 기록 요약. visitedAt은 도착 인증 시각(한국 시간)이다. */
 data class CompletionVisit(val completionId: Long, val userId: Long, val placeId: Long, val visitedAt: LocalDateTime) {

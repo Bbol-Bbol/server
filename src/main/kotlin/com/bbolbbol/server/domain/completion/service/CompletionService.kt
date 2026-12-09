@@ -3,6 +3,7 @@ package com.bbolbbol.server.domain.completion.service
 import com.bbolbbol.server.domain.completion.dto.CompletionLogItem
 import com.bbolbbol.server.domain.completion.dto.CompletionLogPage
 import com.bbolbbol.server.domain.completion.dto.CompletionVisit
+import com.bbolbbol.server.domain.completion.dto.PhotoMission
 import com.bbolbbol.server.domain.completion.dto.PhotoUploadResponse
 import com.bbolbbol.server.domain.completion.repository.ParticipationDay
 import com.bbolbbol.server.domain.completion.repository.PlaceRankingRow
@@ -118,6 +119,8 @@ class CompletionService(
 			completedAt = now,
 			photoBonusPoint = CompletionPolicy.photoBonusPoint(firstVisit),
 			photoDeadline = CompletionPolicy.photoDeadline(now, firstVisit),
+			missionBonusPoint = CompletionPolicy.MISSION_BONUS_POINT,
+			missionDeadline = CompletionPolicy.missionDeadline(now),
 		)
 	}
 
@@ -143,11 +146,17 @@ class CompletionService(
 	 * - 파일은 디코딩해서 실제 이미지인지 확인하고 메타데이터(EXIF)를 버린 JPEG로 다시 저장한다([PhotoSanitizer]).
 	 *   key는 FileStorage가 만드는 UUID 난수라 완료 id나 사용자 id로 추측할 수 없다.
 	 * - 동시 업로드는 `photo_key IS NULL` 조건부 UPDATE로 한 건만 통과시키고, 진 쪽은 저장한 파일을 지우고 COMPLETION4091이다.
-	 *   보너스(PHOTO_BONUS)는 같은 트랜잭션에서 기록하며 (completion_id, type) 유니크가 두 번째 방어선이다.
+	 *   보너스(PHOTO_BONUS, MISSION_BONUS)는 조건부 UPDATE가 이긴 뒤 같은 트랜잭션에서 기록하며 (completion_id, type) 유니크가 두 번째 방어선이다.
 	 * - 보너스의 earned_at은 업로드 시각이다(통계/랭킹의 적립 시각 기준과 일치).
+	 * - 장소 임무([mission], 명세에 없는 추가 기능): 사진과 함께 온 임무 코드와 휴대폰의 판정 결과를 사진을 붙일 때 같이 적는다.
+	 *   통과(passed)이고 업로드 시각이 인증 + 1시간 이하(정각까지 허용)면 임무 보너스 30점을 준다. 첫 방문과 재방문 모두 받는다.
+	 *   통과가 아니거나 1시간이 지났으면 0점이고 코드와 결과만 남는다. mission이 null이면(옛 앱) 임무 칸은 null이고 보너스도 없다.
+	 *   사진은 한 번만 붙으므로 임무 보너스도 한 번뿐이다. 첫 방문의 사진 마감(COMPLETION4004)은 임무와 상관없이 먼저 본다.
+	 *
+	 * 신뢰 경계: 임무 판정은 휴대폰이 하고 서버는 결과를 믿는다(코드가 실제 임무인지도 확인하지 않는다). 앱을 고치면 속일 수 있어서 보너스를 작게 잡았다.
 	 */
 	@Transactional
-	fun uploadPhoto(userId: Long, completionId: Long, file: MultipartFile): PhotoUploadResponse {
+	fun uploadPhoto(userId: Long, completionId: Long, file: MultipartFile, mission: PhotoMission?): PhotoUploadResponse {
 		val completion = completions.findById(completionId).orElse(null)
 			?: throw BusinessException(CompletionErrorCode.COMPLETION_NOT_FOUND)
 		if (completion.userId != userId) throw BusinessException(CompletionErrorCode.NOT_MY_COMPLETION)
@@ -161,12 +170,16 @@ class CompletionService(
 
 		val key = fileStorage.upload(BytesMultipartFile(clean, "photo.jpg", "image/jpeg"), PHOTO_DIRECTORY)
 		val bonus = CompletionPolicy.photoBonusPoint(completion.firstVisit)
+		val missionBonus = if (mission == null) 0 else CompletionPolicy.missionBonusPoint(mission.passed, completion.completedAt, now)
 		try {
-			if (completions.attachPhoto(completionId, key, now) == 0) {
+			if (completions.attachPhoto(completionId, key, now, mission?.code, mission?.passed) == 0) {
 				throw BusinessException(CompletionErrorCode.PHOTO_ALREADY_UPLOADED)
 			}
 			if (bonus > 0) {
 				pointService.record(userId, completionId, completion.placeId, PointType.PHOTO_BONUS, bonus, now)
+			}
+			if (missionBonus > 0) {
+				pointService.record(userId, completionId, completion.placeId, PointType.MISSION_BONUS, missionBonus, now)
 			}
 		} catch (e: Throwable) {
 			// 저장한 파일이 고아가 되지 않게 지운다(커밋 이후 실패까지는 못 막는다: 호출자 KDoc/보고서의 주의점).
@@ -178,6 +191,7 @@ class CompletionService(
 			completionId = completionId,
 			photoUrl = fileStorage.url(key),
 			bonusPoint = bonus,
+			missionBonusPoint = missionBonus,
 			totalPoint = pointService.totalPoint(userId),
 		)
 	}
@@ -213,7 +227,7 @@ class CompletionService(
 		val hasNext = rows.size > s
 		val pageRows = rows.take(s)
 		val places = placeQueryService.briefs(pageRows.map { it.placeId })
-		// earnedPoint는 이 방문으로 받은 합계(기본 점수 + 사진 보너스). point_histories가 원천이다.
+		// earnedPoint는 이 방문으로 받은 합계(기본 점수 + 사진 보너스 + 임무 보너스). point_histories가 원천이다.
 		val earned = pointService.pointByCompletions(pageRows.map { it.id!! })
 		val items = pageRows.map {
 			val place = places[it.placeId]

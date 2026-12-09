@@ -11,6 +11,8 @@
     "$.data.completionId": "integer",
     "$.data.earnedPoint": "integer",
     "$.data.isFirstVisit": "boolean",
+    "$.data.missionBonusPoint": "integer",
+    "$.data.missionDeadline": "datetime",
     "$.data.photoBonusPoint": "integer",
     "$.data.photoDeadline": "datetime|null",
     "$.data.placeId": "integer",

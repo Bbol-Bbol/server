@@ -54,7 +54,7 @@ interface PointHistoryRepository : JpaRepository<PointHistory, Long> {
 		pageable: Pageable,
 	): List<PointHistory>
 
-	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스). 활동 일지의 earnedPoint. */
+	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스 + 임무 보너스). 활동 일지의 earnedPoint. */
 	@Query("select h.completionId as completionId, sum(h.point) as total from PointHistory h where h.completionId in :ids group by h.completionId")
 	fun sumByCompletions(@Param("ids") ids: Collection<Long>): List<CompletionPointRow>
 
