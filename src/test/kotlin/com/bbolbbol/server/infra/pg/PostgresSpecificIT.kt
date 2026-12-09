@@ -148,9 +148,9 @@ class PostgresSpecificIT {
 						"('취소', false, date '2026-12-12', date '2026-12-25')",
 				)
 			}
-			// PlaceRepository.findInBox의 "지금 열린 장소" 조건과 같은 모양
+			// PlaceRepository.findInBox의 "지금 열린 장소" 조건과 같은 모양. 정렬은 DB 기본 정렬 규칙(en_US.utf8은 한글을 가나다순으로 두지 않음)과 무관하게 글자 코드 순서로
 			val sql = "select name from t_places_period where active = true " +
-				"and (available_from is null or available_from <= ?) and (available_until is null or available_until >= ?) order by name"
+				"and (available_from is null or available_from <= ?) and (available_until is null or available_until >= ?) order by name collate \"C\""
 			fun openOn(date: LocalDate): List<String> = c.prepareStatement(sql).use { ps ->
 				ps.setObject(1, date)
 				ps.setObject(2, date)
