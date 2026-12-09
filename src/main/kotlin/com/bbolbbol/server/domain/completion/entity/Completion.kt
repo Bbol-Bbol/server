@@ -54,7 +54,8 @@ class Completion(
 
 	/**
 	 * 사진과 함께 온 장소 임무 코드(V707). 임무 목록은 앱에 있고 서버는 형식만 확인한다.
-	 * 임무 없이 올린 사진(옛 앱)과 사진이 없는 기록은 null이다.
+	 * 임무 없이 올린 사진(옛 앱)과 사진을 올리지 않은 기록은 null이다.
+	 * 탈퇴 정리(clearPhotos)는 사진 칸만 비우고 이 칸은 남긴다(개인정보가 아니고 MISSION_BONUS 적립 줄의 근거라서).
 	 */
 	@Column(name = "mission_code", length = 40)
 	var missionCode: String? = null,
