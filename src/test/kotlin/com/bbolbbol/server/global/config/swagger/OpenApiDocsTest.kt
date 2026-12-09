@@ -179,6 +179,34 @@ class OpenApiDocsTest {
 			.containsExactlyInAnyOrder("USERQUEST429", "USERQUEST4291")
 	}
 
+	@Test
+	@DisplayName("인증 사진 업로드의 임무 필드는 쿼리가 아니라 multipart 본문의 폼 필드로 문서화되고 photo만 필수다")
+	fun photoUploadMissionFormFields() {
+		val base = "$.paths['/completions/{completionId}/photo'].post"
+		assertThat(read<List<String>>("$base.parameters[*].name")).containsExactly("completionId")
+		val schema = "$base.requestBody.content['multipart/form-data'].schema"
+		assertThat(read<Map<String, Any>>("$schema.properties").keys).containsExactlyInAnyOrder("photo", "missionCode", "missionPassed")
+		assertThat(read<List<String>>("$schema.required")).containsExactly("photo")
+		assertThat(read<String>("$schema.properties.photo.format")).isEqualTo("binary")
+		assertThat(read<String>("$schema.properties.missionCode.pattern")).isEqualTo("^[A-Z0-9_]{1,40}$")
+		assertThat(read<List<String>>("$schema.properties.missionPassed.enum")).containsExactly("true", "false")
+		assertThat(read<String>("$base.description")).contains("폼 필드", "`missionCode`", "`missionPassed`", "`missionBonusPoint`", "**Notion과 다른 점**")
+		assertThat(read<Map<String, Any>>("$base.responses['400'].content['application/json'].examples").keys).contains("COMMON400")
+	}
+
+	@Test
+	@DisplayName("장소 임무의 응답 필드와 포인트 종류(MISSION_BONUS)가 문서에 있다")
+	fun missionResponseFieldsAndPointType() {
+		assertThat(read<Map<String, Any>>("$.components.schemas.PhotoUploadResponse.properties").keys)
+			.containsExactlyInAnyOrder("completionId", "photoUrl", "bonusPoint", "missionBonusPoint", "totalPoint")
+		assertThat(read<Map<String, Any>>("$.components.schemas.CompletionResponse.properties").keys)
+			.contains("photoBonusPoint", "photoDeadline", "missionBonusPoint", "missionDeadline")
+		assertThat(read<String>("$.paths['/places/{placeId}/completions'].post.description")).contains("`missionBonusPoint`", "`missionDeadline`")
+		val types: List<List<String>> = read("$.paths['/users/me/point-histories'].get.parameters[?(@.name == 'type')].schema.enum")
+		assertThat(types.single()).containsExactly("QUEST_COMPLETE", "PHOTO_BONUS", "MISSION_BONUS", "USER_QUEST_BONUS")
+		assertThat(read<String>("$.paths['/users/me/point-histories'].get.description")).contains("`MISSION_BONUS`")
+	}
+
 	private companion object {
 		val TEST_ONLY_PREFIXES = listOf("/test-support", "/sample")
 		val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete")

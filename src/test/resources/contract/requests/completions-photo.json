@@ -7,6 +7,10 @@
   "multipart": {
     "part": "photo",
     "contentTypes": ["image/jpeg", "image/png"],
-    "maxBytes": 10485760
+    "maxBytes": 10485760,
+    "optionalFields": {
+      "missionCode": "CAFE_DRINK",
+      "missionPassed": "true"
+    }
   }
 }
