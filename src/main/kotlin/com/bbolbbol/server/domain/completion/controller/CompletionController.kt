@@ -190,7 +190,12 @@ class CompletionController(
 			"- `from`, `to`: 날짜(`2026-11-19`). 한국 시간 기준이고 `to`는 그날 끝까지 포함합니다. `from`이 `to`보다 늦으면 `COMMON400`입니다.\n" +
 			"- `category`: 카테고리 코드 하나로 거릅니다.\n" +
 			"- `cursor`: 이전 응답의 `nextCursor`(1 이상). `size`: 기본 20, 1~50\n" +
-			"- 줄마다 `earnedPoint`는 그 방문으로 받은 점수 합계(기본 점수 + 사진 보너스 + 임무 보너스)이고, `photoUrl`은 사진이 없으면 null, 있으면 `/files/...` 상대 경로입니다.",
+			"- 줄마다 `earnedPoint`는 그 방문으로 받은 점수 합계(기본 점수 + 사진 보너스 + 임무 보너스)이고, `photoUrl`은 사진이 없으면 null, 있으면 `/files/...` 상대 경로입니다.\n" +
+			"- 장소 임무 결과(인증을 다시 열 때 임무 완료 표시에 씁니다):\n" +
+			"  - `missionCode`: 사진과 함께 기록된 임무 코드(예: `CAFE_DRINK`). 임무 없이 올린 사진이거나 사진이 없으면 null\n" +
+			"  - `missionPassed`: 기록된 판정 결과(`true`/`false`). 임무 코드가 없으면 null\n" +
+			"  - `missionBonusPoint`: 이 인증에서 받은 임무 보너스(0 또는 30). 통과(`true`)여도 인증 뒤 1시간이 지나 올렸으면 0입니다. null이 아닙니다.\n\n" +
+			"**Notion과 다른 점**: `missionCode`, `missionPassed`, `missionBonusPoint`(장소 임무)는 Notion에 없는 추가 필드입니다. 기존 필드의 이름과 뜻은 그대로입니다.",
 	)
 	@ApiErrorCodes("COMMON400")
 	@GetMapping("/users/me/completions")

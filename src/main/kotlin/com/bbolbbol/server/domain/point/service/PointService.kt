@@ -55,6 +55,12 @@ class PointService(
 		return histories.sumByCompletions(completionIds.toSet()).associate { it.completionId to it.total.toInt() }
 	}
 
+	/** 완료 기록별로 한 종류([type])의 적립 합계(예: 임무 보너스만). 쿼리 한 번이고, 그 종류의 내역이 없는 id는 결과에 없다. */
+	fun pointByCompletions(completionIds: Collection<Long>, type: PointType): Map<Long, Int> {
+		if (completionIds.isEmpty()) return emptyMap()
+		return histories.sumByCompletionsAndType(completionIds.toSet(), type).associate { it.completionId to it.total.toInt() }
+	}
+
 	/** [from, to) 적립 기준 사용자별 합계(랭킹용, 점수 내림차순). 탈퇴/온보딩 제외는 호출하는 쪽이 한다. */
 	fun totalsByUser(from: LocalDateTime, to: LocalDateTime): List<UserPointRow> =
 		histories.totalsByUser(from, to, PointType.QUEST_COMPLETE)

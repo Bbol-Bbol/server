@@ -52,7 +52,12 @@ data class CompletionResponse(
 	val missionDeadline: LocalDateTime,
 )
 
-/** 활동 일지 한 줄(방문 기준). earnedPoint는 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스 + 임무 보너스). */
+/**
+ * 활동 일지 한 줄(방문 기준). earnedPoint는 이 방문으로 받은 점수 합계(기본 점수 + 사진 보너스 + 임무 보너스).
+ * missionCode, missionPassed, missionBonusPoint는 명세에 없는 추가 필드다(장소 임무). 앱이 인증을 다시 열 때 임무 결과를 그리는 근거다.
+ * missionCode와 missionPassed는 사진과 함께 기록된 임무 코드와 휴대폰의 판정 결과이고, 임무 없이 올린 사진(옛 앱)이나 사진이 없는 인증은 둘 다 null이다.
+ * missionBonusPoint는 이 인증에서 받은 임무 보너스(MISSION_BONUS 적립 합, 0 또는 30)다. 통과(true)여도 인증 뒤 1시간이 지나 올렸으면 0이다.
+ */
 data class CompletionLogItem(
 	val completionId: Long,
 	val placeId: Long,
@@ -62,6 +67,9 @@ data class CompletionLogItem(
 	val earnedPoint: Int,
 	val photoUrl: String?,
 	val completedAt: LocalDateTime,
+	val missionCode: String?,
+	val missionPassed: Boolean?,
+	val missionBonusPoint: Int,
 )
 
 data class CompletionLogPage(

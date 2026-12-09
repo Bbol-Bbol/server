@@ -228,7 +228,10 @@ class CompletionService(
 		val pageRows = rows.take(s)
 		val places = placeQueryService.briefs(pageRows.map { it.placeId })
 		// earnedPoint는 이 방문으로 받은 합계(기본 점수 + 사진 보너스 + 임무 보너스). point_histories가 원천이다.
-		val earned = pointService.pointByCompletions(pageRows.map { it.id!! })
+		val completionIds = pageRows.map { it.id!! }
+		val earned = pointService.pointByCompletions(completionIds)
+		// missionBonusPoint는 이 방문에서 받은 임무 보너스(MISSION_BONUS 적립 합). 쪽마다 쿼리 한 번이고 내역이 없으면 0이다.
+		val missionBonus = pointService.pointByCompletions(completionIds, PointType.MISSION_BONUS)
 		val items = pageRows.map {
 			val place = places[it.placeId]
 			CompletionLogItem(
@@ -240,6 +243,9 @@ class CompletionService(
 				earnedPoint = earned[it.id!!] ?: it.earnedPoint,
 				photoUrl = it.photoKey?.let(fileStorage::url),
 				completedAt = it.completedAt,
+				missionCode = it.missionCode,
+				missionPassed = it.missionPassed,
+				missionBonusPoint = missionBonus[it.id!!] ?: 0,
 			)
 		}
 		return CompletionLogPage(items, if (hasNext) items.last().completionId else null, hasNext)

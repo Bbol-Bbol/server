@@ -652,10 +652,14 @@ class CompletionApiIntegrationTest {
 			.andExpect(jsonPath("$.data.completions[0].earnedPoint").value(50))
 			.andExpect(jsonPath("$.data.completions[0].photoUrl").value(null))
 			.andExpect(jsonPath("$.data.completions[0].completedAt").value("2026-11-09T10:00:00"))
+			.andExpect(jsonPath("$.data.completions[0].missionCode").value(null))
+			.andExpect(jsonPath("$.data.completions[0].missionPassed").value(null))
+			.andExpect(jsonPath("$.data.completions[0].missionBonusPoint").value(0))
 			.andExpect(jsonPath("$.data.nextCursor").value(ids[3]))
 		assertThat(keys(p1, "/data")).containsExactlyInAnyOrder("completions", "nextCursor", "hasNext")
 		assertThat(keys(p1, "/data/completions/0")).containsExactlyInAnyOrder(
 			"completionId", "placeId", "placeName", "category", "address", "earnedPoint", "photoUrl", "completedAt",
+			"missionCode", "missionPassed", "missionBonusPoint",
 		)
 		getAuthed("/users/me/completions?size=2&cursor=${ids[3]}")
 			.andExpect(jsonPath("$.data.completions.length()").value(2))

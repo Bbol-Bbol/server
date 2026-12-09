@@ -207,6 +207,7 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
    curl -X POST http://localhost:8080/completions/<completionId>/photo -H "Authorization: Bearer <accessToken>" -F "photo=@quest.jpg;type=image/jpeg" -F "missionCode=CAFE_DRINK" -F "missionPassed=true"
    ```
 3. `GET /users/me/point-histories?type=MISSION_BONUS` -> 임무 보너스 줄(30점). 활동 일지의 `earnedPoint`, 통계, 랭킹 점수에도 들어간다(도착 인증 횟수에는 들어가지 않는다).
+4. `GET /users/me/completions` -> 그 인증 줄에 `missionCode`(`CAFE_DRINK`), `missionPassed`(`true`), `missionBonusPoint`(30)가 있다. 앱이 인증을 다시 열 때 임무 완료 표시를 그리는 근거다(Notion 명세에 없는 추가 필드). 임무 없이 올린 사진이나 사진이 없는 인증은 `null`, `null`, 0이고, 통과했지만 1시간이 지나 올린 인증은 `missionPassed`가 `true`여도 `missionBonusPoint`가 0이다.
 
 - `missionCode`는 영문 대문자, 숫자, 밑줄 1~40자, `missionPassed`는 `true` 또는 `false`다. 둘 다 보내거나 둘 다 빼야 하고, 하나만 있거나 형식이 틀리면 400 `COMMON400`이다(따옴표가 붙은 `"CAFE_DRINK"`도 틀린 형식). 서버는 코드가 실제 임무인지 확인하지 않는다.
 - `missionPassed=false`이거나 인증 뒤 1시간이 지났으면 `missionBonusPoint`는 0이고 코드와 결과만 `completions`(`mission_code`, `mission_passed`)에 남는다. 재방문은 1시간이 지나도 사진은 올라간다.
