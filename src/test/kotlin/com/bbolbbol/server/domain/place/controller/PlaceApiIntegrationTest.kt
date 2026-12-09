@@ -152,7 +152,7 @@ class PlaceApiIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("JSON 키: 상세는 명세 필드명에 isAccepted, todayCompletion을 더한 것과 정확히 같다")
+	@DisplayName("JSON 키: 상세는 명세 필드명에 isAccepted, todayCompletion, badges, visitorStats를 더한 것과 정확히 같다")
 	fun detailExactJsonKeys() {
 		val keys = authed("/places/$farId").jsonKeys("/data")
 		assertEquals(
@@ -160,7 +160,7 @@ class PlaceApiIntegrationTest {
 				"placeId", "name", "category", "categoryName", "address", "roadAddress", "phone", "lat", "lng",
 				"radius", "notifyRadius", "kakaoPlaceUrl", "rewardPoint", "expectedPoint", "photoBonusAvailable",
 				"isHot", "hotType", "completedCount", "visitedBefore", "isCompleted", "isAccepted", "myLastCompletedAt", "todayCompletion",
-				"badges",
+				"badges", "visitorStats",
 			),
 			keys,
 		)
