@@ -207,6 +207,22 @@ class OpenApiDocsTest {
 		assertThat(read<String>("$.paths['/users/me/point-histories'].get.description")).contains("`MISSION_BONUS`")
 	}
 
+	@Test
+	@DisplayName("활동 일지 줄에 장소 임무 칸(missionCode, missionPassed, missionBonusPoint)이 있고 Notion과 다른 점으로 설명된다")
+	fun completionLogMissionFields() {
+		assertThat(read<Map<String, Any>>("$.components.schemas.CompletionLogItem.properties").keys).containsExactlyInAnyOrder(
+			"completionId", "placeId", "placeName", "category", "address", "earnedPoint", "photoUrl", "completedAt",
+			"missionCode", "missionPassed", "missionBonusPoint",
+		)
+		// 임무 코드와 판정은 null일 수 있고(OpenAPI 3.1은 type에 "null"을 같이 적는다) 보너스는 항상 숫자다
+		assertThat(read<List<String>>("$.components.schemas.CompletionLogItem.properties.missionCode.type")).containsExactlyInAnyOrder("string", "null")
+		assertThat(read<List<String>>("$.components.schemas.CompletionLogItem.properties.missionPassed.type")).containsExactlyInAnyOrder("boolean", "null")
+		assertThat(read<String>("$.components.schemas.CompletionLogItem.properties.missionBonusPoint.type")).isEqualTo("integer")
+		val description = read<String>("$.paths['/users/me/completions'].get.description")
+		assertThat(description).contains("`missionCode`", "`missionPassed`", "`missionBonusPoint`")
+		assertThat(description.substringAfter("**Notion과 다른 점**", "")).contains("`missionCode`", "`missionPassed`", "`missionBonusPoint`")
+	}
+
 	private companion object {
 		val TEST_ONLY_PREFIXES = listOf("/test-support", "/sample")
 		val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete")

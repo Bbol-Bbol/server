@@ -1,5 +1,6 @@
 package com.bbolbbol.server.domain.completion
 
+import com.bbolbbol.server.domain.completion.service.CompletionService
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import com.bbolbbol.server.domain.user.service.UserService
@@ -9,7 +10,9 @@ import com.bbolbbol.server.support.ImageTestSupport
 import com.bbolbbol.server.support.MutableClockConfig
 import com.bbolbbol.server.support.MutableClockConfig.MutableClock
 import com.bbolbbol.server.support.arr
+import jakarta.persistence.EntityManagerFactory
 import org.assertj.core.api.Assertions.assertThat
+import org.hibernate.SessionFactory
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -57,6 +60,8 @@ class PhotoMissionApiTest {
 	@Autowired lateinit var places: PlaceRepository
 	@Autowired lateinit var categories: PlaceCategoryRepository
 	@Autowired lateinit var clock: MutableClock
+	@Autowired lateinit var completionService: CompletionService
+	@Autowired lateinit var entityManagerFactory: EntityManagerFactory
 
 	private lateinit var fx: DbFixture
 	private val mapper = JsonMapper.builder().build()
@@ -499,6 +504,126 @@ class PhotoMissionApiTest {
 		assertThat(ranking.at("/me/completionCount").asInt()).isEqualTo(1)
 		val mine = ranking.at("/rankings").arr().single { it.at("/isMe").asBoolean() }
 		assertThat(mine.at("/point").asInt()).isEqualTo(180)
+	}
+
+	// ---- 활동 일지의 임무 칸(missionCode, missionPassed, missionBonusPoint)
+
+	/** 줄의 임무 칸 세 개를 JSON 글자 그대로 읽는다(예: "CAFE_DRINK", true, 30). 타입까지 같이 본다. 키가 없으면 빈 문자열이라 null과 구별된다. */
+	private fun mission(line: JsonNode): List<String> =
+		listOf("missionCode", "missionPassed", "missionBonusPoint").map { line.at("/$it").toString() }
+
+	private fun logLines(page: JsonNode): Map<Long, JsonNode> = page.at("/completions").arr().associateBy { it.at("/completionId").asLong() }
+
+	@Test
+	@DisplayName("활동 일지의 임무 칸: 통과 +30은 코드/true/30, 통과했지만 1시간 지남은 코드/true/0, 실패는 코드/false/0, 임무 없이 올림과 사진 없음은 null/null/0")
+	fun logShowsMissionResult() {
+		val passed = firstVisit()
+		val revisitPassed = revisit(noon, fx.place("CAFE", "일지재방문"))
+		val late = revisit(noon, fx.place("CAFE", "일지늦음"))
+		val failed = firstVisit(noon, fx.place("CAFE", "일지실패"))
+		val plain = firstVisit(noon, fx.place("CAFE", "일지옛앱"))
+		val noPhoto = firstVisit(noon, fx.place("CAFE", "일지사진없음"))
+
+		upload(passed, "CAFE_DRINK", "true").andExpect(status().isCreated)
+		upload(revisitPassed, "PARK_TREE", "true").andExpect(status().isCreated)
+		upload(failed, "CAFE_DRINK", "false").andExpect(status().isCreated)
+		upload(plain).andExpect(status().isCreated)
+		clock.setKst("2026-11-10T13:00:01")
+		upload(late, "CAFE_SEAT", "true").andExpect(status().isCreated).andExpect(jsonPath("$.data.missionBonusPoint").value(0))
+
+		val lines = logLines(getData("/users/me/completions"))
+		assertThat(lines.keys).containsExactlyInAnyOrder(passed, revisitPassed, late, failed, plain, noPhoto)
+		assertThat(mission(lines.getValue(passed))).containsExactly("\"CAFE_DRINK\"", "true", "30")
+		assertThat(mission(lines.getValue(revisitPassed))).containsExactly("\"PARK_TREE\"", "true", "30")
+		// 판정은 통과(true)로 남지만 보너스는 받지 못했다: missionBonusPoint는 판정이 아니라 적립 내역(point_histories)에서 온다
+		assertThat(mission(lines.getValue(late))).containsExactly("\"CAFE_SEAT\"", "true", "0")
+		assertThat(mission(lines.getValue(failed))).containsExactly("\"CAFE_DRINK\"", "false", "0")
+		assertThat(mission(lines.getValue(plain))).containsExactly("null", "null", "0")
+		assertThat(mission(lines.getValue(noPhoto))).containsExactly("null", "null", "0")
+
+		// earnedPoint(전체 합)는 전과 같고, missionBonusPoint는 그 가운데 임무 보너스만이다(사진 보너스 50은 세지 않는다)
+		assertThat(lines.mapValues { it.value.at("/earnedPoint").asInt() }).isEqualTo(
+			mapOf(passed to 180, revisitPassed to 80, late to 50, failed to 150, plain to 150, noPhoto to 100),
+		)
+		assertThat(lines.getValue(plain).at("/photoUrl").isNull).isFalse()
+		assertThat(lines.getValue(noPhoto).at("/photoUrl").isNull).isTrue()
+		// 줄의 키: 기존 8개 + 임무 칸 3개. 값이 null이어도 키는 있다
+		lines.values.forEach {
+			assertThat(it.propertyNames().toList()).containsExactlyInAnyOrder(
+				"completionId", "placeId", "placeName", "category", "address", "earnedPoint", "photoUrl", "completedAt",
+				"missionCode", "missionPassed", "missionBonusPoint",
+			)
+		}
+
+		// 쪽을 나눠 받아도(size=2) 줄마다 값이 같다: 임무 보너스는 그 쪽에 있는 인증만 묶어 읽는다
+		val paged = mutableMapOf<Long, JsonNode>()
+		var cursor: Long? = null
+		do {
+			val page = getData("/users/me/completions?size=2" + (cursor?.let { "&cursor=$it" } ?: ""))
+			assertThat(page.at("/completions").arr().size).isLessThanOrEqualTo(2)
+			paged += logLines(page)
+			cursor = page.at("/nextCursor").takeUnless { it.isNull }?.asLong()
+		} while (cursor != null)
+		assertThat(paged.mapValues { mission(it.value) }).isEqualTo(lines.mapValues { mission(it.value) })
+	}
+
+	@Test
+	@DisplayName("활동 일지의 임무 칸은 내 인증의 것만이다: 다른 사람이 같은 장소에서 받은 임무 보너스는 내 줄에 섞이지 않는다")
+	fun logMissionIsPerCompletion() {
+		val mine = firstVisit()
+		val other = fx.user("다른임무러")
+		val theirs = fx.completion(other, placeId, noon)
+		val req = multipart("/completions/$theirs/photo")
+		req.file(MockMultipartFile("photo", "quest.jpg", "image/jpeg", ImageTestSupport.jpeg()))
+		req.part(MockPart("missionCode", "CAFE_DRINK".toByteArray()))
+		req.part(MockPart("missionPassed", "true".toByteArray()))
+		req.header("Authorization", auth(other))
+		mvc.perform(req).andExpect(status().isCreated).andExpect(jsonPath("$.data.missionBonusPoint").value(30))
+
+		val lines = logLines(getData("/users/me/completions"))
+		assertThat(lines.keys).containsExactly(mine)
+		assertThat(mission(lines.getValue(mine))).containsExactly("null", "null", "0")
+		assertThat(lines.getValue(mine).at("/earnedPoint").asInt()).isEqualTo(100)
+
+		val othersLines = logLines(json(mvc.perform(get("/users/me/completions").header("Authorization", auth(other))).andExpect(status().isOk)).at("/data"))
+		assertThat(othersLines.keys).containsExactly(theirs)
+		assertThat(mission(othersLines.getValue(theirs))).containsExactly("\"CAFE_DRINK\"", "true", "30")
+	}
+
+	@Test
+	@DisplayName("활동 일지 한 쪽에 쓰는 쿼리 수는 줄과 임무 보너스가 늘어도 같다(임무 보너스를 쪽마다 한 번에 묶어 읽는다, N+1 없음)")
+	fun logQueryCountDoesNotGrow() {
+		fun passedVisit(name: String): Long =
+			revisit(noon, fx.place("CAFE", name)).also { upload(it, "CAFE_DRINK", "true").andExpect(status().isCreated) }
+		fun readLog() = completionService.log(userId, null, null, null, null, null)
+
+		passedVisit("쿼리적음")
+		firstVisit()
+		readLog() // 처음 한 번에만 드는 쿼리가 있어도 비교에 섞이지 않게 먼저 한 번 부른다
+		val few = statementsOf { readLog() }
+
+		repeat(6) { passedVisit("쿼리많음$it") }
+		val many = statementsOf { readLog() }
+
+		val page = readLog().completions
+		assertThat(page).hasSize(8)
+		assertThat(page.count { it.missionBonusPoint == 30 && it.missionCode == "CAFE_DRINK" && it.missionPassed == true }).isEqualTo(7)
+		assertThat(page.count { it.missionBonusPoint == 0 && it.missionCode == null && it.missionPassed == null }).isEqualTo(1)
+		assertThat(few).isPositive()
+		assertThat(many).isEqualTo(few)
+	}
+
+	/** block이 DB에 보낸 SQL 문 수(Hibernate 통계). */
+	private fun statementsOf(block: () -> Unit): Long {
+		val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+		statistics.isStatisticsEnabled = true
+		try {
+			statistics.clear()
+			block()
+			return statistics.prepareStatementCount
+		} finally {
+			statistics.isStatisticsEnabled = false
+		}
 	}
 
 	// ---- 도착 인증 응답

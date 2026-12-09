@@ -524,9 +524,17 @@ class ContractGoldenTest {
 		}
 
 		step("users-me-completions") {
+			// 임무 없는 줄(계약궁의 두 인증, 임무 칸 null)과 임무를 통과한 줄(가장 최근인 계약카페 인증) 표본: 임무 칸이 nullable로 골든에 남는다
 			val full = send(log, token)
 			val paged = send(log, token, query = mapOf("size" to "1"))
 			golden(log, "success", 200, "COMMON200", full, paged)
+			val missionLine = paged.data("completions").get(0)
+			check(missionLine.get("missionCode").isString && missionLine.get("missionPassed").asBoolean() && missionLine.get("missionBonusPoint").asInt() == 30) {
+				"임무를 통과한 줄 표본이 아니다: ${paged.body}"
+			}
+			check(full.data("completions").values().all { it.get("missionCode").isNull && it.get("missionPassed").isNull && it.get("missionBonusPoint").asInt() == 0 }) {
+				"임무 없는 줄 표본이 아니다: ${full.body}"
+			}
 			golden(log, "error-COMMON400", 400, "COMMON400", send(log, token, query = log.query() + ("size" to "0")))
 		}
 
