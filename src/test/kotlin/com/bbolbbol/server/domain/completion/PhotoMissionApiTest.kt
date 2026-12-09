@@ -349,6 +349,52 @@ class PhotoMissionApiTest {
 		assertThat(row(cid)["mission_code"]).isNull()
 	}
 
+	@Test
+	@DisplayName("남의 인증에 임무 통과로 올리면 COMPLETION403이고 임무 칸, 사진, 보너스 모두 남지 않는다")
+	fun othersCompletionWithMission() {
+		val cid = firstVisit()
+		val other = fx.user("남의사람")
+		val before = storedFiles()
+		val req = multipart("/completions/$cid/photo")
+		req.file(MockMultipartFile("photo", "quest.jpg", "image/jpeg", ImageTestSupport.jpeg()))
+		req.part(MockPart("missionCode", "CAFE_DRINK".toByteArray()))
+		req.part(MockPart("missionPassed", "true".toByteArray()))
+		req.header("Authorization", auth(other))
+		mvc.perform(req).andExpect(status().isForbidden).andExpect(jsonPath("$.code").value("COMPLETION403"))
+
+		assertThat(row(cid)["photo_key"]).isNull()
+		assertThat(row(cid)["mission_code"]).isNull()
+		assertThat(row(cid)["mission_passed"]).isNull()
+		assertThat(count("SELECT COUNT(*) FROM point_histories WHERE type = 'MISSION_BONUS'")).isZero()
+		assertThat(count("SELECT COALESCE(SUM(point), 0) FROM point_histories WHERE user_id = ?", other)).isZero()
+		assertThat(storedFiles()).isEqualTo(before)
+	}
+
+	@Test
+	@DisplayName("임무 필드는 맞지만 사진이 이미지가 아니면 FILE4001이고 임무 칸과 보너스는 남지 않으며, 이어서 제대로 올리면 임무 보너스를 받는다")
+	fun invalidPhotoWithMission() {
+		val cid = firstVisit()
+		val before = storedFiles()
+		val req = multipart("/completions/$cid/photo")
+		req.file(MockMultipartFile("photo", "quest.jpg", "image/jpeg", "not an image".toByteArray()))
+		req.part(MockPart("missionCode", "CAFE_DRINK".toByteArray()))
+		req.part(MockPart("missionPassed", "true".toByteArray()))
+		req.header("Authorization", auth())
+		mvc.perform(req).andExpect(status().isBadRequest).andExpect(jsonPath("$.code").value("FILE4001"))
+
+		assertThat(row(cid)["photo_key"]).isNull()
+		assertThat(row(cid)["mission_code"]).isNull()
+		assertThat(row(cid)["mission_passed"]).isNull()
+		assertThat(rows(cid, "MISSION_BONUS")).isZero()
+		assertThat(rows(cid, "PHOTO_BONUS")).isZero()
+		assertThat(storedFiles()).isEqualTo(before)
+
+		upload(cid, "CAFE_DRINK", "true")
+			.andExpect(status().isCreated)
+			.andExpect(jsonPath("$.data.missionBonusPoint").value(30))
+			.andExpect(jsonPath("$.data.totalPoint").value(180))
+	}
+
 	// ---- 한 번만
 
 	@Test
