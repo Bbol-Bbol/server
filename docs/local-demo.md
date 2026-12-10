@@ -199,6 +199,21 @@ bootRun을 띄운 터미널에서 Ctrl+C. 백그라운드로 띄웠다면 해당
 - 좌표와 상세 주소는 주지 않는다(위치 노출 방지).
 - 남의 인증은 403 `COMPLETION403`, 없는 인증은 404 `COMPLETION404`다.
 
+## 장소 임무(사진 임무 보너스)
+인증 사진을 올릴 때 그 장소의 임무 결과를 폼 필드로 함께 보내면 임무 보너스 30점을 받는다. 임무 목록과 사진 판정은 앱에 있고 서버는 결과를 믿는다(Notion 명세에 없는 추가 기능).
+1. 도착 인증(`POST /places/{placeId}/completions`) -> 201. 응답에 `missionBonusPoint`(30)와 `missionDeadline`(인증 + 1시간)이 있다. 첫 방문과 재방문 모두 같다.
+2. 1시간 안에 사진과 임무 필드를 함께 올린다 -> 201, `missionBonusPoint`가 30이고 `totalPoint`에 더해진다. `bonusPoint`(사진 보너스)는 전과 같다(첫 방문 50, 재방문 0).
+   ```
+   curl -X POST http://localhost:8080/completions/<completionId>/photo -H "Authorization: Bearer <accessToken>" -F "photo=@quest.jpg;type=image/jpeg" -F "missionCode=CAFE_DRINK" -F "missionPassed=true"
+   ```
+3. `GET /users/me/point-histories?type=MISSION_BONUS` -> 임무 보너스 줄(30점). 활동 일지의 `earnedPoint`, 통계, 랭킹 점수에도 들어간다(도착 인증 횟수에는 들어가지 않는다).
+4. `GET /users/me/completions` -> 그 인증 줄에 `missionCode`(`CAFE_DRINK`), `missionPassed`(`true`), `missionBonusPoint`(30)가 있다. 앱이 인증을 다시 열 때 임무 완료 표시를 그리는 근거다(Notion 명세에 없는 추가 필드). 임무 없이 올린 사진이나 사진이 없는 인증은 `null`, `null`, 0이고, 통과했지만 1시간이 지나 올린 인증은 `missionPassed`가 `true`여도 `missionBonusPoint`가 0이다.
+
+- `missionCode`는 영문 대문자, 숫자, 밑줄 1~40자, `missionPassed`는 `true` 또는 `false`다. 둘 다 보내거나 둘 다 빼야 하고, 하나만 있거나 형식이 틀리면 400 `COMMON400`이다(따옴표가 붙은 `"CAFE_DRINK"`도 틀린 형식). 서버는 코드가 실제 임무인지 확인하지 않는다.
+- `missionPassed=false`이거나 인증 뒤 1시간이 지났으면 `missionBonusPoint`는 0이고 코드와 결과만 `completions`(`mission_code`, `mission_passed`)에 남는다. 재방문은 1시간이 지나도 사진은 올라간다.
+- 두 필드를 빼고 올리면(옛 앱) 전과 똑같이 동작하고 `missionBonusPoint`는 0이다.
+- 인증 하나에 사진은 한 번만 올릴 수 있어서(`COMPLETION4091`) 임무 보너스도 한 번이다. 시드 데이터에는 임무 보너스가 없다.
+
 ## 장소 한줄평
 방문(도착 인증) 하나에 키워드(최대 3개)와 한 줄 후기(100자), 사진(선택)을 남긴다. 같은 장소를 여러 번 방문하면 그만큼 쓸 수 있다. 포인트는 없다.
 1. demo5(`북촌산책러`)로 로그인한다. 시드 인증 기록의 `completionId`와 `placeId`는 `GET /users/me/completions`에서 고른다.

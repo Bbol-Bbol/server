@@ -19,8 +19,8 @@ import java.time.YearMonth
 
 /**
  * GET /users/me/stats. 기준은 포인트 적립 시각(point_histories.earned_at, 한국 시간)이다(Gray Area A5).
- * - completionCount: 기간에 적립된 QUEST_COMPLETE 행 수(완료 하나에 하나). 사진 보너스 행은 세지 않는다.
- * - totalPoint: 기간에 적립된 모든 점수(사진 보너스, 사용자 퀘스트 성공 보너스 포함). 보너스는 업로드한 시각에 적립되므로 인증 다음 날로 넘어갈 수 있다.
+ * - completionCount: 기간에 적립된 QUEST_COMPLETE 행 수(완료 하나에 하나). 사진 보너스와 임무 보너스 행은 세지 않는다.
+ * - totalPoint: 기간에 적립된 모든 점수(사진 보너스, 임무 보너스, 사용자 퀘스트 성공 보너스 포함). 보너스는 업로드한 시각에 적립되므로 인증 다음 날로 넘어갈 수 있다.
  * - placeCount: QUEST_COMPLETE 행의 서로 다른 장소 수.
  * - categories: 장소가 있는 줄만 카테고리로 묶는다. 사용자 퀘스트 성공 보너스는 장소가 없어서 총점과 기간 막대(timeline)에는 들어가지만 카테고리 집계에서는 뺀다.
  * 한 사용자의 기간 행만 읽어서 메모리에서 묶는다(사용자당 연 수백 행 수준). 장소 카테고리는 한 번에 조회한다.

@@ -110,7 +110,7 @@ class PhotoUploadApiTest {
 	// ---- 성공
 
 	@Test
-	@DisplayName("첫 방문 사진 업로드: 201, 응답 키 정확히 4개, 보너스 50, 누적 합산, DB 반영")
+	@DisplayName("첫 방문 사진 업로드: 201, 응답 키 정확히 5개, 보너스 50, 임무 없이 올려 임무 보너스 0, 누적 합산, DB 반영")
 	fun firstVisitSuccess() {
 		val cid = firstVisitNow()
 		val r = upload(cid)
@@ -120,9 +120,10 @@ class PhotoUploadApiTest {
 			.andExpect(jsonPath("$.message").value("사진이 등록되었습니다."))
 			.andExpect(jsonPath("$.data.completionId").value(cid))
 			.andExpect(jsonPath("$.data.bonusPoint").value(50))
+			.andExpect(jsonPath("$.data.missionBonusPoint").value(0))
 			.andExpect(jsonPath("$.data.totalPoint").value(150))
 		assertThat(json(r).at("/data").propertyNames().toList())
-			.containsExactlyInAnyOrder("completionId", "photoUrl", "bonusPoint", "totalPoint")
+			.containsExactlyInAnyOrder("completionId", "photoUrl", "bonusPoint", "missionBonusPoint", "totalPoint")
 		assertThat(json(r).at("/data/photoUrl").asText()).startsWith("/files/completions/").endsWith(".jpg")
 
 		val key = photoKey(cid)

@@ -170,9 +170,11 @@ class CompletionApiIntegrationTest {
 			.andExpect(jsonPath("$.data.completedAt").value("2026-11-10T12:00:00"))
 			.andExpect(jsonPath("$.data.photoBonusPoint").value(50))
 			.andExpect(jsonPath("$.data.photoDeadline").value("2026-11-10T13:00:00"))
+			.andExpect(jsonPath("$.data.missionBonusPoint").value(30))
+			.andExpect(jsonPath("$.data.missionDeadline").value("2026-11-10T13:00:00"))
 		assertThat(keys(r, "/data")).containsExactlyInAnyOrder(
 			"completionId", "placeId", "placeName", "isFirstVisit", "earnedPoint", "totalPoint",
-			"completedAt", "photoBonusPoint", "photoDeadline",
+			"completedAt", "photoBonusPoint", "photoDeadline", "missionBonusPoint", "missionDeadline",
 		)
 		val completionId = json(r).at("/data/completionId").asLong()
 		assertThat(count("SELECT COUNT(*) FROM completions WHERE user_id = ?", userId)).isEqualTo(1)
@@ -194,7 +196,7 @@ class CompletionApiIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("재방문(다음 날): 점수 50%, isFirstVisit false, 사진 보너스 0과 null, 누적 합산")
+	@DisplayName("재방문(다음 날): 점수 50%, isFirstVisit false, 사진 보너스 0과 null, 임무 보너스 안내는 그대로(30, 인증 + 1시간), 누적 합산")
 	fun revisitNextDay() {
 		completeAtHeritage().andExpect(status().isCreated)
 		clock.setKst("2026-11-11T09:00:00")
@@ -204,6 +206,8 @@ class CompletionApiIntegrationTest {
 			.andExpect(jsonPath("$.data.totalPoint").value(450))
 			.andExpect(jsonPath("$.data.photoBonusPoint").value(0))
 			.andExpect(jsonPath("$.data.photoDeadline").value(null))
+			.andExpect(jsonPath("$.data.missionBonusPoint").value(30))
+			.andExpect(jsonPath("$.data.missionDeadline").value("2026-11-11T10:00:00"))
 		assertThat(count("SELECT COUNT(*) FROM completions WHERE user_id = ?", userId)).isEqualTo(2)
 	}
 
@@ -648,10 +652,14 @@ class CompletionApiIntegrationTest {
 			.andExpect(jsonPath("$.data.completions[0].earnedPoint").value(50))
 			.andExpect(jsonPath("$.data.completions[0].photoUrl").value(null))
 			.andExpect(jsonPath("$.data.completions[0].completedAt").value("2026-11-09T10:00:00"))
+			.andExpect(jsonPath("$.data.completions[0].missionCode").value(null))
+			.andExpect(jsonPath("$.data.completions[0].missionPassed").value(null))
+			.andExpect(jsonPath("$.data.completions[0].missionBonusPoint").value(0))
 			.andExpect(jsonPath("$.data.nextCursor").value(ids[3]))
 		assertThat(keys(p1, "/data")).containsExactlyInAnyOrder("completions", "nextCursor", "hasNext")
 		assertThat(keys(p1, "/data/completions/0")).containsExactlyInAnyOrder(
 			"completionId", "placeId", "placeName", "category", "address", "earnedPoint", "photoUrl", "completedAt",
+			"missionCode", "missionPassed", "missionBonusPoint",
 		)
 		getAuthed("/users/me/completions?size=2&cursor=${ids[3]}")
 			.andExpect(jsonPath("$.data.completions.length()").value(2))

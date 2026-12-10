@@ -61,6 +61,35 @@ class CompletionPolicyTest {
 	}
 
 	@Test
+	@DisplayName("임무 보너스 값은 30점이고 마감은 첫 방문·재방문 구분 없이 인증 + 1시간이다")
+	fun missionDeadline() {
+		assertThat(CompletionPolicy.MISSION_BONUS_POINT).isEqualTo(30)
+		assertThat(CompletionPolicy.missionDeadline(LocalDateTime.of(2026, 11, 9, 15, 20))).isEqualTo(LocalDateTime.of(2026, 11, 9, 16, 20))
+		// 자정을 넘겨도 날짜가 아니라 시각 기준이다
+		assertThat(CompletionPolicy.missionDeadline(LocalDateTime.of(2026, 11, 9, 23, 30, 15))).isEqualTo(LocalDateTime.of(2026, 11, 10, 0, 30, 15))
+	}
+
+	@Test
+	@DisplayName("임무 보너스: 통과이고 인증 + 1시간 이하(정각 포함)면 30점, 1초라도 지나면 0점")
+	fun missionBonusBoundary() {
+		val at = LocalDateTime.of(2026, 11, 9, 15, 20)
+		assertThat(CompletionPolicy.missionBonusPoint(true, at, at)).isEqualTo(30)
+		assertThat(CompletionPolicy.missionBonusPoint(true, at, at.plusMinutes(59).plusSeconds(59))).isEqualTo(30)
+		assertThat(CompletionPolicy.missionBonusPoint(true, at, at.plusHours(1))).isEqualTo(30)
+		assertThat(CompletionPolicy.missionBonusPoint(true, at, at.plusHours(1).plusSeconds(1))).isEqualTo(0)
+		assertThat(CompletionPolicy.missionBonusPoint(true, at, at.plusDays(1))).isEqualTo(0)
+	}
+
+	@Test
+	@DisplayName("임무 보너스: 통과가 아니면 마감 안이어도 0점")
+	fun missionBonusNotPassed() {
+		val at = LocalDateTime.of(2026, 11, 9, 15, 20)
+		assertThat(CompletionPolicy.missionBonusPoint(false, at, at)).isEqualTo(0)
+		assertThat(CompletionPolicy.missionBonusPoint(false, at, at.plusHours(1))).isEqualTo(0)
+		assertThat(CompletionPolicy.missionBonusPoint(false, at, at.plusHours(2))).isEqualTo(0)
+	}
+
+	@Test
 	@DisplayName("정확도 한도는 100m(이하 허용)")
 	fun accuracyLimit() {
 		assertThat(CompletionPolicy.MAX_ACCURACY_M).isEqualTo(100.0)

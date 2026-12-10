@@ -54,9 +54,16 @@ interface PointHistoryRepository : JpaRepository<PointHistory, Long> {
 		pageable: Pageable,
 	): List<PointHistory>
 
-	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스). 활동 일지의 earnedPoint. */
+	/** 완료 기록별 적립 합계(기본 점수 + 사진 보너스 + 임무 보너스). 활동 일지의 earnedPoint. */
 	@Query("select h.completionId as completionId, sum(h.point) as total from PointHistory h where h.completionId in :ids group by h.completionId")
 	fun sumByCompletions(@Param("ids") ids: Collection<Long>): List<CompletionPointRow>
+
+	/** 완료 기록별로 한 종류(type)의 적립 합계. 활동 일지의 missionBonusPoint. 그 종류의 내역이 없는 완료 기록은 결과에 없다. */
+	@Query(
+		"select h.completionId as completionId, sum(h.point) as total from PointHistory h " +
+			"where h.completionId in :ids and h.type = :type group by h.completionId",
+	)
+	fun sumByCompletionsAndType(@Param("ids") ids: Collection<Long>, @Param("type") type: PointType): List<CompletionPointRow>
 
 	/** [from, to) 적립 기준 사용자별 합계. 점수 내림차순, 퀘스트 수 내림차순, userId 오름차순(결정적 순서). */
 	@Query(

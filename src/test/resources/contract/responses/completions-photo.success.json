@@ -9,6 +9,7 @@
     "$.data": "object",
     "$.data.bonusPoint": "integer",
     "$.data.completionId": "integer",
+    "$.data.missionBonusPoint": "integer",
     "$.data.photoUrl": "string",
     "$.data.totalPoint": "integer",
     "$.message": "string",

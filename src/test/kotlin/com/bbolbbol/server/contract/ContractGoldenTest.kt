@@ -28,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.mock.web.MockPart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
 import tools.jackson.databind.JsonNode
@@ -444,9 +445,15 @@ class ContractGoldenTest {
 		}
 
 		step("completions-photo") {
-			fun upload(id: Long, bytes: ByteArray? = ImageTestSupport.jpeg(), type: String = "image/jpeg", part: String = photo.multipart!!.get("part").asString(), bearer: String? = token): Res {
+			// 장소 임무 폼 필드(선택): 요청 골든의 multipart.optionalFields. 앱이 보내는 모양대로 파일 이름이 없는 평문 파트로 보낸다.
+			val missionFields: Map<String, String> = photo.multipart!!.get("optionalFields").let { f -> f.propertyNames().associateWith { f.get(it).asString() } }
+			fun upload(
+				id: Long, bytes: ByteArray? = ImageTestSupport.jpeg(), type: String = "image/jpeg",
+				part: String = photo.multipart!!.get("part").asString(), bearer: String? = token, fields: Map<String, String> = emptyMap(),
+			): Res {
 				val b = multipart(photo.path.replace("{completionId}", id.toString()))
 				if (bytes != null) b.file(MockMultipartFile(part, "quest.jpg", type, bytes))
+				fields.forEach { (name, value) -> b.part(MockPart(name, value.toByteArray())) }
 				if (bearer != null) b.header("Authorization", "Bearer $bearer")
 				val r = mvc.perform(b).andReturn().response
 				return Res(r.status, r.getContentAsString(Charsets.UTF_8))
@@ -461,10 +468,18 @@ class ContractGoldenTest {
 				upload(cafeCompletionId, "plain text".toByteArray()), upload(cafeCompletionId, type = "image/gif"),
 			)
 			golden(photo, "error-FILE413", 413, "FILE413", upload(cafeCompletionId, ByteArray(10 * 1024 * 1024 + 1)))
-			// 첫 방문(보너스 50)과 재방문(보너스 0) 표본
-			val bonus = upload(cafeCompletionId)
+			// 임무 필드는 둘 다 보내거나 둘 다 빼야 한다: 하나씩만 보낸 표본과 형식이 틀린 표본
+			golden(
+				photo, "error-COMMON400", 400, "COMMON400",
+				*missionFields.keys.map { upload(cafeCompletionId, fields = missionFields - it) }.toTypedArray(),
+				upload(cafeCompletionId, fields = missionFields.mapValues { "\"" + it.value + "\"" }),
+			)
+			// 첫 방문 + 임무 통과(사진 보너스 50, 임무 보너스 30)와 임무 필드 없는 재방문(둘 다 0, 옛 앱) 표본
+			val bonus = upload(cafeCompletionId, fields = missionFields)
 			val noBonus = upload(revisitCompletionId)
 			golden(photo, "success", 201, "COMMON201", bonus, noBonus)
+			check(bonus.data("bonusPoint").asInt() == 50 && bonus.data("missionBonusPoint").asInt() == 30) { "임무 통과 표본의 보너스가 다르다: ${bonus.body}" }
+			check(noBonus.data("bonusPoint").asInt() == 0 && noBonus.data("missionBonusPoint").asInt() == 0) { "임무 없는 재방문 표본의 보너스가 다르다: ${noBonus.body}" }
 			golden(photo, "error-COMPLETION4091", 409, "COMPLETION4091", upload(cafeCompletionId))
 		}
 
@@ -509,9 +524,17 @@ class ContractGoldenTest {
 		}
 
 		step("users-me-completions") {
+			// 임무 없는 줄(계약궁의 두 인증, 임무 칸 null)과 임무를 통과한 줄(가장 최근인 계약카페 인증) 표본: 임무 칸이 nullable로 골든에 남는다
 			val full = send(log, token)
 			val paged = send(log, token, query = mapOf("size" to "1"))
 			golden(log, "success", 200, "COMMON200", full, paged)
+			val missionLine = paged.data("completions").get(0)
+			check(missionLine.get("missionCode").isString && missionLine.get("missionPassed").asBoolean() && missionLine.get("missionBonusPoint").asInt() == 30) {
+				"임무를 통과한 줄 표본이 아니다: ${paged.body}"
+			}
+			check(full.data("completions").values().all { it.get("missionCode").isNull && it.get("missionPassed").isNull && it.get("missionBonusPoint").asInt() == 0 }) {
+				"임무 없는 줄 표본이 아니다: ${full.body}"
+			}
 			golden(log, "error-COMMON400", 400, "COMMON400", send(log, token, query = log.query() + ("size" to "0")))
 		}
 

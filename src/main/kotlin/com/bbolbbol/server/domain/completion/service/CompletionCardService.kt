@@ -52,7 +52,7 @@ class CompletionCardService(
 			visitedAt = at,
 			isFirstVisit = completion.firstVisit,
 			visitNumber = completions.countMineUpTo(userId, false, listOf(completion.placeId), at, id).toInt(),
-			// 이 방문으로 받은 합계(기본 점수 + 사진 보너스). point_histories가 원천이다(활동 일지와 같음).
+			// 이 방문으로 받은 합계(기본 점수 + 사진 보너스 + 임무 보너스). point_histories가 원천이다(활동 일지와 같음).
 			earnedPoint = pointService.pointByCompletions(listOf(id))[id] ?: completion.earnedPoint,
 			nickname = userQueryService.displayNicknames(listOf(userId))[userId] ?: "",
 			myCompletionNumber = completions.countMineUpTo(userId, true, listOf(-1L), at, id).toInt(),

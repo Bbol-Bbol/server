@@ -32,7 +32,7 @@ class Completion(
 	@Column(name = "first_visit", nullable = false, updatable = false)
 	val firstVisit: Boolean,
 
-	/** 기본 점수(재방문 50%). 사진 보너스가 생기면 합계는 point_histories 쪽이다. */
+	/** 기본 점수(재방문 50%). 사진 보너스나 임무 보너스가 생기면 합계는 point_histories 쪽이다. */
 	@Column(name = "earned_point", nullable = false, updatable = false)
 	val earnedPoint: Int,
 
@@ -51,6 +51,18 @@ class Completion(
 
 	@Column(name = "photo_uploaded_at")
 	var photoUploadedAt: LocalDateTime? = null,
+
+	/**
+	 * 사진과 함께 온 장소 임무 코드(V707). 임무 목록은 앱에 있고 서버는 형식만 확인한다.
+	 * 임무 없이 올린 사진(옛 앱)과 사진을 올리지 않은 기록은 null이다.
+	 * 탈퇴 정리(clearPhotos)는 사진 칸만 비우고 이 칸은 남긴다(개인정보가 아니고 MISSION_BONUS 적립 줄의 근거라서).
+	 */
+	@Column(name = "mission_code", length = 40)
+	var missionCode: String? = null,
+
+	/** 휴대폰이 판정한 임무 통과 여부(서버는 이 값을 믿는다). 임무 코드가 없으면 null이다. */
+	@Column(name = "mission_passed")
+	var missionPassed: Boolean? = null,
 ) {
 
 	@Id

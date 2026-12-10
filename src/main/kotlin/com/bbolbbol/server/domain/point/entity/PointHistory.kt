@@ -14,7 +14,7 @@ import java.time.LocalDateTime
 
 /**
  * 포인트 적립 내역. 누적 포인트는 이 표의 합계다. 적립만 있고 차감은 없다.
- * 도착 인증과 사진 보너스 줄은 completionId와 placeId가 있고, 사용자 퀘스트 성공 보너스 줄은 userQuestId만 있다(completionId, placeId는 null).
+ * 도착 인증, 사진 보너스, 임무 보너스 줄은 completionId와 placeId가 있고, 사용자 퀘스트 성공 보너스 줄은 userQuestId만 있다(completionId, placeId는 null).
  */
 @Entity
 @Table(name = "point_histories")
@@ -40,7 +40,7 @@ class PointHistory(
 	@Column(name = "earned_at", nullable = false, updatable = false)
 	val earnedAt: LocalDateTime,
 
-	/** 사용자 퀘스트 성공 보너스가 가리키는 퀘스트. 도착 인증, 사진 보너스 줄에서는 null이다. */
+	/** 사용자 퀘스트 성공 보너스가 가리키는 퀘스트. 도착 인증, 사진 보너스, 임무 보너스 줄에서는 null이다. */
 	@Column(name = "user_quest_id", updatable = false)
 	val userQuestId: Long? = null,
 ) {
