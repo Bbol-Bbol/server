@@ -112,6 +112,17 @@ class PlaceReviewPhotoTest {
 	}
 
 	@Test
+	@DisplayName("사진을 올리거나 지워도 쓴 사람 정보 공개 여부(shareProfile)는 그대로이고, 올리기 응답에 담긴다")
+	fun photoKeepsShareProfile() {
+		reviewId = service.write(me, visit, "좋아요", null, shareProfile = true).reviewId
+
+		assertThat(service.uploadPhoto(me, reviewId, photo()).shareProfile).isTrue()
+		service.deletePhoto(me, reviewId)
+
+		assertThat(reviews.findWithTagsById(reviewId)!!.shareProfile).isTrue()
+	}
+
+	@Test
 	@DisplayName("사진이 없으면 photoUrl은 null이다")
 	fun noPhoto() {
 		assertThat(service.write(me, visit, "좋아요", null).photoUrl).isNull()

@@ -12,6 +12,7 @@
     "$.data.hidden": "boolean",
     "$.data.photoUrl": "string",
     "$.data.reviewId": "integer",
+    "$.data.shareProfile": "boolean",
     "$.data.tags": "array",
     "$.data.tags[]": "object",
     "$.data.tags[].code": "string",

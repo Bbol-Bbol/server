@@ -75,6 +75,10 @@ class PlaceReviewServiceTest {
 
 	private fun reviewCount(): Int = jdbc.queryForObject("SELECT COUNT(*) FROM place_reviews WHERE user_id = ?", Int::class.java, me)!!
 
+	/** DB에 저장된 쓴 사람 정보 공개 여부(share_profile). */
+	private fun sharedInDb(reviewId: Long): Boolean =
+		jdbc.queryForObject("SELECT share_profile FROM place_reviews WHERE id = ?", Boolean::class.java, reviewId)!!
+
 	// ---- 쓰기
 
 	@Test
@@ -219,6 +223,49 @@ class PlaceReviewServiceTest {
 		val saved = reviews.findWithTagsById(written.reviewId)!!
 		assertThat(saved.content).isEqualTo("처음")
 		assertThat(saved.tags.map { it.name }).containsExactly("COZY")
+	}
+
+	// ---- 쓴 사람 정보 공개(shareProfile)
+
+	@Test
+	@DisplayName("쓰기: shareProfile을 저장하고 응답에 담는다. 주지 않으면 false(공개 안 함)다")
+	fun writeShareProfile() {
+		val shared = service.write(me, visit, "공개", null, shareProfile = true)
+		val second = fx.completion(me, placeId, LocalDateTime.of(2026, 11, 8, 10, 0))
+		val notShared = service.write(me, second, "공개 안 함", listOf("COZY"))
+
+		assertThat(shared.shareProfile).isTrue()
+		assertThat(sharedInDb(shared.reviewId)).isTrue()
+		assertThat(notShared.shareProfile).isFalse()
+		assertThat(sharedInDb(notShared.reviewId)).isFalse()
+	}
+
+	@Test
+	@DisplayName("고치기: shareProfile도 통째로 바꾼다. 주지 않으면 false로 돌아가고 true를 주면 다시 켜진다")
+	fun editShareProfile() {
+		val written = service.write(me, visit, "처음", listOf("COZY"), shareProfile = true)
+
+		val turnedOff = service.edit(me, written.reviewId, "고침", listOf("COZY"))
+		assertThat(turnedOff.shareProfile).isFalse()
+		assertThat(sharedInDb(written.reviewId)).isFalse()
+
+		val turnedOn = service.edit(me, written.reviewId, "또 고침", null, shareProfile = true)
+		assertThat(turnedOn.shareProfile).isTrue()
+		assertThat(sharedInDb(written.reviewId)).isTrue()
+		assertThat(turnedOn.content).isEqualTo("또 고침")
+		assertThat(turnedOn.tags).isEmpty()
+	}
+
+	@Test
+	@DisplayName("고치기가 오류로 끝나면 shareProfile도 그대로다(입력 오류, 금칙어, 남의 한줄평)")
+	fun editErrorsKeepShareProfile() {
+		val written = service.write(me, visit, "처음", null, shareProfile = true)
+
+		fails(CommonErrorCode.INVALID_INPUT) { service.edit(me, written.reviewId, " ", emptyList()) }
+		fails(ReviewErrorCode.FORBIDDEN_WORD) { service.edit(me, written.reviewId, PROFANITY, null) }
+		fails(ReviewErrorCode.NOT_MINE) { service.edit(fx.user(), written.reviewId, "고침", null) }
+
+		assertThat(sharedInDb(written.reviewId)).isTrue()
 	}
 
 	// ---- 지우기

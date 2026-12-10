@@ -34,6 +34,7 @@ import org.springframework.web.multipart.MultipartFile
  * 장소 한줄평(키워드, 한 줄 후기, 사진). 모든 엔드포인트는 인증이 필요하다(SecurityConfig의 anyRequest().authenticated()).
  * Notion 명세에 없는 기능이다. 한줄평은 방문(도착 인증 기록) 하나에 하나라 쓰기는 방문 id(`/completions/{completionId}/review`)로,
  * 고치기, 지우기, 사진, 신고는 한줄평 id(`/reviews/{reviewId}`)로 가리킨다.
+ * 쓴 사람 정보(연령대, 성별, 관심 카테고리)는 한줄평마다 공개를 고른 것(shareProfile)에만 목록에서 붙는다(writer, similarItems).
  */
 @Tag(name = ApiTags.REVIEW)
 @RestController
@@ -65,8 +66,20 @@ class PlaceReviewController(
 			"- `items[]`: 쓴 사람의 `nickname`, `profileColor`(고르지 않았으면 null), `profileImageUrl`(사진이 없으면 null)과 `content`(키워드만 고르면 null), " +
 			"`tags`, `photoUrl`(사진이 없으면 null), `visitedAt`(이 한줄평의 방문 시각), `createdAt`, `updatedAt`, `isMine`(내 한줄평이면 true), `hidden`. 내 한줄평도 목록에 들어 있습니다.\n" +
 			"- 신고 3명으로 숨긴 한줄평은 다른 사람에게는 안 나오고, 쓴 사람의 목록에만 `hidden: true`로 나옵니다.\n" +
+			"- `items[].shareProfile`: 쓴 사람이 그 한줄평에 자기 정보를 함께 보이기로 했으면 true입니다(한줄평마다 고르고 기본은 false).\n" +
+			"- `items[].writer`: 쓴 사람 정보 `{ageGroup, gender, interests}`. `shareProfile`이 true이고 쓴 사람이 탈퇴하지 않았을 때만 있고 아니면 null입니다. " +
+			"값은 회원 코드 그대로입니다(`TWENTIES`, `MALE`, 장소 카테고리 코드. 문구는 앱이 만듭니다). 쓴 사람이 연령대나 성별을 비공개로 했거나 입력하지 않았으면 그 칸만 null이고, " +
+			"셋 다 비면 `writer`가 null입니다. 내 한줄평도 같은 규칙입니다(남에게 보이는 대로). " +
+			"쓸 때의 값이 아니라 **읽을 때의 회원 정보**라서, 쓴 사람이 온보딩을 고치면 공개한 한줄평에도 바뀐 값이 보입니다.\n" +
+			"- `items[].matchedInterests`: `writer.interests` 중 내 관심 카테고리와 겹치는 코드(쓴 사람의 온보딩 순서). `writer`가 null이거나 내 한줄평이면 빈 배열입니다.\n" +
+			"- `similarItems[]`: \"나와 취향이 비슷한 사람\"의 한줄평(모양은 `items[]`와 같음, 최대 3개). **첫 쪽(`cursor` 없음)에서만** 채우고 그 밖에는 빈 배열입니다. " +
+			"이 장소의 숨기지 않은 한줄평 중 쓴 사람 정보를 공개한(`shareProfile`) 남의 한줄평에서, 관심 카테고리가 나와 하나 이상 겹치는 것을 쓴 사람마다 가장 최신 하나씩 고릅니다. " +
+			"순위는 `겹친 관심사 수 × 2 + (연령대가 같고 둘 다 공개면 1)`이 큰 순, 같으면 최신순입니다(성별은 쓰지 않습니다). " +
+			"내 온보딩 관심 카테고리가 없으면 빈 배열입니다. 공개 한줄평 중 최신 100개 안에서 고릅니다. `items`와 겹칠 수 있고(같은 `reviewId`가 양쪽에 나옵니다) " +
+			"`totalCount`, `tagCounts`, `nextCursor`, `hasNext`에는 영향을 주지 않습니다. 보는 사람(나)의 정보는 계산에만 쓰고 응답에 넣지 않습니다.\n" +
 			"- 없거나 비활성인 장소는 `PLACE404`입니다. 기간이 끝난 행사 장소는 상세(`GET /places/{placeId}`)가 `PLACE404`여도 한줄평 목록은 그대로 나옵니다(내 기록에서 다시 볼 수 있게).\n\n" +
-			"**Notion과 다른 점**: Notion에 없는 API입니다.",
+			"**Notion과 다른 점**: Notion에 없는 API입니다. 쓴 사람 정보 공개(`shareProfile`, `writer`, `matchedInterests`)와 `similarItems`도 Notion에 없는 기능이고, " +
+			"비슷한 사람의 기준과 순위는 서버가 정한 값입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")
 	@GetMapping("/places/{placeId}/reviews")
@@ -86,9 +99,11 @@ class PlaceReviewController(
 			"- `content`: 한 줄 후기(선택, 100자, 앞뒤 공백은 지웁니다)\n" +
 			"- `tags`: 키워드 코드 배열(선택, 최대 3개, `GET /review-tags`의 코드). 같은 코드를 두 번 보내면 하나로 칩니다.\n" +
 			"- `content`와 `tags` 중 하나는 있어야 합니다. 어기면 `COMMON400`이고 `data.errors[].field`가 `content`나 `tags`입니다.\n" +
+			"- `shareProfile`: 이 한줄평에 내 정보(연령대, 성별, 관심 카테고리)를 함께 보일지(선택, 빼거나 null이면 false). true면 목록에서 이 한줄평에 `writer`가 붙고 " +
+			"다른 사람의 \"나와 취향이 비슷한 사람\"(`similarItems`)에 나올 수 있습니다. 값은 저장하지 않고 목록을 읽을 때의 회원 정보를 씁니다. 응답의 `shareProfile`로 저장된 값을 돌려줍니다.\n" +
 			"- 사진은 쓴 뒤에 `POST /reviews/{reviewId}/photo`로 따로 올립니다. 같은 사진으로 사진 보너스를 받으려면 인증 사진 업로드(`POST /completions/{completionId}/photo`)도 따로 부릅니다.\n" +
 			"- 검사 순서: 입력(`COMMON400`) → 금칙어(`REVIEW4001`, `data.errors`에 `content`) → 방문 기록 없음(`COMPLETION404`) → 내 방문이 아님(`COMPLETION403`) → 이 방문에 이미 씀(`REVIEW409`)\n\n" +
-			"**Notion과 다른 점**: Notion에 없는 API입니다. 에러 코드(REVIEW*)는 임시 번호입니다.",
+			"**Notion과 다른 점**: Notion에 없는 API입니다. 에러 코드(REVIEW*)는 임시 번호입니다. 쓴 사람 정보 공개(`shareProfile`)도 Notion에 없는 기능입니다.",
 	)
 	@ApiCreated
 	@ApiErrorCodes(
@@ -101,15 +116,19 @@ class PlaceReviewController(
 		@PathVariable completionId: Long,
 		@RequestBody request: PlaceReviewRequest,
 	): ResponseEntity<ApiResponse<MyPlaceReview>> =
-		ApiResponse.created(reviewService.write(userId, completionId, request.content, request.tags), "한줄평을 남겼습니다.")
+		ApiResponse.created(
+			reviewService.write(userId, completionId, request.content, request.tags, request.shareProfile ?: false),
+			"한줄평을 남겼습니다.",
+		)
 
 	@Operation(
 		summary = "내 한줄평 고치기",
 		description = "내 한줄평의 내용과 키워드를 보낸 값으로 **통째로** 바꿉니다(뺀 칸은 비웁니다: `tags`를 빼면 키워드가 모두 빠집니다). 사진과 작성 시각은 그대로이고 `updatedAt`만 바뀝니다.\n\n" +
 			"- 규칙은 쓰기와 같습니다(`content`나 `tags` 중 하나는 필수, 100자, 키워드 3개).\n" +
+			"- `shareProfile`(내 정보 함께 보이기)도 통째로 바뀝니다. **빼거나 null이면 false(공개 안 함)로 돌아갑니다.** 공개를 유지하려면 true를 다시 보냅니다.\n" +
 			"- 숨겨진(신고 3명) 내 한줄평도 고칠 수 있습니다.\n" +
 			"- 검사 순서: 입력(`COMMON400`) → 금칙어(`REVIEW4001`) → 한줄평 없음(`REVIEW404`) → 내 한줄평이 아님(`REVIEW403`)\n\n" +
-			"**Notion과 다른 점**: Notion에 없는 API입니다.",
+			"**Notion과 다른 점**: Notion에 없는 API입니다. 쓴 사람 정보 공개(`shareProfile`)도 Notion에 없는 기능입니다.",
 	)
 	@ApiErrorCodes(
 		"COMMON400", "REVIEW4001", "REVIEW404", "REVIEW403",
@@ -121,7 +140,10 @@ class PlaceReviewController(
 		@PathVariable reviewId: Long,
 		@RequestBody request: PlaceReviewRequest,
 	): ApiResponse<MyPlaceReview> =
-		ApiResponse.ok(reviewService.edit(userId, reviewId, request.content, request.tags), "한줄평을 고쳤습니다.")
+		ApiResponse.ok(
+			reviewService.edit(userId, reviewId, request.content, request.tags, request.shareProfile ?: false),
+			"한줄평을 고쳤습니다.",
+		)
 
 	@Operation(
 		summary = "내 한줄평 지우기",
@@ -138,7 +160,7 @@ class PlaceReviewController(
 
 	@Operation(
 		summary = "한줄평 사진 올리기",
-		description = "내 한줄평에 사진 한 장을 올립니다(선택). 이미 있으면 새 사진으로 바꾸고 옛 사진은 지웁니다. 성공하면 HTTP 201이고 `data`는 바뀐 내 한줄평입니다(`photoUrl`).\n\n" +
+		description = "내 한줄평에 사진 한 장을 올립니다(선택). 이미 있으면 새 사진으로 바꾸고 옛 사진은 지웁니다. 성공하면 HTTP 201이고 `data`는 바뀐 내 한줄평입니다(`photoUrl`). 내용, 키워드, `shareProfile`은 그대로입니다.\n\n" +
 			"- multipart 파트 이름은 `photo`, JPEG나 PNG, 10MB까지입니다. 서버가 위치 정보(EXIF)를 지우고 JPEG(긴 변 1920px 이하)로 다시 저장합니다.\n" +
 			"- 인증 사진과는 따로 저장합니다. 사진 보너스는 인증 사진 업로드로만 받습니다.\n" +
 			"- 검사 순서: 한줄평 없음(`REVIEW404`) → 내 한줄평이 아님(`REVIEW403`) → 크기(`FILE413`) → 형식(`FILE4001`, 파트 없음 포함) → 처리 요청 많음(`FILE503`)\n\n" +

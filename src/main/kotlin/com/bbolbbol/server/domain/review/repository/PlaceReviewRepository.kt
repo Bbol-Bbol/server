@@ -47,6 +47,19 @@ interface PlaceReviewRepository : JpaRepository<PlaceReview, Long> {
 		pageable: Pageable,
 	): List<PlaceReview>
 
+	/**
+	 * "나와 취향이 비슷한 사람" 후보: 이 장소의 숨기지 않은 한줄평 중 쓴 사람 정보를 공개했고(shareProfile) 보는 사람(viewerId)이 쓰지 않은 것.
+	 * id 내림차순(최신순)이고 개수는 호출 쪽이 Pageable로 정한다.
+	 */
+	@Query(
+		"select r from PlaceReview r where r.placeId = :placeId and r.hidden = false and r.shareProfile = true and r.userId <> :viewerId order by r.id desc",
+	)
+	fun findSharedByOthers(
+		@Param("placeId") placeId: Long,
+		@Param("viewerId") viewerId: Long,
+		pageable: Pageable,
+	): List<PlaceReview>
+
 	/** 장소의 한줄평 수(숨긴 것은 빼고). */
 	@Query("select count(r) from PlaceReview r where r.placeId = :placeId and r.hidden = false")
 	fun countVisibleByPlaceId(@Param("placeId") placeId: Long): Long

@@ -1,5 +1,6 @@
 package com.bbolbbol.server.domain.review.service
 
+import com.bbolbbol.server.domain.completion.dto.CompletionVisit
 import com.bbolbbol.server.domain.completion.exception.CompletionErrorCode
 import com.bbolbbol.server.domain.completion.service.CompletionService
 import com.bbolbbol.server.domain.place.exception.PlaceErrorCode
@@ -9,12 +10,14 @@ import com.bbolbbol.server.domain.review.dto.PlaceReviewItem
 import com.bbolbbol.server.domain.review.dto.PlaceReviewPage
 import com.bbolbbol.server.domain.review.dto.ReviewTagCountItem
 import com.bbolbbol.server.domain.review.dto.ReviewTagItem
+import com.bbolbbol.server.domain.review.dto.ReviewWriter
 import com.bbolbbol.server.domain.review.dto.WritableVisit
 import com.bbolbbol.server.domain.review.entity.PlaceReview
 import com.bbolbbol.server.domain.review.entity.ReviewTag
 import com.bbolbbol.server.domain.review.exception.ReviewErrorCode
 import com.bbolbbol.server.domain.review.repository.PlaceReviewRepository
 import com.bbolbbol.server.domain.review.repository.ReviewTagCount
+import com.bbolbbol.server.domain.user.service.PublicProfile
 import com.bbolbbol.server.domain.user.service.UserQueryService
 import com.bbolbbol.server.global.error.BusinessException
 import com.bbolbbol.server.global.error.CommonErrorCode
@@ -44,6 +47,7 @@ import java.time.LocalDateTime
  * 고치기는 입력 오류 -> 금칙어 -> 한줄평 없음 REVIEW404 -> 내 한줄평이 아님 REVIEW403 순서다(지우기, 사진은 뒤의 둘만).
  * 내용은 앞뒤 공백을 지우고, 빈칸만 있으면 없는 것(null)으로 본다. 키워드나 내용 중 하나는 있어야 한다.
  * 글자 수는 UTF-16 길이로 센다(이모지는 2칸). 앱(JavaScript의 length)과 H2 DB가 세는 방식과 같다.
+ * 쓴 사람 정보(연령대, 성별, 관심 카테고리)는 한줄평마다 공개를 고른 것(shareProfile)에만 붙인다. 값은 저장하지 않고 목록을 읽을 때의 회원 정보를 쓴다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -61,6 +65,11 @@ class PlaceReviewService(
 	 * 장소별 한줄평 목록(최신순, id 커서). 검사 순서: size, cursor 오류 COMMON400 -> 장소 없음 PLACE404.
 	 * 쓴 사람 프로필은 한 번에 읽고(N+1 없음), 키워드는 @BatchSize로 묶어 읽는다.
 	 * 키워드 개수는 많은 순이고 같으면 키워드 순서(분류 순서, 분류 안 선언 순서)다.
+	 *
+	 * 쓴 사람 정보(writer)는 공개를 고른 한줄평에만 붙인다(내 한줄평도 같다). 탈퇴한 사람은 공개 프로필이 비어 있어 writer가 null이 된다.
+	 * "나와 취향이 비슷한 사람"(similarItems)은 첫 쪽(cursor 없음)에서만 고른다([SimilarReviewPicker]). 후보는 이 장소의 숨기지 않은,
+	 * 쓴 사람 정보를 공개한, 남의 한줄평 중 최신 [SIMILAR_SCAN_LIMIT]개다. 보는 사람의 정보는 계산에만 쓰고 응답에 넣지 않는다.
+	 * 목록의 쓴 사람, 후보의 쓴 사람, 보는 사람의 프로필은 한 번에, 목록과 고른 한줄평의 방문 시각도 한 번에 읽는다.
 	 */
 	fun list(viewerId: Long, placeId: Long, cursor: Long?, size: Int?): PlaceReviewPage {
 		val s = size ?: DEFAULT_SIZE
@@ -73,25 +82,18 @@ class PlaceReviewService(
 		val rows = reviews.findPage(placeId, viewerId, cursor ?: Long.MAX_VALUE, Pageable.ofSize(s + 1))
 		val hasNext = rows.size > s
 		val pageRows = rows.take(s)
-		val profiles = userQueryService.publicProfiles(pageRows.map { it.userId }, withInterests = false)
-		val visits = completionService.findVisits(pageRows.map { it.completionId })
-		val items = pageRows.map {
-			val profile = profiles.getValue(it.userId)
-			PlaceReviewItem(
-				reviewId = it.id!!,
-				nickname = profile.nickname,
-				profileColor = profile.profileColor,
-				profileImageUrl = profile.profileImageKey?.let(fileStorage::url),
-				content = it.content,
-				tags = ReviewTagItem.sorted(it.tags),
-				photoUrl = photoUrlOf(it),
-				visitedAt = visits.getValue(it.completionId).visitedAt,
-				createdAt = it.createdAt,
-				updatedAt = it.updatedAt,
-				isMine = it.userId == viewerId,
-				hidden = it.hidden,
-			)
+		val candidates = if (cursor == null) {
+			reviews.findSharedByOthers(placeId, viewerId, Pageable.ofSize(SIMILAR_SCAN_LIMIT))
+		} else {
+			emptyList()
 		}
+		val profiles = userQueryService.publicProfiles((pageRows + candidates).map { it.userId } + viewerId, withInterests = true)
+		val viewer = profiles.getValue(viewerId)
+		val similarRows = similarRows(candidates, profiles, viewer)
+		val visits = completionService.findVisits((pageRows + similarRows).map { it.completionId })
+		val viewerInterests = viewer.interests.toSet()
+		val items = pageRows.map { itemOf(it, viewerId, viewerInterests, profiles, visits) }
+		val similarItems = similarRows.map { itemOf(it, viewerId, viewerInterests, profiles, visits) }
 		val tagCounts = reviews.countTagsByPlaceId(placeId)
 			.sortedWith(compareByDescending<ReviewTagCount> { it.count }.thenBy { it.tag.ordinal })
 			.map { ReviewTagCountItem(it.tag.name, it.tag.label, it.tag.group.name, it.count) }
@@ -102,8 +104,54 @@ class PlaceReviewService(
 			totalCount = reviews.countVisibleByPlaceId(placeId),
 			tagCounts = tagCounts,
 			items = items,
+			similarItems = similarItems,
 			nextCursor = if (hasNext) items.last().reviewId else null,
 			hasNext = hasNext,
+		)
+	}
+
+	/** 후보 중 보는 사람과 취향이 비슷한 사람의 한줄평을 순위대로 고른다(최대 [SimilarReviewPicker.MAX_ITEMS]개). */
+	private fun similarRows(candidates: List<PlaceReview>, profiles: Map<Long, PublicProfile>, viewer: PublicProfile): List<PlaceReview> {
+		if (candidates.isEmpty() || viewer.interests.isEmpty()) return emptyList()
+		val byId = candidates.associateBy { it.id!! }
+		val picked = SimilarReviewPicker.pick(
+			candidates.map {
+				val profile = profiles.getValue(it.userId)
+				SimilarReviewPicker.Candidate(it.id!!, it.userId, profile.ageGroup, profile.interests)
+			},
+			viewer.ageGroup,
+			viewer.interests,
+		)
+		return picked.map(byId::getValue)
+	}
+
+	private fun itemOf(
+		review: PlaceReview,
+		viewerId: Long,
+		viewerInterests: Set<String>,
+		profiles: Map<Long, PublicProfile>,
+		visits: Map<Long, CompletionVisit>,
+	): PlaceReviewItem {
+		val profile = profiles.getValue(review.userId)
+		val isMine = review.userId == viewerId
+		// 탈퇴한 사람의 공개 프로필은 연령대, 성별, 관심 카테고리가 모두 비어 있어 공개한 한줄평이어도 writer가 null이 된다
+		val writer = if (review.shareProfile) ReviewWriter.ofOrNull(profile.ageGroup, profile.gender, profile.interests) else null
+		return PlaceReviewItem(
+			reviewId = review.id!!,
+			nickname = profile.nickname,
+			profileColor = profile.profileColor,
+			profileImageUrl = profile.profileImageKey?.let(fileStorage::url),
+			content = review.content,
+			tags = ReviewTagItem.sorted(review.tags),
+			photoUrl = photoUrlOf(review),
+			visitedAt = visits.getValue(review.completionId).visitedAt,
+			createdAt = review.createdAt,
+			updatedAt = review.updatedAt,
+			isMine = isMine,
+			hidden = review.hidden,
+			shareProfile = review.shareProfile,
+			writer = writer,
+			matchedInterests = if (writer == null || isMine) emptyList() else SimilarReviewPicker.matched(writer.interests, viewerInterests),
 		)
 	}
 
@@ -118,9 +166,18 @@ class PlaceReviewService(
 	private fun visitedAtOf(review: PlaceReview): LocalDateTime =
 		completionService.findVisit(review.completionId)!!.visitedAt
 
-	/** 방문(completionId) 하나에 한줄평을 쓴다. 장소는 방문 기록의 장소다(그 뒤 장소가 닫혀도 쓸 수 있다). */
+	/**
+	 * 방문(completionId) 하나에 한줄평을 쓴다. 장소는 방문 기록의 장소다(그 뒤 장소가 닫혀도 쓸 수 있다).
+	 * shareProfile은 이 한줄평에 내 정보(연령대, 성별, 관심 카테고리)를 함께 보일지다(기본은 공개 안 함).
+	 */
 	@Transactional
-	fun write(userId: Long, completionId: Long, content: String?, tagCodes: Collection<String>?): MyPlaceReview {
+	fun write(
+		userId: Long,
+		completionId: Long,
+		content: String?,
+		tagCodes: Collection<String>?,
+		shareProfile: Boolean = false,
+	): MyPlaceReview {
 		val input = validate(content, tagCodes)
 		val visit = completionService.findVisit(completionId) ?: throw BusinessException(CompletionErrorCode.COMPLETION_NOT_FOUND)
 		if (visit.userId != userId) throw BusinessException(CompletionErrorCode.NOT_MY_COMPLETION)
@@ -135,6 +192,7 @@ class PlaceReviewService(
 			tags = input.tags.toMutableSet(),
 			createdAt = now,
 			updatedAt = now,
+			shareProfile = shareProfile,
 		)
 		val saved = try {
 			reviews.saveAndFlush(review)
@@ -146,11 +204,18 @@ class PlaceReviewService(
 		return MyPlaceReview.of(saved, null, visit.visitedAt)
 	}
 
+	/** 내 한줄평을 보낸 값으로 통째로 바꾼다. shareProfile도 같아서 빼면 false(공개 안 함)로 돌아간다. */
 	@Transactional
-	fun edit(userId: Long, reviewId: Long, content: String?, tagCodes: Collection<String>?): MyPlaceReview {
+	fun edit(
+		userId: Long,
+		reviewId: Long,
+		content: String?,
+		tagCodes: Collection<String>?,
+		shareProfile: Boolean = false,
+	): MyPlaceReview {
 		val input = validate(content, tagCodes)
 		val review = mine(userId, reviewId)
-		review.edit(input.content, input.tags, LocalDateTime.now(clock))
+		review.edit(input.content, input.tags, LocalDateTime.now(clock), shareProfile)
 		val saved = reviews.saveAndFlush(review)
 		return MyPlaceReview.of(saved, photoUrlOf(saved), visitedAtOf(saved))
 	}
@@ -294,6 +359,9 @@ class PlaceReviewService(
 
 		const val DEFAULT_SIZE = 20
 		const val MAX_SIZE = 50
+
+		/** "나와 취향이 비슷한 사람"을 고를 때 읽는 후보 수(이 장소의 공개 한줄평 중 최신순). 넘으면 그 안에서만 고른다. */
+		const val SIMILAR_SCAN_LIMIT = 100
 
 		/** place_reviews의 방문(completion_id) 유니크 제약 이름(V703). H2와 PostgreSQL 모두 예외 메시지나 constraintName에 담긴다. */
 		const val UNIQUE_CONSTRAINT = "uk_place_reviews_completion"

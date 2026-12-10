@@ -64,11 +64,12 @@ class PlaceReviewRepositoryTest {
 		tags: Set<ReviewTag> = emptySet(),
 		at: LocalDateTime = noon,
 		completionId: Long = visit(user, place),
+		shareProfile: Boolean = false,
 	): PlaceReview =
 		reviews.saveAndFlush(
 			PlaceReview(
 				userId = user, placeId = place, completionId = completionId,
-				content = content, tags = tags.toMutableSet(), createdAt = at, updatedAt = at,
+				content = content, tags = tags.toMutableSet(), createdAt = at, updatedAt = at, shareProfile = shareProfile,
 			),
 		)
 
@@ -161,6 +162,55 @@ class PlaceReviewRepositoryTest {
 		val found = reviews.findWithTagsById(hidden.id!!)!!
 		assertThat(found.hidden).isTrue()
 		assertThat(found.reportCount).isEqualTo(3)
+	}
+
+	@Test
+	@DisplayName("쓴 사람 정보 공개 여부: 기본은 false이고(생성자, DB 기본값), 저장한 값을 읽는다. 고치면서 주지 않으면 false로 돌아간다")
+	fun shareProfileColumn() {
+		val byDefault = reviews.saveAndFlush(
+			PlaceReview(userId = me, placeId = placeId, completionId = visit(), content = "공개 여부 없이", createdAt = noon, updatedAt = noon),
+		)
+		val shared = save(user = other, shareProfile = true)
+		// 이 칸을 모르는 SQL(예전 방식)로 넣은 행은 DB 기본값 FALSE가 된다
+		val rawVisit = visit()
+		jdbc.update(
+			"INSERT INTO place_reviews (user_id, place_id, completion_id, content, created_at, updated_at) VALUES (?, ?, ?, '칸 없이 넣음', ?, ?)",
+			me, placeId, rawVisit, noon, noon,
+		)
+		val raw = jdbc.queryForObject("SELECT id FROM place_reviews WHERE completion_id = ?", Long::class.java, rawVisit)!!
+
+		assertThat(reviews.findWithTagsById(byDefault.id!!)!!.shareProfile).isFalse()
+		assertThat(reviews.findWithTagsById(shared.id!!)!!.shareProfile).isTrue()
+		assertThat(reviews.findWithTagsById(raw)!!.shareProfile).isFalse()
+
+		shared.edit("고침", emptySet(), noon.plusHours(1), shareProfile = true)
+		reviews.saveAndFlush(shared)
+		assertThat(reviews.findWithTagsById(shared.id!!)!!.shareProfile).isTrue()
+		shared.edit("또 고침", emptySet(), noon.plusHours(2))
+		reviews.saveAndFlush(shared)
+		assertThat(reviews.findWithTagsById(shared.id!!)!!.shareProfile).isFalse()
+	}
+
+	@Test
+	@DisplayName("비슷한 사람 후보: 이 장소의 숨기지 않은, 쓴 사람 정보를 공개한, 남의 한줄평만 최신순으로 정한 개수까지 읽는다")
+	fun sharedByOthers() {
+		val otherPlace = fx.place("CAFE", "카페")
+		val third = fx.user()
+		val fourth = fx.user()
+		val oldest = save(user = other, shareProfile = true)
+		save(user = me, shareProfile = true) // 보는 사람(me)의 것
+		save(user = third, shareProfile = false) // 공개 안 함
+		val hidden = save(user = third, shareProfile = true)
+		jdbc.update("UPDATE place_reviews SET hidden = TRUE, report_count = 3 WHERE id = ?", hidden.id)
+		save(user = fourth, place = otherPlace, shareProfile = true) // 다른 장소
+		val middle = save(user = fourth, shareProfile = true)
+		val newest = save(user = other, shareProfile = true) // 같은 사람이 다시 쓴 것도 후보다(한 사람당 하나로 줄이는 일은 서비스가 한다)
+
+		assertThat(reviews.findSharedByOthers(placeId, me, Pageable.ofSize(10)).map { it.id }).containsExactly(newest.id, middle.id, oldest.id)
+		assertThat(reviews.findSharedByOthers(placeId, me, Pageable.ofSize(2)).map { it.id }).containsExactly(newest.id, middle.id)
+		// 보는 사람이 달라지면 그 사람의 것이 빠지고 me의 것이 들어온다
+		assertThat(reviews.findSharedByOthers(placeId, other, Pageable.ofSize(10)).map { it.userId }).containsExactly(fourth, me)
+		assertThat(reviews.findSharedByOthers(otherPlace, me, Pageable.ofSize(10)).map { it.userId }).containsExactly(fourth)
 	}
 
 	@Test

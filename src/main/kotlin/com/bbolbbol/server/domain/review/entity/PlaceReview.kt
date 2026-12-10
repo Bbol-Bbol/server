@@ -23,6 +23,8 @@ import java.time.LocalDateTime
  * 키워드(tags)는 place_review_tags에 저장한다. 키워드를 고르면 content는 비워도 된다(null).
  * "키워드나 글 중 하나는 있어야 한다", "키워드는 최대 [ReviewTag.MAX_PER_REVIEW]개"는 서비스가 확인한다.
  * 신고가 [REPORT_HIDE_COUNT]명이 되면 숨긴다(hidden). 숨겨도 updatedAt(화면의 수정 시각)은 바꾸지 않는다.
+ * shareProfile은 쓴 사람이 이 한줄평에 자기 정보(연령대, 성별, 관심 카테고리)를 함께 보이기로 했는지다(한줄평마다 고르고 기본은 false).
+ * 공개하는 값은 여기에 저장하지 않는다. 목록을 읽을 때의 회원 정보를 서비스가 붙인다.
  */
 @Entity
 @Table(name = "place_reviews")
@@ -54,6 +56,9 @@ class PlaceReview(
 
 	@Column(name = "updated_at", nullable = false)
 	var updatedAt: LocalDateTime,
+
+	@Column(name = "share_profile", nullable = false)
+	var shareProfile: Boolean = false,
 ) {
 
 	@Id
@@ -79,11 +84,12 @@ class PlaceReview(
 		const val REPORT_HIDE_COUNT = 3
 	}
 
-	/** 내용과 키워드를 새 값으로 바꾼다(키워드는 통째로 갈아 끼운다). */
-	fun edit(newContent: String?, newTags: Set<ReviewTag>, at: LocalDateTime) {
+	/** 내용, 키워드, 쓴 사람 정보 공개 여부를 새 값으로 바꾼다(키워드는 통째로 갈아 끼운다). 공개 여부를 빼면 false(공개 안 함)가 된다. */
+	fun edit(newContent: String?, newTags: Set<ReviewTag>, at: LocalDateTime, shareProfile: Boolean = false) {
 		content = newContent
 		tags.retainAll(newTags)
 		tags.addAll(newTags)
+		this.shareProfile = shareProfile
 		updatedAt = at
 	}
 
