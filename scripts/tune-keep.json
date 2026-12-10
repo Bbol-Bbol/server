@@ -1,0 +1,12 @@
+{
+  "description": "장소 거르기(scripts/tune-places.mjs)에서 숨기지 않는 장소 목록. 데모 활동 시드(seed-local V920~V940, deploy/seed-demo/03-activity.sql)가 장소를 이름으로 찾아 인증·파티 퀘스트를 넣는 곳이라, 숨기면 도착 인증이 PLACE404가 된다. name은 시드의 장소 이름 그대로 적는다(시드에 없는 이름이면 스크립트가 멈춘다).",
+  "keep": [
+    { "name": "카페이마", "reason": "03-activity.sql: 파티 퀘스트 2인 인증 시연(광화문 카페 같이 인증)과 데모 인증 기록" },
+    { "name": "반쥴", "reason": "03-activity.sql: 데모 인증 기록" },
+    { "name": "어니언 안국(한옥 카페)", "reason": "V940, 03-activity.sql: 데모 인증 기록" },
+    { "name": "차마시는뜰(한옥 찻집)", "reason": "V921, V940, 03-activity.sql: 추천용 방문 기록과 데모 인증 기록" },
+    { "name": "블루포트 중앙대학교점", "reason": "V922, 03-activity.sql: 동작구 추천용 방문 기록" },
+    { "name": "스노우플라워 중앙대본점", "reason": "V922, 03-activity.sql: 동작구 추천용 방문 기록" },
+    { "name": "카공족 중앙대정문점", "reason": "V922, 03-activity.sql: 동작구 추천용 방문 기록" }
+  ]
+}

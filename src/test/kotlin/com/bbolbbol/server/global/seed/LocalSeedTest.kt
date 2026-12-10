@@ -81,8 +81,9 @@ class LocalSeedTest {
 		).isZero()
 		assertThat(count("SELECT COUNT(*) FROM places WHERE name = '경복궁'")).isEqualTo(1)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE reward_point = 150")).isGreaterThanOrEqualTo(2)
-		// 보정은 주소·좌표·id·링크만 바꿨다. 추천 표시, 한옥 카페 포인트, 큰 반경, 행 순서(경복궁이 id 1)는 보정 전(dad4238)과 같다
-		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND hot_type = 'CURATED'")).isEqualTo(12)
+		// 보정은 주소·좌표·id·링크만 바꿨다. 한옥 카페 포인트, 큰 반경, 행 순서(경복궁이 id 1)는 보정 전(dad4238)과 같다.
+		// 추천은 V900의 12곳에 V904(17단계 보상 차등)가 사적 4곳(창경궁, 경희궁, 운현궁, 성균관)과 주요 공원 1곳(탑골공원)을 더해 17곳이다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND hot_type = 'CURATED'")).isEqualTo(17)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND reward_point = 150")).isEqualTo(2)
 		assertThat(count("SELECT COUNT(*) FROM places WHERE $jongno AND radius_m = 300")).isEqualTo(10)
 		assertThat(count("SELECT id FROM places WHERE name = '경복궁'")).isEqualTo(1)
@@ -102,9 +103,17 @@ class LocalSeedTest {
 			count(
 				"SELECT COUNT(*) FROM places WHERE $testArea" +
 					" AND (lat NOT BETWEEN 37.47 AND 37.525 OR lng NOT BETWEEN 126.895 AND 126.99" +
-					" OR kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id) OR reward_point IS NOT NULL)",
+					" OR kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id))",
 			),
 		).isZero()
+		// 포인트는 V902에서 모두 비어 있었고, V904(17단계 보상 차등)가 스터디카페 5곳을 100점, 주요 공원인 사육신공원을 200점으로 바꿨다
+		assertThat(
+			jdbc.queryForList("SELECT name FROM places WHERE $testArea AND reward_point = 100 ORDER BY name", String::class.java),
+		).containsExactly("랭스터디카페 노량진점", "사계스터디카페 중앙대점", "스터디하랑 상도점", "카공족 노량진1호점", "카공족 중앙대정문점")
+		assertThat(jdbc.queryForList("SELECT name FROM places WHERE $testArea AND reward_point = 200", String::class.java)).containsExactly("사육신공원")
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea AND reward_point IS NOT NULL")).isEqualTo(6)
+		// 동작구 시드는 숨기지 않는다(카페·스터디카페 상한은 V903 안에서만 줄인다). 비활성은 프랜차이즈 카페 5곳 그대로다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $testArea AND active = FALSE")).isEqualTo(5)
 	}
 
 	@Test
@@ -123,7 +132,7 @@ class LocalSeedTest {
 	}
 
 	@Test
-	@DisplayName("서울 장소(V903): 동작구를 뺀 서울 주소만 있고 종로·동작구 시드와 id·이름이 겹치지 않으며 추천과 포인트는 비어 있다")
+	@DisplayName("서울 장소(V903): 동작구를 뺀 서울 주소만 있고 종로·동작구 시드와 id·이름이 겹치지 않으며, 추천·포인트·숨김은 V904가 바꾼 곳에만 있다")
 	fun seoulPlaces() {
 		val seoul = SeedPlaces.SEOUL
 		// 2026-12-03 생성 3,682곳. 다시 만들어도 크게 줄지 않았는지 하한으로 본다
@@ -139,12 +148,19 @@ class LocalSeedTest {
 			count("SELECT COUNT(*) FROM places WHERE $seoul AND name IN (SELECT name FROM places WHERE ${SeedPlaces.DONGJAK})"),
 		).isZero()
 		assertThat(
-			count(
-				"SELECT COUNT(*) FROM places WHERE $seoul" +
-					" AND (kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id)" +
-					" OR hot_type IS NOT NULL OR reward_point IS NOT NULL OR active <> TRUE)",
-			),
+			count("SELECT COUNT(*) FROM places WHERE $seoul AND kakao_place_url <> CONCAT('https://place.map.kakao.com/', kakao_place_id)"),
 		).isZero()
+		// V903은 추천·포인트가 비고 모두 활성이었다. V904(17단계 장소 거르기·보상 차등)가 바꾼 뒤의 값이다(scripts/tune-places.mjs의 2026-12-09 리포트와 같다):
+		// 숨김 1,614곳(아직 열지 않은 5곳 포함), 추천 86곳(사적 4 + 주요 공원 82), 포인트는 500(사적 4)·400(시도 지정 3)·200(주요 공원 82)·100(남은 스터디카페 69)뿐이다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND active = FALSE")).isEqualTo(1614)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND hot_type IS NOT NULL")).isEqualTo(86)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND hot_type IS NOT NULL AND hot_type <> 'CURATED'")).isZero()
+		assertThat(
+			jdbc.queryForList("SELECT reward_point, COUNT(*) AS n FROM places WHERE $seoul AND reward_point IS NOT NULL GROUP BY reward_point ORDER BY reward_point")
+				.associate { (it["reward_point"] as Number).toInt() to (it["n"] as Number).toInt() },
+		).isEqualTo(mapOf(100 to 69, 200 to 82, 400 to 3, 500 to 4))
+		// 숨긴 곳에는 포인트와 추천을 주지 않았다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE $seoul AND active = FALSE AND (reward_point IS NOT NULL OR hot_type IS NOT NULL)")).isZero()
 		// 유적은 궁 안 건물(종로 시드 궁 이름 + 공백), 부속 건물, 표지석(터·현장·장소)을 이름으로 뺐다
 		val heritageNameRule = listOf("%터", "%현장", "%장소", "%정자각", "%비각", "%범종각", "%영각", "%홍살문", "%재실", "경복궁 %", "창덕궁 %", "덕수궁 %", "경희궁 %")
 			.joinToString(" OR ") { "name LIKE '$it'" }
@@ -164,6 +180,86 @@ class LocalSeedTest {
 				count("SELECT COUNT(*) FROM places WHERE lat BETWEEN ${lat - 0.009} AND ${lat + 0.009} AND lng BETWEEN ${lng - 0.011} AND ${lng + 0.011}"),
 			).`as`("($lat, $lng) 근처").isGreaterThan(0)
 		}
+	}
+
+	@Test
+	@DisplayName("장소 거르기·보상 차등(V904): 작은도서관이 없고 카페는 4분의 1쯤이며, 사적 500·시도 지정 400·주요 공원 200·스터디카페 100점이고 데모 기록이 걸린 장소는 숨기지 않았다")
+	fun tunedPlaces() {
+		fun activeOf(code: String) = count("SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id WHERE p.active = TRUE AND c.code = '$code'")
+		val active = count("SELECT COUNT(*) FROM places WHERE active = TRUE")
+		// 3,739곳 중 원래 비활성 6곳(프랜차이즈 카페)과 V904가 숨긴 1,614곳을 뺀 2,119곳이 남는다
+		assertThat(count("SELECT COUNT(*) FROM places")).isEqualTo(3739)
+		assertThat(active).isEqualTo(2119)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE active = FALSE")).isEqualTo(1620)
+		// 작은도서관: 이름에 "작은도서관"(공백 무시)이 있는 활성 도서관은 없다. 도서관 688곳 중 작은도서관 367곳과 아직 열지 않은 1곳을 숨겨 320곳이 남는다
+		assertThat(
+			count(
+				"SELECT COUNT(*) FROM places p JOIN place_categories c ON c.id = p.category_id " +
+					"WHERE c.code = 'LIBRARY' AND p.active = TRUE AND REPLACE(p.name, ' ', '') LIKE '%작은도서관%'",
+			),
+		).isZero()
+		assertThat(activeOf("LIBRARY")).isEqualTo(320)
+		// 카페는 1km 칸마다 1곳(숨김 예외 2곳 포함 545곳)이라 활성 장소의 40%에서 26% 아래로 줄고, 스터디카페는 3km 칸마다 1곳이라 74곳이 남는다
+		assertThat(activeOf("CAFE")).isEqualTo(545)
+		assertThat(activeOf("CAFE") * 100 / active).isLessThan(26)
+		assertThat(activeOf("STUDY_CAFE")).isEqualTo(74)
+		// 그 밖의 분류는 아직 열지 않은 곳만 숨겼다(공원 835곳 중 1, 박물관 156곳 중 2, 쇼핑센터 60곳 중 1)
+		for ((code, total) in mapOf("PARK" to 834, "HERITAGE" to 44, "MUSEUM" to 154, "MOVIE" to 89, "SHOPPING" to 59)) {
+			assertThat(activeOf(code)).describedAs(code).isEqualTo(total)
+		}
+
+		// 점수(활성 장소): 사적 500점 11곳, 시도 지정 400점 5곳, 주요 공원 200점 86곳, 한옥 카페 150점 2곳(V900 그대로), 스터디카페 100점 74곳
+		assertThat(
+			jdbc.queryForList("SELECT reward_point, COUNT(*) AS n FROM places WHERE active = TRUE AND reward_point IS NOT NULL GROUP BY reward_point ORDER BY reward_point")
+				.associate { (it["reward_point"] as Number).toInt() to (it["n"] as Number).toInt() },
+		).isEqualTo(mapOf(100 to 74, 150 to 2, 200 to 86, 400 to 5, 500 to 11))
+		assertThat(jdbc.queryForList("SELECT name FROM places WHERE reward_point = 500 ORDER BY name", String::class.java))
+			.containsExactly("경복궁", "경희궁", "구 러시아공사관", "덕수궁", "서울 남현동 요지", "성균관", "양천고성지", "운현궁", "종묘", "창경궁", "창덕궁")
+		assertThat(jdbc.queryForList("SELECT name FROM places WHERE reward_point = 400 ORDER BY name", String::class.java))
+			.containsExactly("보신각", "월산대군이정태실", "조계사", "홍건익가옥", "황학정")
+		// 500점은 모두 유적지, 200점은 모두 공원, 100점은 모두 스터디카페다(남은 스터디카페는 빠짐없이 100점)
+		fun codesOf(point: Int) = jdbc.queryForList(
+			"SELECT DISTINCT c.code FROM places p JOIN place_categories c ON c.id = p.category_id WHERE p.reward_point = $point", String::class.java,
+		)
+		assertThat(codesOf(500)).containsExactly("HERITAGE")
+		assertThat(codesOf(400)).containsExactly("HERITAGE")
+		assertThat(codesOf(200)).containsExactly("PARK")
+		assertThat(codesOf(100)).containsExactly("STUDY_CAFE")
+		// 뽈뽈 추천: V900 12 + V902 6에 사적 8곳과 주요 공원 83곳을 더해 109곳. 500점과 200점 장소는 모두 추천이고 400점·100점은 추천을 새로 받지 않았다
+		assertThat(count("SELECT COUNT(*) FROM places WHERE hot_type = 'CURATED'")).isEqualTo(109)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE reward_point IN (500, 200) AND (hot_type IS NULL OR hot_type <> 'CURATED')")).isZero()
+		assertThat(count("SELECT COUNT(*) FROM places WHERE hot_type = 'CURATED' AND active = FALSE")).isZero()
+		// 이름의 "근린"·"도시자연"만 다른 주요 공원도 붙였다(공공데이터 "여의도근린공원" = 카카오 "여의도공원")
+		assertThat(count("SELECT COUNT(*) FROM places WHERE name IN ('여의도공원', '선유도공원', '탑골공원', '효창공원') AND reward_point = 200 AND hot_type = 'CURATED'")).isEqualTo(4)
+		// 아직 열지 않은 곳(이름의 괄호 안에 "예정")은 5곳이고 모두 숨겼다. 점수와 추천도 주지 않았다
+		assertThat(jdbc.queryForList("SELECT name FROM places WHERE name LIKE '%(%예정)'", String::class.java)).containsExactlyInAnyOrder(
+			"온수근린공원 (2026년 12월 예정)", "신세계백화점 수서역점(2029년예정)", "증권박물관 (2028년 4월 예정)",
+			"국립한국문학관 (2027년 4월 예정)", "서울시립김병주도서관 (2027년 9월 예정)",
+		)
+		assertThat(count("SELECT COUNT(*) FROM places WHERE name LIKE '%(%예정)' AND active = TRUE")).isZero()
+		assertThat(count("SELECT COUNT(*) FROM places WHERE name LIKE '%(%예정)' AND (reward_point IS NOT NULL OR hot_type IS NOT NULL)")).isZero()
+
+		// 데모 기록(도착 인증, 파티 퀘스트)이 걸린 장소는 숨기지 않았다. 비활성은 전부터 비활성인 샘플 프랜차이즈 카페뿐이다
+		assertThat(
+			jdbc.queryForList(
+				"SELECT DISTINCT p.name FROM places p WHERE p.active = FALSE AND (p.id IN (SELECT place_id FROM completions) " +
+					"OR p.id IN (SELECT place_id FROM user_quests WHERE place_id IS NOT NULL))",
+				String::class.java,
+			),
+		).containsExactly("스타벅스 종로 일대 매장(샘플)")
+		// 숨김 예외 목록(scripts/tune-keep.json)의 7곳은 모두 활성이다. 카페이마와 반쥴은 예외가 아니면 카페 상한에 걸린다
+		assertThat(
+			count(
+				"SELECT COUNT(*) FROM places WHERE active = TRUE AND name IN ('카페이마', '반쥴', '어니언 안국(한옥 카페)', '차마시는뜰(한옥 찻집)', " +
+					"'블루포트 중앙대학교점', '스노우플라워 중앙대본점', '카공족 중앙대정문점')",
+			),
+		).isEqualTo(7)
+
+		// API에서도 경복궁은 500점이다(장소 값이 카테고리 기본 300을 덮는다)
+		mvc.perform(get("/places/1"))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.data.name").value("경복궁"))
+			.andExpect(jsonPath("$.data.rewardPoint").value(500))
 	}
 
 	@Test
@@ -196,7 +292,7 @@ class LocalSeedTest {
 	}
 
 	@Test
-	@DisplayName("도착 인증 시드: demo1은 4건 1050점, demo4는 3건 750점이고 내역 합계와 일치하며 경복궁은 demo1이 방문한 적 없다")
+	@DisplayName("도착 인증 시드: demo1은 4건 1350점, demo4는 3건 1050점이고 내역 합계와 일치하며 경복궁은 demo1이 방문한 적 없다")
 	fun completionsSeed() {
 		fun sum(email: String) = count(
 			"SELECT COALESCE(SUM(h.point), 0) FROM point_histories h JOIN users u ON u.id = h.user_id WHERE u.email = '$email'",
@@ -211,8 +307,9 @@ class LocalSeedTest {
 		// demo1과 demo4의 기록은 V920 그대로다
 		assertThat(count("SELECT COUNT(*) FROM completions WHERE user_id IN $demoOneAndFour")).isEqualTo(7)
 		assertThat(count("SELECT COUNT(*) FROM point_histories WHERE user_id IN $demoOneAndFour")).isEqualTo(7)
-		assertThat(sum("demo1@example.com")).isEqualTo(1050).isEqualTo(earned("demo1@example.com"))
-		assertThat(sum("demo4@example.com")).isEqualTo(750).isEqualTo(earned("demo4@example.com"))
+		// 경복궁과 창덕궁이 V904에서 500점이 되어(첫 방문 500, 재방문 250) demo1은 1050 -> 1350, demo4는 750 -> 1050이다
+		assertThat(sum("demo1@example.com")).isEqualTo(1350).isEqualTo(earned("demo1@example.com"))
+		assertThat(sum("demo4@example.com")).isEqualTo(1050).isEqualTo(earned("demo4@example.com"))
 		assertThat(
 			count(
 				"SELECT COUNT(*) FROM completions c JOIN places p ON p.id = c.place_id JOIN users u ON u.id = c.user_id" +
@@ -436,18 +533,21 @@ class LocalSeedTest {
 
 	private data class Ranked(val rank: Int, val nickname: String, val point: Int, val completionCount: Int)
 
-	/** V940(demo5~demo12)과 V920(demo1, demo4)의 계획. 시드를 바꾸면 이 표도 같이 바꾼다. */
+	/**
+	 * V940(demo5~demo12)과 V920(demo1, demo4)의 계획. 시드를 바꾸면 이 표도 같이 바꾼다.
+	 * 점수는 V904(17단계 보상 차등)를 적용한 값이다: 사적인 궁·종묘·성균관 500(재방문 250), 보신각 400, 주요 공원인 낙산공원·마로니에공원·탑골공원 200.
+	 */
 	private val plans: Map<String, Plan> = mapOf(
-		"demo1@example.com" to Plan("뽈뽈이", listOf(Day(2, 300, 1, 0), Day(3, 150, 1, 0), Day(6, 300, 1, 0), Day(9, 300, 1, 0))),
-		"demo4@example.com" to Plan("종로탐험가", listOf(Day(5, 150, 1, 0), Day(8, 300, 1, 0), Day(12, 300, 1, 0))),
-		"demo5@example.com" to Plan("북촌산책러", listOf(Day(0, 300, 1, 0), Day(1, 100, 1, 0), Day(2, 100, 1, 0), Day(3, 100, 1, 0), Day(4, 100, 1, 0), Day(5, 100, 1, 0), Day(6, 100, 1, 0), Day(9, 150, 1, 0), Day(21, 300, 1, 50), Day(40, 300, 1, 0))),
+		"demo1@example.com" to Plan("뽈뽈이", listOf(Day(2, 300, 1, 0), Day(3, 250, 1, 0), Day(6, 300, 1, 0), Day(9, 500, 1, 0))),
+		"demo4@example.com" to Plan("종로탐험가", listOf(Day(5, 250, 1, 0), Day(8, 300, 1, 0), Day(12, 500, 1, 0))),
+		"demo5@example.com" to Plan("북촌산책러", listOf(Day(0, 300, 1, 0), Day(1, 200, 1, 0), Day(2, 100, 1, 0), Day(3, 100, 1, 0), Day(4, 100, 1, 0), Day(5, 100, 1, 0), Day(6, 200, 1, 0), Day(9, 250, 1, 0), Day(21, 500, 1, 50), Day(40, 500, 1, 0))),
 		"demo6@example.com" to Plan("인사동고양이", listOf(Day(0, 500, 3, 0), Day(3, 300, 1, 0), Day(8, 100, 1, 0), Day(22, 300, 1, 0), Day(41, 300, 1, 0))),
-		"demo7@example.com" to Plan("광화문러너", listOf(Day(0, 100, 1, 0), Day(1, 200, 2, 100), Day(2, 300, 1, 0), Day(4, 100, 1, 0), Day(7, 300, 1, 0), Day(12, 300, 1, 0), Day(25, 300, 1, 0))),
+		"demo7@example.com" to Plan("광화문러너", listOf(Day(0, 100, 1, 0), Day(1, 200, 2, 100), Day(2, 500, 1, 0), Day(4, 100, 1, 0), Day(7, 300, 1, 0), Day(12, 300, 1, 0), Day(25, 500, 1, 0))),
 		"demo8@example.com" to Plan("한옥카페덕후", listOf(Day(0, 300, 2, 0), Day(1, 100, 1, 100), Day(2, 100, 1, 0), Day(6, 300, 1, 50), Day(10, 300, 1, 0), Day(23, 300, 1, 0))),
-		"demo9@example.com" to Plan("서촌탐방가", listOf(Day(0, 100, 1, 0), Day(2, 200, 2, 0), Day(5, 100, 1, 0), Day(8, 100, 1, 0), Day(15, 100, 1, 0))),
-		"demo10@example.com" to Plan("궁궐수집가", listOf(Day(0, 300, 1, 0), Day(1, 300, 1, 100), Day(8, 300, 1, 50), Day(9, 150, 1, 0), Day(10, 300, 1, 0), Day(13, 300, 1, 0), Day(20, 300, 1, 0), Day(45, 300, 1, 0))),
+		"demo9@example.com" to Plan("서촌탐방가", listOf(Day(0, 100, 1, 0), Day(2, 200, 2, 0), Day(5, 200, 1, 0), Day(8, 100, 1, 0), Day(15, 100, 1, 0))),
+		"demo10@example.com" to Plan("궁궐수집가", listOf(Day(0, 500, 1, 0), Day(1, 500, 1, 100), Day(8, 500, 1, 50), Day(9, 250, 1, 0), Day(10, 500, 1, 0), Day(13, 500, 1, 0), Day(20, 300, 1, 0), Day(45, 500, 1, 0))),
 		"demo11@example.com" to Plan("도서관메이트", listOf(Day(1, 300, 1, 50), Day(3, 300, 1, 0), Day(6, 300, 1, 0), Day(14, 300, 1, 0), Day(30, 300, 1, 0))),
-		"demo12@example.com" to Plan("종로뚜벅이", listOf(Day(5, 100, 1, 0), Day(11, 100, 1, 0), Day(14, 100, 1, 0), Day(33, 300, 1, 0))),
+		"demo12@example.com" to Plan("종로뚜벅이", listOf(Day(5, 200, 1, 0), Day(11, 200, 1, 0), Day(14, 200, 1, 0), Day(33, 400, 1, 0))),
 	)
 
 	private val rankingAccounts = (5..12).map { "demo$it@example.com" }
@@ -599,8 +699,8 @@ class LocalSeedTest {
 	@DisplayName("랭킹 확인용 계정의 누적 점수는 고정값이고 포인트 요약 API와 일치하며, 오늘 받은 점수는 오늘 기록과 같다")
 	fun rankingAccountTotals() {
 		val expectedTotals = mapOf(
-			"demo5@example.com" to 1700, "demo6@example.com" to 1500, "demo7@example.com" to 1700, "demo8@example.com" to 1550,
-			"demo9@example.com" to 600, "demo10@example.com" to 2400, "demo11@example.com" to 1550, "demo12@example.com" to 600,
+			"demo5@example.com" to 2400, "demo6@example.com" to 1500, "demo7@example.com" to 2100, "demo8@example.com" to 1550,
+			"demo9@example.com" to 700, "demo10@example.com" to 3700, "demo11@example.com" to 1550, "demo12@example.com" to 1000,
 		)
 		for ((email, total) in expectedTotals) {
 			val plan = plans.getValue(email)
