@@ -1,0 +1,22 @@
+# 실서버 리버스 프록시(caddy:2). compose.prod.yml이 /etc/caddy/Caddyfile로 붙인다.
+# {$DOMAIN}은 .env의 DOMAIN이다.
+#   - 고정 IP를 대시로 바꾼 sslip.io 이름(예: 3-35-0-1.sslip.io): Caddy가 Let's Encrypt 인증서를 자동으로 받고 갱신한다(80, 443이 밖에서 열려 있어야 함)
+#   - localhost(PC 리허설): Caddy 내부 CA 인증서로 뜬다. 기기가 믿지 않으므로 curl -k로 확인한다
+# http:// 요청은 Caddy가 https://로 돌려보낸다.
+#
+# X-Forwarded-For: trusted_proxies를 두지 않았으므로 Caddy는 밖에서 들어온 X-Forwarded-* 헤더를 믿지 않고
+# 실제 접속 IP로 새로 채워 app에 넘긴다. 위조한 X-Forwarded-For는 app까지 가지 않는다(근거는 docs/deploy.md "클라이언트 IP").
+{$DOMAIN} {
+	# 사진 업로드는 10MB까지(application.yml의 multipart 상한). 여유를 1MB 두고 그보다 큰 요청은 여기서 끊는다(413)
+	request_body {
+		max_size 11MB
+	}
+
+	reverse_proxy app:8080
+
+	# 접근 로그를 표준 출력으로 남긴다(docker compose logs caddy). Authorization, Cookie 헤더 값은 Caddy가 기본으로 가린다
+	log {
+		output stdout
+		format console
+	}
+}

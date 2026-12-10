@@ -45,3 +45,15 @@ out/
 ### 환경 변수 / 로컬 업로드 파일 ###
 .env
 uploads/
+
+### 실서버 배포(deploy/) 비밀값과 산출물 ###
+# 실서버 .env는 VM에서만 만든다(본보기는 deploy/.env.example). PC 리허설로 deploy/에 만든 것도 올리지 않는다
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+# SSH 개인 키, DB 백업(개인정보 포함), push-jar.sh가 만드는 묶음(app.jar 포함)
+*.pem
+deploy/backups/
+backups/
+*.sql.gz
+deploy/app.jar
