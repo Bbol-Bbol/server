@@ -41,7 +41,7 @@ class QuestService(
 ) {
 
 	/**
-	 * 퀘스트 수락. 검사 순서: 장소 없음(비활성 포함) PLACE404 -> 오늘 이미 인증 COMPLETION409 -> 이미 진행 중 QUEST409.
+	 * 퀘스트 수락. 검사 순서: 장소 없음(비활성, 기간 밖의 행사 포함) PLACE404 -> 오늘 이미 인증 COMPLETION409 -> 이미 진행 중 QUEST409.
 	 * 동시 요청은 하루 1회 유니크 제약([UNIQUE_CONSTRAINT]) 위반만 QUEST409로 바꾼다.
 	 */
 	@Transactional
@@ -88,7 +88,7 @@ class QuestService(
 	}
 
 	/**
-	 * 진행 중인 퀘스트 목록: 수락한 순서(같으면 수락 id순). 오늘 인증한 장소와 비활성(폐업) 장소는 뺀다.
+	 * 진행 중인 퀘스트 목록: 수락한 순서(같으면 수락 id순). 오늘 인증한 장소, 비활성(폐업) 장소, 기간이 끝난 행사 장소는 뺀다.
 	 * 쿼리는 수락 기록 1번, 장소 1번, 인증 상태 2번으로 고정이다(N+1 없음).
 	 */
 	fun inProgress(userId: Long): QuestListResponse {

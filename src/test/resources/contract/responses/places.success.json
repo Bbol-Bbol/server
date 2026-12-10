@@ -9,6 +9,8 @@
     "$.data": "object",
     "$.data.places": "array",
     "$.data.places[]": "object",
+    "$.data.places[].availableFrom": "date|null",
+    "$.data.places[].availableUntil": "date|null",
     "$.data.places[].category": "string",
     "$.data.places[].distance": "integer",
     "$.data.places[].expectedPoint": "integer",

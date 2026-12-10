@@ -65,7 +65,7 @@ class PlaceReviewController(
 			"- `items[]`: 쓴 사람의 `nickname`, `profileColor`(고르지 않았으면 null), `profileImageUrl`(사진이 없으면 null)과 `content`(키워드만 고르면 null), " +
 			"`tags`, `photoUrl`(사진이 없으면 null), `visitedAt`(이 한줄평의 방문 시각), `createdAt`, `updatedAt`, `isMine`(내 한줄평이면 true), `hidden`. 내 한줄평도 목록에 들어 있습니다.\n" +
 			"- 신고 3명으로 숨긴 한줄평은 다른 사람에게는 안 나오고, 쓴 사람의 목록에만 `hidden: true`로 나옵니다.\n" +
-			"- 없거나 비활성인 장소는 `PLACE404`입니다.\n\n" +
+			"- 없거나 비활성인 장소는 `PLACE404`입니다. 기간이 끝난 행사 장소는 상세(`GET /places/{placeId}`)가 `PLACE404`여도 한줄평 목록은 그대로 나옵니다(내 기록에서 다시 볼 수 있게).\n\n" +
 			"**Notion과 다른 점**: Notion에 없는 API입니다.",
 	)
 	@ApiErrorCodes("COMMON400", "PLACE404")

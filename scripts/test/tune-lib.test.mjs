@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { REGIONS } from '../lib/collect-lib.mjs';
 import {
   CURATED, MATCH_METERS, PARK_LOOSE_WORDS, POINTS, RECONFIRM_TITLE, TUNE_CAPS, bestMatch, capKeepIds, demoSeedCheck, farExactMatches, finalState,
-  findMatches, heritageRule, isNotOpenName, isSmallLibraryName, keepNamesOf, nameRelation, normalizeName, oneSeedPerItem, seedPlacesFromSql,
+  findMatches, heritageRule, hiddenIdsOfUpdateSql, isNotOpenName, isSmallLibraryName, keepNamesOf, nameRelation, normalizeName, oneSeedPerItem, seedPlacesFromSql,
   sqlStringLiterals, summarize, toReportMarkdown, toUpdateSql, tunePlaces, updateStatement,
 } from '../lib/tune-lib.mjs';
 
@@ -273,6 +273,20 @@ test('tunePlaces: 스터디카페는 V903에서 3km 칸마다 1곳만 남기고,
   }
 });
 
+test('tunePlaces: 숨김 예외로 남긴 곳도 점수 규칙의 대상이다(상한에 걸렸지만 예외로 남은 스터디카페도 100점)', () => {
+  const top = place('남는 스터디카페', 'STUDY_CAFE', { lng: 127.005 });
+  const kept = place('데모 스터디카페', 'STUDY_CAFE', { lng: 127.015 });
+  const r = tune({ places: [top, kept], candidates: [cand(top, 1), cand(kept, 2)], keepNames: ['데모 스터디카페'] });
+  const d = decisionOf(r, '데모 스터디카페');
+  assert.equal(d.hide, null);
+  assert.equal(d.keptBy.reason, 'study-cafe-cap');
+  assert.deepEqual(finalState(d), { active: true, rewardPoint: 100, hotType: null });
+  // 예외가 아니면 숨고 점수도 없다
+  const without = decisionOf(tune({ places: [top, kept], candidates: [cand(top, 1), cand(kept, 2)] }), '데모 스터디카페');
+  assert.equal(without.hide.reason, 'study-cafe-cap');
+  assert.equal(without.score, null);
+});
+
 test('tunePlaces: 유적지는 국가유산 종목에 따라 500점+추천 또는 400점, 규칙 밖 종목과 지정 해제는 그대로', () => {
   const palace = place('경복궁', 'HERITAGE', { file: 'V900', lat: 37.50, hotType: CURATED });
   const sajeok = place('양천고성지', 'HERITAGE', { lat: 37.52 });
@@ -523,6 +537,21 @@ test('updateStatement, toUpdateSql: kakao_place_id 기준 UPDATE만 만들고 �
   // 입력 순서가 달라도 같은 SQL이 나온다
   const again = toUpdateSql(tune({ ...input, places: [...input.places].reverse() }).decisions, { header: ['생성: 테스트', '둘째 줄'] });
   assert.equal(again.sql, sql);
+});
+
+test('hiddenIdsOfUpdateSql: 갱신 SQL에서 숨긴 장소(active = FALSE)의 kakao_place_id만 읽는다', () => {
+  const decisions = [
+    { kakaoPlaceId: '11', name: '숨긴 카페', active: true, hide: { reason: 'cafe-cap' }, score: null },
+    { kakaoPlaceId: "SAMPLE-0'1", name: '원래 비활성', active: false, hide: null, score: null },
+    { kakaoPlaceId: '12', name: '점수만 바뀜', active: true, hide: null, score: { rule: 'park', rewardPoint: 200, curated: true } },
+  ];
+  // 머리말(주석)에 같은 모양의 글자가 있어도 읽지 않는다
+  const { sql, statements } = toUpdateSql(decisions, { header: ["UPDATE places SET active = FALSE WHERE kakao_place_id = '99';"] });
+  assert.equal(statements, 3);
+  assert.deepEqual(hiddenIdsOfUpdateSql(sql), ["SAMPLE-0'1", '11']);
+  // 줄 끝이 CRLF여도 같다(Windows에서 받은 파일)
+  assert.deepEqual(hiddenIdsOfUpdateSql(sql.replace(/\n/g, '\r\n')), ["SAMPLE-0'1", '11']);
+  assert.deepEqual(hiddenIdsOfUpdateSql(''), []);
 });
 
 test('sqlStringLiterals: 문자열 값을 꺼내고 주석 안의 것은 뺀다', () => {

@@ -10,6 +10,8 @@ import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDate
 
 /**
  * 장소 추천. 온보딩 정보(연령대, 성별, 관심 카테고리)와 인증 집계로 구역을 나눠 돌려준다.
@@ -26,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional
  * - 관심 카테고리, 뽈뽈 추천: 오늘 인증한 곳은 뒤로 → 안 가본 곳 먼저 → 가까운 순 → id순
  *
  * 장소마다 해당하는 근거를 모두 배지로 단다([RecommendationContext.badgesOf]). 배지는 어느 구역에 있든 같다.
- * 보충 반경의 바운딩 박스 안 활성 장소를 한 번 읽어 메모리에서 거리로 거르고 나눈다(GET /places와 같은 방식. 장소가 수백 곳이라 충분하다).
+ * 보충 반경의 바운딩 박스 안 지금 열린 장소(활성이고 오늘이 기간 안)를 한 번 읽어 메모리에서 거리로 거르고 나눈다(GET /places와 같은 방식. 장소가 수백 곳이라 충분하다).
+ * 기간 한정 장소(행사)는 기간 안에만 후보가 되고, 뽈뽈 추천(CURATED)이면 그 구역에 들어간다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -36,6 +39,7 @@ class PlaceRecommendationService(
 	private val userStateProvider: PlaceUserStateProvider,
 	private val acceptanceProvider: PlaceAcceptanceProvider,
 	private val properties: RecommendationProperties,
+	private val clock: Clock,
 ) {
 
 	private data class Candidate(val place: Place, val distance: Double, val state: PlaceUserState)
@@ -55,7 +59,7 @@ class PlaceRecommendationService(
 		val maxRadius = properties.fallbackRadiusM.toDouble()
 		val box = GeoDistance.boundingBox(c.lat, c.lng, maxRadius)
 		// 빈 컬렉션 IN 절을 피하려고 카테고리 조건에는 더미 값을 넘긴다(전체 조회)
-		val nearby = placeRepository.findInBox(box.minLat, box.maxLat, box.minLng, box.maxLng, true, setOf(""))
+		val nearby = placeRepository.findInBox(box.minLat, box.maxLat, box.minLng, box.maxLng, true, setOf(""), LocalDate.now(clock))
 			.map { it to GeoDistance.haversineMeters(c.lat, c.lng, it.lat, it.lng) }
 			.filter { (_, d) -> d <= maxRadius }
 		val states = userStateProvider.statesFor(userId, nearby.map { (p, _) -> p.id!! })

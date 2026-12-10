@@ -60,7 +60,7 @@ class UserQuestCreationService(
 			rateLimiter.reservePlaceVerify(userId) // 카카오를 부르기 전에 센다
 			placeCandidateService.resolveKakao(input.kakaoPlaceId, input.placeName!!, input.lat!!, input.lng!!)
 		} else {
-			placeCandidateService.resolveExisting(input.placeId!!)
+			placeCandidateService.resolveExisting(input.placeId!!, input.questDate)
 		}
 
 	private fun save(userId: Long, input: ValidCreate, place: ResolvedPlace, now: LocalDateTime): UserQuest {

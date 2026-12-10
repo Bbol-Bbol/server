@@ -43,7 +43,8 @@ class CompletionController(
 			"- 검사 순서: 온보딩 완료(`COMPLETION4031`) → 장소(`PLACE404`) → 같은 장소는 하루 1번(`COMPLETION409`) → 모의 위치(`COMPLETION4003`) → 정확도 100m 이하(`COMPLETION4002`) → 장소의 인증 반경 안(`COMPLETION4001`)\n" +
 			"- 점수: 첫 방문은 장소 점수 전액, 재방문은 절반(내림)입니다. `totalPoint`는 적립한 뒤의 내 전체 포인트입니다.\n" +
 			"- 첫 방문이면 `photoDeadline`(인증 + 1시간)까지 사진을 올려 보너스 50점(`photoBonusPoint`)을 받을 수 있습니다. 재방문이면 `photoBonusPoint`는 0, `photoDeadline`은 null입니다.\n" +
-			"- \"하루\"는 한국 시간 날짜 기준입니다.\n\n" +
+			"- \"하루\"는 한국 시간 날짜 기준입니다.\n" +
+			"- 기간 한정 장소(행사)는 오늘이 기간(`availableFrom`~`availableUntil`) 밖이면 없는 장소와 같이 `PLACE404`입니다.\n\n" +
 			"**Notion과 다른 점**: 온보딩 미완료 코드(`COMPLETION4031`)와 검사 순서는 Notion에 없어서 정한 값입니다.",
 	)
 	@ApiCreated

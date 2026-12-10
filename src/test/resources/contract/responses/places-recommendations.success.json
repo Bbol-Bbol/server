@@ -12,6 +12,8 @@
     "$.data.sections[].category": "string|null",
     "$.data.sections[].places": "array",
     "$.data.sections[].places[]": "object",
+    "$.data.sections[].places[].availableFrom": "date|null",
+    "$.data.sections[].places[].availableUntil": "date|null",
     "$.data.sections[].places[].badges": "array",
     "$.data.sections[].places[].badges[]": "object",
     "$.data.sections[].places[].badges[].label": "string",

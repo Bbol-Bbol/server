@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
+import java.time.LocalDate
 
 /**
  * 장소 고르기 서비스(가짜 카카오 + 실제 DB). 가짜 카카오의 고정 데이터는 FakeKakaoLocalClient.DOCS다.
@@ -52,12 +53,14 @@ class PlaceCandidateServiceTest {
 
 	private fun savePlace(
 		kakaoId: String, name: String, category: String, radius: Int, lat: Double, lng: Double, active: Boolean = true,
+		from: LocalDate? = null, until: LocalDate? = null,
 	): Long {
 		val place = places.saveAndFlush(
 			Place(
 				category = categories.findAll().first { it.code == category }, name = name, address = "서울 종로구 DB주소 1", roadAddress = null,
 				phone = null, lat = lat, lng = lng, radiusM = radius, notifyRadiusM = radius + 100, rewardPoint = null,
 				kakaoPlaceId = kakaoId, kakaoPlaceUrl = "https://example.com/$kakaoId", hotType = null, active = active,
+				availableFrom = from, availableUntil = until,
 			),
 		)
 		return place.id!!.also { created += it }
@@ -272,8 +275,9 @@ class PlaceCandidateServiceTest {
 	@Test
 	@DisplayName("placeId로 고르면 장소의 값을 그대로 쓰고, 없거나 비활성이면 PLACE404다")
 	fun resolveExisting() {
+		val questDate = LocalDate.of(2026, 12, 18)
 		val id = savePlace("fx-existing-1", "기존카페", "CAFE", radius = 120, lat = 37.58, lng = 126.98)
-		val p = service.resolveExisting(id)
+		val p = service.resolveExisting(id, questDate)
 		assertThat(p.placeId).isEqualTo(id)
 		assertThat(p.kakaoPlaceId).isEqualTo("fx-existing-1")
 		assertThat(p.name).isEqualTo("기존카페")
@@ -281,8 +285,29 @@ class PlaceCandidateServiceTest {
 		assertThat(p.categoryCode).isEqualTo("CAFE")
 
 		val inactive = savePlace("fx-existing-2", "폐업카페", "CAFE", radius = 120, lat = 37.58, lng = 126.98, active = false)
-		assertThat(errorCode { service.resolveExisting(inactive) }).isEqualTo("PLACE404")
-		assertThat(errorCode { service.resolveExisting(987654321L) }).isEqualTo("PLACE404")
+		assertThat(errorCode { service.resolveExisting(inactive, questDate) }).isEqualTo("PLACE404")
+		assertThat(errorCode { service.resolveExisting(987654321L, questDate) }).isEqualTo("PLACE404")
+	}
+
+	@Test
+	@DisplayName("기간 한정 장소(행사)는 수행일이 기간 안일 때만 고를 수 있다: 시작일과 종료일 당일은 되고, 그 밖의 날은 PLACE404다")
+	fun resolveExistingEventPeriod() {
+		val from = LocalDate.of(2026, 12, 12)
+		val until = LocalDate.of(2026, 12, 25)
+		val id = savePlace("fx-event-1", "겨울축제", "EVENT", radius = 300, lat = 37.58, lng = 126.98, from = from, until = until)
+
+		for (date in listOf(from, from.plusDays(3), until)) {
+			val p = service.resolveExisting(id, date)
+			assertThat(p.placeId).isEqualTo(id)
+			assertThat(p.radiusM).isEqualTo(300)
+			assertThat(p.categoryCode).isEqualTo("EVENT")
+		}
+		assertThat(errorCode { service.resolveExisting(id, from.minusDays(1)) }).isEqualTo("PLACE404")
+		assertThat(errorCode { service.resolveExisting(id, until.plusDays(1)) }).isEqualTo("PLACE404")
+
+		// 비활성이면 기간 안이어도 PLACE404다
+		val closed = savePlace("fx-event-2", "취소된축제", "EVENT", radius = 300, lat = 37.58, lng = 126.98, active = false, from = from, until = until)
+		assertThat(errorCode { service.resolveExisting(closed, from) }).isEqualTo("PLACE404")
 	}
 
 	// ---- 후보 검색(search) 입력 검증

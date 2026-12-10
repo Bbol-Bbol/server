@@ -14,6 +14,7 @@ import com.bbolbbol.server.global.error.ValidationErrors
 import com.bbolbbol.server.global.infra.kakao.KakaoLocalClient
 import com.bbolbbol.server.global.infra.kakao.KakaoPlaceDoc
 import org.springframework.stereotype.Service
+import java.time.LocalDate
 
 /** 퀘스트가 스냅숏으로 저장할 장소. placeId는 places의 장소일 때만 값이 있다. */
 data class ResolvedPlace(
@@ -128,9 +129,13 @@ class PlaceCandidateService(
 		return (if (cut.isNotEmpty() && cut.last().isHighSurrogate()) cut.dropLast(1) else cut).trim()
 	}
 
-	/** 이미 있는 장소(places)로 퀘스트를 만들 때. 없거나 운영하지 않는(비활성) 장소면 PLACE404다. */
-	fun resolveExisting(placeId: Long): ResolvedPlace {
-		val place = placeQueryService.findSnapshot(placeId) ?: throw BusinessException(PlaceErrorCode.PLACE_NOT_FOUND)
+	/**
+	 * 이미 있는 장소(places)로 퀘스트를 만들 때. 없거나 운영하지 않는(비활성) 장소면 PLACE404다.
+	 * 기간 한정 장소(행사)는 수행일(questDate)이 그 기간 안이어야 한다. 밖이면 없는 장소와 같이 PLACE404다
+	 * (만든 뒤에는 스냅숏 좌표로 인증하므로 여기서 막지 않으면 끝난 행사 자리에서 인증하게 된다).
+	 */
+	fun resolveExisting(placeId: Long, questDate: LocalDate): ResolvedPlace {
+		val place = placeQueryService.findSnapshotOpenOn(placeId, questDate) ?: throw BusinessException(PlaceErrorCode.PLACE_NOT_FOUND)
 		return ResolvedPlace.of(place)
 	}
 

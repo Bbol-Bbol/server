@@ -6,12 +6,15 @@ import com.bbolbbol.server.domain.place.entity.PlaceCategory
 import com.bbolbbol.server.domain.place.service.PlaceTodayCompletion
 import com.bbolbbol.server.domain.place.service.PlaceUserState
 import com.fasterxml.jackson.annotation.JsonProperty
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /*
  * 응답 DTO 모음(명세 필드명 그대로).
  * isHot, isCompleted, isAccepted는 @get:JsonProperty로 키를 명시해 고정한다(Jackson 3 + kotlin module은 없어도 isHot으로 나오는 것을 확인했지만, 계약이라 방어한다).
  * isAccepted(진행 중인 퀘스트인지: 오늘 수락했고 아직 인증하지 않음)는 명세에 없는 필드이고 값은 PlaceAcceptanceProvider(quest 도메인)가 준다.
+ * availableFrom, availableUntil(기간 한정 장소가 열리는 첫날과 마지막 날, "2026-12-25" 형식, 그날 포함)과 상세의 imageUrl도 명세에 없는 필드다.
+ * 일반 장소는 셋 다 null이다. 기간 밖의 장소는 응답에 나오지 않으므로(PLACE404) 응답에 담긴 기간은 늘 오늘을 포함한다.
  */
 
 data class CategoryItem(val code: String, val name: String, val rewardPoint: Int) {
@@ -38,6 +41,8 @@ data class PlaceSummary(
 	val visitedBefore: Boolean,
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
 	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
+	val availableFrom: LocalDate?,
+	val availableUntil: LocalDate?,
 ) {
 	companion object {
 		fun of(p: Place, distanceM: Double, s: PlaceUserState, hotType: HotType?, accepted: Boolean): PlaceSummary {
@@ -58,15 +63,20 @@ data class PlaceSummary(
 				visitedBefore = s.visitedBefore,
 				isCompleted = s.completedToday,
 				isAccepted = accepted,
+				availableFrom = p.availableFrom,
+				availableUntil = p.availableUntil,
 			)
 		}
 	}
 }
 
-/** 추천 근거 배지의 종류. 앱은 type으로 색·아이콘을 고르고 label을 그대로 보여준다. */
-enum class BadgeType { AGE_GENDER_POPULAR, AGE_POPULAR, GENDER_POPULAR, INTEREST, CURATED }
+/**
+ * 추천 근거 배지의 종류. 앱은 type으로 색·아이콘을 고르고 label을 그대로 보여준다.
+ * EVENT는 기간 한정 장소(행사)의 종료일 배지다(label 예: "12/25까지").
+ */
+enum class BadgeType { AGE_GENDER_POPULAR, AGE_POPULAR, GENDER_POPULAR, INTEREST, CURATED, EVENT }
 
-/** 추천 근거 배지. label 예: "20대 남성 인기", "카페", "뽈뽈 추천" */
+/** 추천 근거 배지. label 예: "20대 남성 인기", "카페", "뽈뽈 추천", "12/25까지" */
 data class Badge(val type: BadgeType, val label: String)
 
 /** 추천 구역의 종류. 응답에는 이 순서로, 장소가 있는 구역만 담는다. */
@@ -97,13 +107,16 @@ data class RecommendedPlace(
 	val visitedBefore: Boolean,
 	@get:JsonProperty("isCompleted") val isCompleted: Boolean,
 	@get:JsonProperty("isAccepted") val isAccepted: Boolean,
+	val availableFrom: LocalDate?,
+	val availableUntil: LocalDate?,
 	val reason: String,
 	val badges: List<Badge>,
 ) {
 	companion object {
 		fun of(s: PlaceSummary, reason: String, badges: List<Badge>) = RecommendedPlace(
 			s.placeId, s.name, s.category, s.lat, s.lng, s.distance, s.radius, s.notifyRadius, s.rewardPoint,
-			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, s.isAccepted, reason, badges,
+			s.expectedPoint, s.isHot, s.hotType, s.visitedBefore, s.isCompleted, s.isAccepted,
+			s.availableFrom, s.availableUntil, reason, badges,
 		)
 	}
 }
@@ -138,6 +151,10 @@ data class PlaceDetail(
 	/** 오늘 이 장소에서 한 내 인증(인증 번호, 시각, 사진 여부, 사진 보너스 마감). 오늘 인증하지 않았으면 null. */
 	val todayCompletion: PlaceTodayCompletion?,
 	val badges: List<Badge>,
+	val availableFrom: LocalDate?,
+	val availableUntil: LocalDate?,
+	/** 대표 이미지의 외부 주소(행사 포스터). 토큰 없이 받는 주소다. 없으면 null. */
+	val imageUrl: String?,
 	/** 이 장소를 다녀간 사람들(방문자 수, 연령대·성별·관심사 구성, 많이 고른 키워드). */
 	val visitorStats: VisitorStats,
 ) {
@@ -177,6 +194,9 @@ data class PlaceDetail(
 				myLastCompletedAt = s.myLastCompletedAt,
 				todayCompletion = todayCompletion,
 				badges = badges,
+				availableFrom = p.availableFrom,
+				availableUntil = p.availableUntil,
+				imageUrl = p.imageUrl,
 				visitorStats = visitorStats,
 			)
 		}

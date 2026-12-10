@@ -496,6 +496,15 @@ export function toUpdateSql(decisions, { header = [] } = {}) {
 }
 
 /**
+ * 갱신 SQL(toUpdateSql이 쓴 V904, 04)에서 숨긴 장소의 kakao_place_id를 읽는다(updateStatement가 쓴 "active = FALSE" 줄, 쓰인 순서).
+ * 다른 스크립트(collect-events.mjs)가 지금 지도에 나오지 않는 장소를 알 때 쓴다.
+ */
+export function hiddenIdsOfUpdateSql(sql) {
+  const found = String(sql ?? '').matchAll(/^UPDATE places SET active = FALSE WHERE kakao_place_id = '((?:[^']|'')*)';/gm);
+  return [...found].map((m) => m[1].replace(/''/g, "'"));
+}
+
+/**
  * SQL 글자에서 문자열 값('…')을 모두 꺼낸다('' 이스케이프를 푼다). -- 주석 안의 것은 빼고, 값마다 줄 번호를 붙인다.
  * 데모 시드가 장소를 이름으로 쓰는 곳(p.name = '…', VALUES의 place_name)을 찾을 때 쓴다.
  * @returns [{ value, line }]

@@ -268,3 +268,54 @@ node scripts/tune-places.mjs --demo-seed ../deploy/deploy/seed-demo/03-activity.
 - 정식 API(`SEOUL_OPEN_API_KEY`)로 전체를 받는 것은 **미검증**이다(인증키 없음). 서비스 이름과 필드 이름은 열린데이터광장의 공개 샘플 키로 한 줄씩만 확인했다.
 - 갱신 SQL은 local 시드 `db/seed-local/V904__tune_places.sql`로 옮겨 H2에서 돌려 확인했다(`LocalSeedTest`의 `tunedPlaces`: 숨김 수, 점수별 수, 뽈뽈 추천 수, 데모 시드 장소가 숨지 않음). 2026-12-09 local 서버로도 확인했다(종로·강남·홍대·노원·잠실·여의도 `/places`에 작은도서관 없음, 경복궁 500점, 여섯 곳 모두 추천에 뽈뽈 추천 구역이 나옴). PostgreSQL에서 돌려 보는 것은 **미검증**이다(확인한 날 Docker 엔진이 꺼져 있었다).
 - 이용 조건: 서울 열린데이터광장 두 데이터는 안내 페이지에 "이용허락범위 제한 없음"(2026-12-09 확인). 국가유산청 오픈API는 안내 페이지에 이용허락 유형과 호출 제한이 적혀 있지 않아 **미확인**이다. 공공데이터는 판정에만 쓰고 원문을 DB나 앱에 싣지 않는다.
+
+## 기간 한정 행사 장소(17단계, `collect-events.mjs`)
+
+서울시 문화행사 정보(서울 열린데이터광장 OA-15486)에서 **축제와 짧은 무료 전시**를 골라 기간 한정 장소(카테고리 `EVENT`, V705)의 INSERT를 만든다. 카카오 API는 부르지 않는다.
+행사 장소는 기간(`available_from`~`available_until`, 양 끝 포함) 밖의 날에는 목록, 추천, 상세, 수락, 도착 인증에 나오지 않는다. 날짜가 지나면 저절로 안 보이고, 새 행사는 스크립트를 다시 돌려야 들어온다(실행한 날의 사본이다).
+
+```powershell
+# 계획만 확인(네트워크, 키 불필요)
+node scripts/collect-events.mjs --dry-run
+
+# (가) 미리 받아 둔 파일로 고르기(네트워크 없음). --in을 주지 않으면 scripts/out/pubdata/events/events.json을 읽는다
+node scripts/collect-events.mjs --today 2026-12-09
+#    -> scripts/out/events.sql(초안), scripts/out/events-report.md, scripts/out/events-report.json
+
+# (나) 정식 API로 받기. 열린데이터광장 인증키는 환경변수로만 준다(파일, 코드, 로그에 적지 않는다)
+$env:SEOUL_OPEN_API_KEY = "<인증키>"; node scripts/collect-events.mjs
+
+# 리포트를 확인한 뒤 시드 파일 쓰기(2026-12-09에 쓴 명령, 경로는 작업 폴더에 맞춘다)
+node scripts/collect-events.mjs --today 2026-12-09 `
+  --sql-out src/main/resources/db/seed-local/V905__seed_places_events.sql `
+  --deploy-sql-out ../deploy/deploy/seed-demo/05-events.sql
+```
+
+- 입력 순서: `--in <json...>`(여러 파일, 화면용 주소 응답이나 줄 배열) → 환경변수 `SEOUL_OPEN_API_KEY`가 있으면 정식 API(서비스 `culturalEventInfo`, 200줄씩) → 없으면 기본 파일. 인증키는 화면과 오류 문구에 `{KEY}`로만 나온다. 받기 함수(`scripts/lib/pubdata-fetch.mjs`)는 `fetch-pubdata.mjs`와 같이 쓴다.
+- `--today`(기본: 오늘, 한국 시간)부터 `--until`(기본: 그 해 12-31)까지를 "창"이라 하고, 이 사이에 하루라도 열리는 행사만 본다. 같은 결과를 다시 만들려면 `--today`를 고정한다.
+
+고르는 기준(상수는 `scripts/lib/events-lib.mjs`):
+
+| 단계 | 기준 |
+| --- | --- |
+| 중복 | 행사 번호(`HMPG_ADDR`의 `cultcode`)가 같으면 하나만. 번호가 없는 줄은 뺀다 |
+| 기간 | `STRTDATE`·`END_DATE`가 있고 뒤집히지 않았으며 창과 겹친다 |
+| 종류 | 분류(`CODENAME`)가 `축제-`로 시작하면 모두. `전시/미술`은 `IS_FREE`가 `무료`이고 31일 이하(시작일·종료일 포함)만. 공연과 교육/체험은 넣지 않는다 |
+| 좌표 | 서울 범위(위도 37.4~37.72, 경도 126.7~127.2) 안. 원본은 `LAT`·`LOT`가 뒤바뀐 줄이 있어 바로잡고, 숫자 뒤의 군더더기는 버린다 |
+| 길이 | 이름 100자(넘으면 앞의 `[주최]`를 빼고 자름), 행사 주소 255자와 포스터 주소 500자(넘으면 그 행사를 뺌) |
+| 이름 | 기존 장소 시드(V900, V902, V903)나 먼저 고른 행사와 이름이 같으면 뺀다(데모 시드가 장소를 이름으로 찾는다) |
+| 같은 자리 | 좌표가 10m 안인 행사끼리는 하나만 남긴다. 종료일이 늦은 것이 남고, 같으면 행사 번호가 작은 것(`SAME_SPOT_METERS`). 같은 건물에서 이어 열리는 행사는 좌표가 똑같아 핀이 겹친다 |
+
+- 장소 행: `kakao_place_id = 'SEOUL-EVENT-<행사 번호>'`, `kakao_place_url = HMPG_ADDR`(서울문화포털 행사 상세. 컬럼 이름은 카카오지만 값은 행사 링크다, deviation), `image_url = MAIN_IMG`, 점수는 NULL(카테고리 기본 500점), `hot_type = 'CURATED'`. 축제는 인증 반경 300m·알림 500m, 전시는 100m·200m.
+- 주소(`address`)는 원본에 주소가 없어 `서울 <자치구> <장소 이름>`으로 만든 표시용 값이다(장소 이름에 이미 자치구나 "서울시 …" 주소가 있으면 그대로). 전화는 문의 값이 전화번호 하나로 깨끗할 때만 넣는다.
+- local 시드(`--sql-out`)는 평범한 `INSERT … VALUES`, 실서버용(`--deploy-sql-out`)은 `INSERT … SELECT … WHERE NOT EXISTS (같은 kakao_place_id)`라 두 번 돌려도 한 번만 들어간다(이미 넣은 행사의 이름과 날짜는 고치지 않는다). 실서버용은 다른 실서버 시드처럼 첫 문장으로 세션 시간대를 한국으로 맞춘다. 둘 다 손으로 고치지 않는다.
+- 기존 장소와 가까운 행사는 **빼지 않는다**. 행사 좌표에서 50m 안(`NEAR_PLACE_METERS`)에 기존 장소(V900, V902, V903)가 있으면 리포트 4절에 적기만 한다(제야의 종 타종행사와 보신각처럼 원래 같은 곳이다). 시드 폴더에 `V904__tune_places.sql`이 있으면 거기서 숨긴 장소를 "숨긴 곳"으로 표시한다.
+- 리포트(`events-report.md`): 숫자, 고른 행사(종류, 분류, 이름, 기간, 주소, 반경), 뺀 것과 이유(같은 자리라 뺀 것은 남긴 행사 이름까지), 기존 장소와 50m 안에 있는 행사, 참고(이름이나 좌표를 고친 행사).
+- **출처 표시**: 공공누리 제1유형이라 앱의 행사 화면에 "행사 정보: 서울 열린데이터광장"을 적는다. 포스터는 서울문화포털 주소를 그대로 쓴다(이미지 이용 조건이 따로 있으면 `image_url`만 NULL로 바꾼다).
+
+### 검증 상태(행사)
+- 순수 함수(행사 번호·날짜 읽기, 기간 계산, 이름·주소·전화 다듬기, 종류 판정, 고르기와 제외 이유, 같은 자리 하나만 남기기, 가까운 기존 장소 찾기, 두 가지 SQL 모양, 리포트 숫자)는 `node --test`로 검증했다(`scripts/test/events-lib.test.mjs`).
+- 2026-12-09 실제 실행(미리 받아 둔 파일, `--today 2026-12-09`): 원본 39,596줄 → 고유 19,848건, 창과 겹치는 행사 264건, **고른 것 38건(축제 10, 무료 전시 28)**. 뺀 것은 축제·전시가 아닌 행사 153건, 31일을 넘는 전시 61건, 무료가 아닌 전시 8건, 같은 자리라 뺀 전시 4건(한강플플, 구립증산도서관, 마포 갤러리 지하, DDP에서 하나씩)이고, 좌표·길이·이름 때문에 뺀 것은 없다. 기존 장소와 50m 안에 있는 행사는 9건이다(보신각, 운현궁, 서울도서관, 서울광장, 여의도한강공원 등. 빼지 않았다).
+- local 시드 `V905__seed_places_events.sql`은 H2에서 돌려 확인했다(`LocalSeedTest`의 `eventPlaces`).
+- 정식 API(`SEOUL_OPEN_API_KEY`)로 받는 것은 **미검증**이다(인증키 없음). 필드 이름이 화면용 파일과 같다고 보고 읽는다.
+- 실서버용 SQL을 PostgreSQL에서 두 번 돌려 보는 것은 **미검증**이다(확인한 날 Docker 엔진이 꺼져 있었다). 같은 모양의 문장을 `PostgresSpecificIT`(`BBOL_IT_PG` opt-in)에 넣어 두었다.

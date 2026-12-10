@@ -1,10 +1,12 @@
 package com.bbolbbol.server.support
 
+import com.bbolbbol.server.domain.place.entity.HotType
 import com.bbolbbol.server.domain.place.entity.Place
 import com.bbolbbol.server.domain.place.repository.PlaceCategoryRepository
 import com.bbolbbol.server.domain.place.repository.PlaceRepository
 import com.bbolbbol.server.domain.user.service.UserService
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -32,14 +34,28 @@ class DbFixture(
 		return id
 	}
 
-	fun place(category: String = "CAFE", name: String = "장소", reward: Int? = null, active: Boolean = true): Long {
+	/**
+	 * 장소 하나. availableFrom, availableUntil을 주면 기간 한정 장소(행사)다(양 끝 포함, 한쪽만 줄 수도 있다).
+	 * hot은 뽈뽈 추천 여부, imageUrl은 상세의 대표 이미지 주소다.
+	 */
+	fun place(
+		category: String = "CAFE",
+		name: String = "장소",
+		reward: Int? = null,
+		active: Boolean = true,
+		availableFrom: LocalDate? = null,
+		availableUntil: LocalDate? = null,
+		hot: HotType? = null,
+		imageUrl: String? = null,
+	): Long {
 		val n = seq.incrementAndGet()
 		val c = categories.findAll().first { it.code == category }
 		val place = places.saveAndFlush(
 			Place(
 				category = c, name = "$name$n", address = "서울 종로구 $name$n", roadAddress = null, phone = null,
 				lat = 37.58, lng = 126.98, radiusM = 100, notifyRadiusM = 200, rewardPoint = reward,
-				kakaoPlaceId = "fx-$n", kakaoPlaceUrl = "https://example.com/fx$n", hotType = null, active = active,
+				kakaoPlaceId = "fx-$n", kakaoPlaceUrl = "https://example.com/fx$n", hotType = hot, active = active,
+				availableFrom = availableFrom, availableUntil = availableUntil, imageUrl = imageUrl,
 			),
 		)
 		return place.id!!.also { placeIds += it }

@@ -115,7 +115,8 @@ class PlaceRecommendationApiIntegrationTest {
 		assertEquals(
 			listOf(
 				"placeId", "name", "category", "lat", "lng", "distance", "radius", "notifyRadius", "rewardPoint",
-				"expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted", "reason", "badges",
+				"expectedPoint", "isHot", "hotType", "visitedBefore", "isCompleted", "isAccepted", "availableFrom", "availableUntil",
+				"reason", "badges",
 			),
 			first.propertyNames().toList(),
 		)

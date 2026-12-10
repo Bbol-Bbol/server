@@ -31,6 +31,8 @@
 - 이 골든은 서버 응답을 기준으로 만들었다(앱에는 아직 이 기능이 없다). 에러 코드 번호(USERQUEST*)는 명세에 없는 임시 번호라 정해지면 바뀔 수 있다.
 - 장소 한줄평 골든 8개(`review-tags`, `places-reviews`, `completions-review`, `reviews*`)는 사용자 퀘스트 다음의 한 흐름으로 만든다(쓰기 -> 사진 -> 목록 -> 고치기 -> 사진 지우기 -> 신고 -> 지우기). 한줄평은 방문 하나에 하나라 쓰기는 방문 id로 한다. token의 사용자가 계약궁 첫 방문(사진 있음)과 계약카페(키워드만)에 쓰고 계약궁 재방문에는 쓰지 않는다(`canWrite` true, `writableVisits` 표본). 계약타인이 계약궁을 인증해 글만 쓴다(목록의 다음 쪽 표본, `REVIEW403` 대상). 계약타인의 프로필 사진 key는 DB로 넣어 `profileImageUrl` 값 표본을 만든다. 쓰기 응답의 `photoUrl`은 늘 null(사진은 쓴 뒤 따로 올린다)이라 골든에 `null`로만 남는다. 에러 코드 번호(REVIEW*)는 임시 번호다.
 
+- 장소 골든(`places`, `places-detail`, `places-recommendations`)의 `availableFrom`·`availableUntil`(상세는 `imageUrl`도)은 기간 한정 장소 표본(`계약축제`, 행사)에서 값이 나오고 다른 장소에서는 null이라 `date|null`, `string|null`로 남는다. 계약축제의 기간(2026-11-01~11-30)은 계약 테스트의 날짜를 모두 덮는다.
+
 ## 알아 둘 한계
 - 값은 비교하지 않는다. 문구(message), enum 값 목록(`hotType`, `type`, `loginType`), 정수 폭(Int/Long), 시각의 시간대 의미는 계약에 넣지 않았다. 시각은 문자열 모양(`yyyy-MM-ddTHH:mm:ss`, 시간대 없음)만 본다.
 - 표본에 한 번도 나오지 않은 변형(예: 항상 null인 `photoUrl`)은 타입을 알 수 없어 `null`로만 기록된다. 값이 생기면 골든이 바뀌어 테스트가 알려 준다.

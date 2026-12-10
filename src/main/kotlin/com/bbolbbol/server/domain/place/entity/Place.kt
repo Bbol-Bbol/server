@@ -12,6 +12,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import java.time.LocalDate
 
 @Entity
 @Table(name = "places")
@@ -62,11 +63,33 @@ class Place(
 
 	@Column(nullable = false)
 	val active: Boolean = true,
+
+	/** 기간 한정 장소(행사)가 열리는 첫날(그날 포함, 한국 날짜). null이면 시작 제한이 없다. 일반 장소는 null이다. */
+	@Column(name = "available_from")
+	val availableFrom: LocalDate? = null,
+
+	/** 기간 한정 장소(행사)가 열리는 마지막 날(그날 포함). null이면 끝 제한이 없다. 일반 장소는 null이다. */
+	@Column(name = "available_until")
+	val availableUntil: LocalDate? = null,
+
+	/** 상세에 보여 줄 대표 이미지의 외부 주소(행사 포스터). 없으면 null. */
+	@Column(name = "image_url", length = 500)
+	val imageUrl: String? = null,
 ) : BaseTimeEntity() {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	val id: Long? = null
+
+	/**
+	 * 그날 열린 장소인가: 활성이고 date가 기간(availableFrom~availableUntil, 양 끝 포함) 안이다. 기간이 없는 쪽은 제한이 없다.
+	 * 저장소 조회(PlaceRepository.findInBox 등)의 "지금 열린 장소" 조건과 같은 규칙이다.
+	 */
+	fun isOpenOn(date: LocalDate): Boolean {
+		val from = availableFrom
+		val until = availableUntil
+		return active && (from == null || !from.isAfter(date)) && (until == null || !until.isBefore(date))
+	}
 
 	/** 첫 방문 기준 점수: 장소 값이 있으면 그것, 없으면 카테고리 기본 점수. */
 	fun effectiveRewardPoint(): Int = RewardPolicy.effective(rewardPoint, category.rewardPoint)
